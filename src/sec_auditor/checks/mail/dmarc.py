@@ -2,18 +2,76 @@
 
 from __future__ import annotations
 
+import re
+
 from sec_auditor.checks.base import Check, PlannedRequest, register
-from sec_auditor.checks.mail.common import confirm_txt, describe_txt, has_mail_domain, mail_domain
+from sec_auditor.checks.mail.common import (
+    confirm_txt,
+    describe_txt,
+    has_mail_domain,
+    mail_domain,
+    shared_dns,
+)
 from sec_auditor.core.errors import CheckFailed
 from sec_auditor.engine.context import CheckContext
 from sec_auditor.models import Category, Evidence, Intensity, Severity
-from sec_auditor.targets import Target, TargetKind, mail_domain_for, organizational_domain
+from sec_auditor.targets import (
+    Target,
+    TargetKind,
+    is_valid_hostname,
+    mail_domain_for,
+    organizational_domain,
+)
 
 POLICIES = ("none", "quarantine", "reject")
+KNOWN_TAGS = frozenset({"v", "p", "sp", "pct", "rua", "ruf", "adkim", "aspf", "fo", "rf", "ri"})
+MAX_RUA_DOMAINS = 3  # стільки зовнішніх адрес звітів перевіряємо на згоду (запис _report._dmarc)
+_MAILTO = re.compile(r"^mailto:[^@\s]+@([a-z0-9.-]+)(?:!\d+[kmgt]?)?$", re.IGNORECASE)
 
 
 def is_dmarc(record: str) -> bool:
     return record.strip().lower().startswith("v=dmarc1")
+
+
+def report_domains(value: str) -> tuple[list[str], list[str]]:
+    """`mailto:a@x.com,mailto:b@y.org!10m` → (домени, некоректні адреси)."""
+    domains: list[str] = []
+    bad: list[str] = []
+    for uri in (u.strip() for u in value.split(",") if u.strip()):
+        match = _MAILTO.match(uri)
+        if match and is_valid_hostname(match.group(1).lower().rstrip(".")):
+            domain = match.group(1).lower().rstrip(".")
+            if domain not in domains:
+                domains.append(domain)
+        else:
+            bad.append(uri[:80])
+    return domains, bad
+
+
+def dmarc_syntax_problems(record: str, tags: dict[str, str]) -> list[str]:
+    """Помилки, які не ламають політику p=, але роблять частину запису недійсною."""
+    problems: list[str] = []
+    first = record.strip().split(";", 1)[0].replace(" ", "")
+    if first != "v=DMARC1":
+        problems.append("тег v=DMARC1 має бути першим і саме в такому написанні")
+    unknown = sorted(set(tags) - KNOWN_TAGS)
+    if unknown:
+        problems.append("невідомі теги: " + ", ".join(unknown[:5]))
+    pct = tags.get("pct")
+    if pct is not None and not (pct.isdigit() and 0 <= int(pct) <= 100):
+        problems.append(f"pct={pct} — має бути число від 0 до 100")
+    sp = tags.get("sp")
+    if sp is not None and sp.lower() not in POLICIES:
+        problems.append(f"sp={sp} — допустимо none, quarantine або reject")
+    for tag in ("adkim", "aspf"):
+        if tag in tags and tags[tag].lower() not in ("r", "s"):
+            problems.append(f"{tag}={tags[tag]} — допустимо r або s")
+    for tag in ("rua", "ruf"):
+        if tag in tags:
+            _, bad = report_domains(tags[tag])
+            if bad:
+                problems.append(f"{tag}: некоректні адреси {', '.join(bad)} (потрібно mailto:...)")
+    return problems
 
 
 def parse_dmarc(record: str) -> dict[str, str]:
@@ -42,19 +100,28 @@ class DmarcCheck(Check):
         "MAIL-DMARC-PARTIAL",
         "MAIL-DMARC-WEAK-SUBDOMAIN",
         "MAIL-DMARC-NO-RUA",
+        "MAIL-DMARC-SYNTAX",
+        "MAIL-DMARC-RUA-UNAUTHORIZED",
     )
 
     def planned_requests(self, target: Target, intensity: Intensity) -> list[PlannedRequest]:
-        if not has_mail_domain(target.host):
+        if not has_mail_domain(target.host, target.kind):
             return []
         domain = mail_domain_for(target.host or "")
-        return [PlannedRequest("dns", f"DNS TXT _dmarc.{domain}", "знайти DMARC-політику")]
+        return [
+            PlannedRequest("dns", f"DNS TXT _dmarc.{domain}", "знайти DMARC-політику"),
+            PlannedRequest(
+                "dns",
+                f"DNS TXT {domain}._report._dmarc.<домен звітів> (до {MAX_RUA_DOMAINS})",
+                "чи погодився сторонній домен приймати звіти DMARC",
+            ),
+        ]
 
     async def run(self, ctx: CheckContext) -> None:
         domain = mail_domain(ctx)
         name = f"_dmarc.{domain}"
         ctx.step(f"Шукаю DMARC-політику {name}")
-        answer = await ctx.dns(name, "TXT", "знайти DMARC-політику")
+        answer = await shared_dns(ctx, name, "TXT", "знайти DMARC-політику")
         if answer.status in ("timeout", "error"):
             raise CheckFailed(f"не вдалося отримати {name}: {answer.error}")
         records = [r for r in answer.records if is_dmarc(r)]
@@ -125,10 +192,72 @@ class DmarcCheck(Check):
                     evidence=evidence,
                     params={**base, "policy": policy},
                 )
+        problems = dmarc_syntax_problems(record, tags)
+        if problems:
+            ctx.add(
+                "MAIL-DMARC-SYNTAX",
+                location=name,
+                evidence=evidence,
+                params={**base, "problems": "; ".join(problems)},
+            )
         if "rua" not in tags:
             ctx.add("MAIL-DMARC-NO-RUA", location=name, evidence=evidence, params=base)
-        else:
+        elif await self._external_reports(ctx, domain, name, tags["rua"], evidence, base):
             ctx.ok("DMARC надсилає звіти (rua) — видно, хто відправляє пошту від імені домену")
+
+    async def _external_reports(
+        self,
+        ctx: CheckContext,
+        domain: str,
+        name: str,
+        rua: str,
+        evidence: list[Evidence],
+        base: dict[str, str],
+    ) -> bool:
+        """Звіти на чужий домен приходять, лише якщо той домен погодився (RFC 7489 §7.1).
+
+        Повертає True, якщо хоч одна адреса rua справді отримуватиме звіти.
+        """
+        own = organizational_domain(domain)
+        domains = report_domains(rua)[0]
+        external = [d for d in domains if organizational_domain(d) != own]
+        delivered = len(domains) > len(external)  # адреса у власному домені — звіти дійдуть
+        for report_domain in external[:MAX_RUA_DOMAINS]:
+            auth_name = f"{domain}._report._dmarc.{report_domain}"
+            answer = await ctx.dns(
+                auth_name,
+                "TXT",
+                f"чи погодився {report_domain} приймати DMARC-звіти для {domain}",
+                public_metadata=True,
+            )
+            if answer.status in ("timeout", "error"):
+                ctx.limit(f"DMARC: не вдалося перевірити згоду {report_domain} на звіти")
+                delivered = True  # невідомо — не стверджуємо протилежного
+                continue
+            if any(is_dmarc(r) for r in answer.records):
+                ctx.ok(f"DMARC: {report_domain} погодився приймати звіти для {domain}")
+                delivered = True
+                continue
+            ctx.add(
+                "MAIL-DMARC-RUA-UNAUTHORIZED",
+                location=name,
+                evidence=[
+                    *evidence,
+                    Evidence(
+                        source=answer.source,
+                        summary=describe_txt(answer, is_dmarc),
+                        request_ids=[answer.request_id],
+                    ),
+                ],
+                params={
+                    **base,
+                    "report_domain": report_domain,
+                    "auth_name": auth_name,
+                    "name": report_domain,  # ключ відбитка: окрема знахідка на кожен домен
+                },
+            )
+        # Понад MAX_RUA_DOMAINS адрес ми не перевіряли — не стверджуємо, що звіти не доходять.
+        return delivered or len(external) > MAX_RUA_DOMAINS
 
     async def _missing(
         self, ctx: CheckContext, domain: str, name: str, evidence: list[Evidence]

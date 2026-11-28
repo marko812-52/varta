@@ -11,10 +11,11 @@
 
 from __future__ import annotations
 
+import ipaddress
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 from rich.console import Console
@@ -34,6 +35,28 @@ EXIT_FINDINGS = 1
 EXIT_USAGE = 2
 EXIT_INCOMPLETE = 3
 EXIT_INTERRUPTED = 130
+
+DnsOption = Annotated[
+    str | None,
+    typer.Option(
+        "--dns",
+        help="Свої DNS-резолвери через кому: IP або IP:порт (стенд lab/: 127.0.0.1:15353)",
+    ),
+]
+ConfirmDnsOption = Annotated[
+    str | None,
+    typer.Option(
+        "--confirm-dns",
+        help="Резолвери для другого спостереження (типово 1.1.1.1,9.9.9.9; з --dns — вимкнено)",
+    ),
+]
+LabSmtpOption = Annotated[
+    int | None,
+    typer.Option(
+        "--lab-smtp-port",
+        help="Порт SMTP лише для адрес цього комп'ютера (lab/: 2525); до серверів в інтернеті — 25",
+    ),
+]
 
 app = typer.Typer(
     name="audit",
@@ -71,6 +94,9 @@ def ui(
             help="Лише для Docker-образу: слухати всередині контейнера (назовні — 127.0.0.1)",
         ),
     ] = False,
+    dns: DnsOption = None,
+    confirm_dns: ConfirmDnsOption = None,
+    lab_smtp_port: LabSmtpOption = None,
 ) -> None:
     """Локальний веб-інтерфейс на 127.0.0.1 (лише цей комп'ютер)."""
     from sec_auditor.ui.server import in_container, serve
@@ -83,7 +109,11 @@ def ui(
         )
         raise typer.Exit(2)
     serve(
-        Settings(reports_dir=reports, permits_dir=permits),
+        Settings(
+            reports_dir=reports,
+            permits_dir=permits,
+            **_network_settings(dns, confirm_dns, lab_smtp_port),
+        ),
         port=port,
         open_browser=not no_browser,
         container=container,
@@ -125,10 +155,18 @@ def scan(
             help="Підтверджую: адреси приватної мережі серед цілей — мої (запишеться в аудит-лог)",
         ),
     ] = False,
+    dns: DnsOption = None,
+    confirm_dns: ConfirmDnsOption = None,
+    lab_smtp_port: LabSmtpOption = None,
+    dkim_selectors: Annotated[
+        str | None,
+        typer.Option("--dkim-selectors", help="Свої DKIM-селектори через кому (замість типових)"),
+    ] = None,
 ) -> None:
     """Скан сайту/домену з терміналу."""
+    network = _network_settings(dns, confirm_dns, lab_smtp_port, dkim_selectors)
     try:
-        settings = Settings(reports_dir=out, rate=rate, permits_dir=permits)
+        settings = Settings(reports_dir=out, rate=rate, permits_dir=permits, **network)
     except ValueError:
         console.print(
             f"[red]Ліміт швидкості має бути в межах 0–{MAX_RATE_PER_HOST:g} запитів на секунду.[/]"
@@ -174,11 +212,15 @@ def scan(
 def chat(
     reports: Annotated[Path, typer.Option(help="Папка звітів")] = REPORTS_DIR,
     permits: Annotated[Path, typer.Option("--permits", help="Папка дозволів")] = PERMITS_DIR,
+    dns: DnsOption = None,
+    confirm_dns: ConfirmDnsOption = None,
+    lab_smtp_port: LabSmtpOption = None,
 ) -> None:
     """Розмовний режим у терміналі: «перевір мій сайт example.com глибоко»."""
     from sec_auditor.nlp.terminal_chat import run_chat
 
-    run_chat(Settings(reports_dir=reports, permits_dir=permits), console)
+    network = _network_settings(dns, confirm_dns, lab_smtp_port)
+    run_chat(Settings(reports_dir=reports, permits_dir=permits, **network), console)
 
 
 @app.command()
@@ -203,6 +245,50 @@ def schema() -> None:
 
 
 # --- допоміжне ------------------------------------------------------------------
+
+
+def _split(value: str | None) -> list[str]:
+    return [item.strip() for item in (value or "").split(",") if item.strip()]
+
+
+def _network_settings(
+    dns: str | None,
+    confirm_dns: str | None,
+    lab_smtp_port: int | None,
+    dkim_selectors: str | None = None,
+) -> dict[str, Any]:
+    """Налаштування DNS/SMTP з прапорців. Нестандартні порти — лише для 127.0.0.1 (lab/)."""
+    from sec_auditor.net.dns import parse_server
+
+    kwargs: dict[str, Any] = {}
+    ports: dict[str, int] = {}
+    servers = _split(dns)
+    try:
+        if servers:
+            kwargs["dns_servers"] = servers
+            # Із власним DNS (lab/, корпоративний) не питаємо про ці імена 1.1.1.1 і 9.9.9.9.
+            kwargs["confirm_nameservers"] = []
+            for server in servers:
+                ip, port = parse_server(server)
+                if ipaddress.ip_address(ip).is_loopback and port != 53:
+                    ports["dns"] = port  # той самий порт — і для прямих запитів до NS стенду
+        if confirm_dns is not None:
+            kwargs["confirm_nameservers"] = _split(confirm_dns)
+            for server in kwargs["confirm_nameservers"]:
+                parse_server(server)
+    except ValueError as exc:
+        console.print(f"[red]Некоректна адреса DNS-сервера: {exc}[/]")
+        raise typer.Exit(EXIT_USAGE) from None
+    if lab_smtp_port is not None:
+        if not 1 <= lab_smtp_port <= 65535:
+            console.print("[red]Порт SMTP має бути від 1 до 65535.[/]")
+            raise typer.Exit(EXIT_USAGE)
+        ports["smtp"] = lab_smtp_port
+    if ports:
+        kwargs["loopback_ports"] = ports
+    if dkim_selectors:
+        kwargs["dkim_selectors"] = _split(dkim_selectors)
+    return kwargs
 
 
 def _parse_categories(only: str | None) -> list[Category] | None:

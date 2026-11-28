@@ -86,7 +86,30 @@ _KIND_STEMS: list[tuple[TargetKind, tuple[str, ...]]] = [
         ),
     ),
     (TargetKind.IMAGE, ("docker", "докер", "образ", "image", "контейнер", "container")),
-    (TargetKind.MAIL_DOMAIN, ("пошт", "mail", "email", "e-mail", "spf", "dmarc", "dkim", "лист")),
+    (
+        TargetKind.MAIL_DOMAIN,
+        (
+            "пошт",
+            "mail",
+            "email",
+            "e-mail",
+            "spf",
+            "dmarc",
+            "dkim",
+            "лист",
+            "dns",
+            "днс",
+            "dnssec",
+            "mx-",
+            "mx ",
+            "mta-sts",
+            "caa",
+            "axfr",
+            "smtp",
+            "передач зон",
+            "передачу зон",
+        ),
+    ),
 ]
 _SITE_STEMS = ("сайт", "site", "website", "вебсайт", "веб", "web", "https", "сторінк")
 _HOST_PHRASES = (
@@ -300,7 +323,8 @@ _DOMAIN_RE = re.compile(
     r"(?<![\w@.-])((?:[^\W_](?:[\w-]{0,61}[^\W_])?\.)+[^\W\d_][^\W_]{1,62})(?::(\d{1,5}))?(/[^\s\"'«»]*)?(?![\w-])",
     re.UNICODE,
 )
-_LOCALHOST_RE = re.compile(r"\blocalhost(?::\d{1,5})?\b", re.IGNORECASE)
+# Лише «голий» localhost: `lab.localhost` (стенд пошти lab/) — це домен, його ловить _DOMAIN_RE.
+_LOCALHOST_RE = re.compile(r"(?<![\w.-])localhost(?::\d{1,5})?\b", re.IGNORECASE)
 _PATH_RE = re.compile(
     r"(?:(?<![\w])[A-Za-z]:[\\/][^\s\"'«»]*|(?<![\w:/])(?:\.{1,2}|~)?/[\w.-][^\s\"'«»]*|(?<![\w])\.\\[^\s\"'«»]*)"
 )

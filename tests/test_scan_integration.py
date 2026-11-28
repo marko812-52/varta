@@ -11,10 +11,16 @@ from sec_auditor.checks.web.cookies import CookiesCheck
 from sec_auditor.core.auditlog import AuditLog
 from sec_auditor.core.guard import StopToken
 from sec_auditor.models import CheckStatus, Mode, ScanReport, Severity
+from sec_auditor.targets import TargetKind
 from tests.conftest import FakeResolver, FakeTls, ScanHarness, Site, codes, make_cert
 
 # Активні перевірки на «стандартній» інтенсивності й без дозволу не запускаються.
-ACTIVE = {cid for cid, cls in load_checks().items() if cls.mode is Mode.SAFE_ACTIVE}
+# (Лише ті, що стосуються вебсайтів: SMTP і AXFR — для цілі «пошта і домен».)
+ACTIVE = {
+    cid
+    for cid, cls in load_checks().items()
+    if cls.mode is Mode.SAFE_ACTIVE and TargetKind.WEB in cls.target_kinds
+}
 
 
 async def test_well_configured_site_gets_a(harness: ScanHarness) -> None:
@@ -198,7 +204,11 @@ async def test_mail_only_scan_does_not_touch_website(harness: ScanHarness) -> No
 
     report = await harness.run("example.com", kind=TargetKind.MAIL_DOMAIN)
     assert harness.site.requests == [] and harness.tls.calls == []
-    assert {c.check_id for c in report.checks} == {"mail.spf", "mail.dmarc"}
+    checks = {c.check_id for c in report.checks}
+    assert {"mail.spf", "mail.dmarc", "mail.dkim", "mail.mx", "dns.dnssec"} <= checks
+    # Лише пошта й DNS: жодної веб-перевірки.
+    assert all(c.category.value == "mail" for c in report.checks)
+    assert not any(cid.startswith("web.") for cid in checks)
 
 
 async def test_https_retry_avoids_false_positive(harness: ScanHarness) -> None:

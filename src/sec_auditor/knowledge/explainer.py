@@ -21,6 +21,7 @@ PLATFORM_LABELS = {
     "cloudflare": "Cloudflare",
     "php": "PHP",
     "dns": "DNS-запис",
+    "panel": "панель реєстратора чи хостингу",
 }
 
 _EFFORT_RANK = {"low": 0, "medium": 1, "high": 2}

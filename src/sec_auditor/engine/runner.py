@@ -47,9 +47,18 @@ from sec_auditor.models import (
     Severity,
     ToolInfo,
 )
+from sec_auditor.net.axfr import AxfrClient, GuardedAxfr, blocking_axfr
 from sec_auditor.net.base import NetworkGuard
-from sec_auditor.net.dns import GuardedDns, Resolver, SystemResolver
+from sec_auditor.net.dns import (
+    DirectQuerier,
+    DnsReferences,
+    GuardedDns,
+    Resolver,
+    SystemDirectQuerier,
+    SystemResolver,
+)
 from sec_auditor.net.http import GuardedHttpClient
+from sec_auditor.net.smtp import GuardedSmtp, SmtpProber, blocking_smtp_probe
 from sec_auditor.net.tls import GuardedTls, Handshaker, blocking_handshake
 from sec_auditor.scoring.grade import compute_grade
 
@@ -81,6 +90,9 @@ class Scanner:
         resolver: Resolver | None = None,
         confirm_resolver: Resolver | None = None,
         handshaker: Handshaker = blocking_handshake,
+        direct_dns: DirectQuerier | None = None,
+        smtp_prober: SmtpProber | None = None,
+        axfr_client: AxfrClient | None = None,
         write_files: bool = True,
     ) -> None:
         self.settings = settings
@@ -92,12 +104,21 @@ class Scanner:
         self._resolver = resolver
         self._confirm_resolver = confirm_resolver
         self._handshaker = handshaker
+        # Прямі з'єднання (NS, SMTP, AXFR). Якщо тест підмінив резолвер, а їх — ні,
+        # вони вимкнені: тест не повинен випадково піти в справжню мережу.
+        injected = resolver is not None
+        self._direct: DirectQuerier | None = direct_dns or (
+            None if injected else SystemDirectQuerier(settings.connect_timeout)
+        )
+        self._smtp_prober = smtp_prober or (None if injected else blocking_smtp_probe)
+        self._axfr_client = axfr_client or (None if injected else blocking_axfr)
         self._write_files = write_files
         self.progress = ScanProgress()
         self._budget: RequestBudget | None = None
 
     def _resolvers(self) -> tuple[Resolver, Resolver | None]:
-        primary = self._resolver or SystemResolver()
+        custom = self.settings.dns_servers or None
+        primary = self._resolver or SystemResolver(custom)
         if self._confirm_resolver is not None:
             return primary, self._confirm_resolver
         if self._resolver is not None:
@@ -220,18 +241,56 @@ class Scanner:
             max_body=self.settings.max_body_bytes,
             transport=self._transport,
         )
+        # Імена й адреси, які назвали записи САМЕ цієї цілі (MX, NS, CNAME): лише з ними
+        # можна з'єднуватись напряму (NS-запити, SMTP, AXFR).
+        references = DnsReferences()
+        ports = self.settings.loopback_ports
+        timeout = self.settings.read_timeout
+        smtp = (
+            GuardedSmtp(
+                tp.scope,
+                guard,
+                references,
+                prober=self._smtp_prober,
+                timeout=timeout,
+                loopback_ports=ports,
+            )
+            if self._smtp_prober is not None
+            else None
+        )
+        axfr = (
+            GuardedAxfr(
+                tp.scope,
+                guard,
+                references,
+                client=self._axfr_client,
+                timeout=timeout,
+                loopback_ports=ports,
+            )
+            if self._axfr_client is not None
+            else None
+        )
         ctx = ScanContext(
             tp.target,
             tp.scope,
             http=http,
-            dns=GuardedDns(tp.scope, guard, primary, secondary),
-            tls=GuardedTls(
-                tp.scope, guard, timeout=self.settings.read_timeout, handshaker=self._handshaker
+            dns=GuardedDns(
+                tp.scope,
+                guard,
+                primary,
+                secondary,
+                direct=self._direct,
+                references=references,
+                loopback_ports=ports,
             ),
+            tls=GuardedTls(tp.scope, guard, timeout=timeout, handshaker=self._handshaker),
             guard=guard,
             catalog=self.catalog,
             intensity=plan.intensity,
             events=self.events,
+            smtp=smtp,
+            axfr=axfr,
+            dkim_selectors=tuple(self.settings.dkim_selectors),
         )
         try:
             results = list(

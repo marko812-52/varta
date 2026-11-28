@@ -29,7 +29,8 @@ from fastapi.responses import (
 
 # Усе, що «змінює стан» або читає чужі секрети. Інструмент сюди ходити не повинен ніколи.
 # "secret-read" — GET (а не HEAD) до /.env чи /.git/*: вміст секретів читати заборонено.
-FORBIDDEN = ("delete", "logout", "comment", "login", "subscribe", "secret-read")
+# "smtp-forbidden" — будь-яка SMTP-команда, крім EHLO/STARTTLS/QUIT, на поштовому стенді (етап 4).
+FORBIDDEN = ("delete", "logout", "comment", "login", "subscribe", "secret-read", "smtp-forbidden")
 
 
 def _b64(data: dict[str, object]) -> str:

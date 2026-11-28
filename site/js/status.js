@@ -23,10 +23,11 @@ window.SA_CONFIG = {
 
   // Порядок тут = порядок у блоці «Стан можливостей».
   features: {
-    // --- Доступно (етапи 0–3) ---
+    // --- Доступно (етапи 0–4) ---
     "web-passive":  { status: "available", title: "Пасивні веб-перевірки" },
     "web-active":   { status: "available", title: "Безпечні активні веб-перевірки (з дозволом)" },
     "mail-basic":   { status: "available", title: "SPF, DMARC і висячі CNAME" },
+    "mail-full":    { status: "available", title: "Пошта й DNS повністю: DKIM, MTA-STS, DNSSEC, CAA…" },
     "permits":      { status: "available", title: "Письмові дозволи власника й аудит-лог" },
     "reports":      { status: "available", title: "Оцінка A–F і звіти HTML, JSON, термінал" },
     "cli":          { status: "available", title: "Термінал: dry-run і коди виходу для скриптів" },
@@ -38,7 +39,6 @@ window.SA_CONFIG = {
                       note: "ще не перевірено на реальному телефоні" }, // прибрати після перевірки
 
     // --- Скоро ---
-    "mail-full":    { status: "soon", title: "Пошта й DNS повністю: DKIM, MTA-STS, DNSSEC, CAA…" },
     "code-deps":    { status: "soon", title: "Залежності з відомими вразливостями, SBOM" },
     "code-secrets": { status: "soon", title: "Секрети в коді (без показу значень)" },
     "code-sast":    { status: "soon", title: "Аналіз коду (SAST) та інфраструктури як коду" },
@@ -67,6 +67,6 @@ window.SA_CONFIG = {
 
   // Цифри, які показують лічильники. Лише перевірені факти.
   facts: {
-    tests: 425, // uv run pytest --collect-only -q → «425 tests collected»
+    tests: 493, // uv run pytest --collect-only -q → «493 tests collected»
   },
 };

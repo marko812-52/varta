@@ -3,12 +3,15 @@
 Як це працює (пасивно, лише DNS-запити про сам домен цілі й сторінка, яку вже завантажено):
 1. CNAME-запис для хоста цілі (і його варіанта з www).
 2. A-запис для того самого хоста. Якщо CNAME є, а ланцюжок закінчується NXDOMAIN — запис «висить».
-   Другий незалежний резолвер підтверджує це («Підтверджено»).
+   Другий незалежний резолвер лише відсіює хибні спрацювання (якщо резолвери не згодні —
+   висновку не робимо).
 3. Якщо CNAME веде на відомий хостинг і сторінка показує його типову помилку «сайту не існує» —
-   це теж ознака (рівень «Виявлено»).
+   це теж ознака.
 
-Ми НІКОЛИ не намагаємось зареєструвати чи «захопити» ресурс — це вже була б атака.
-Піддомени, яких немає в межах перевірки, не перебираємо.
+Рівень доказу — ЗАВЖДИ «Виявлено» (рішення етапу 4): довести, що піддомен можна захопити,
+можна лише спробувавши зайняти ресурс, а це вже атака. Ми НІКОЛИ не реєструємо й не
+«захоплюємо» ресурс. Піддомени, яких немає в межах перевірки, не перебираємо (поширені
+піддомени поштового домену дивиться `dns.dangling`).
 """
 
 from __future__ import annotations
@@ -19,7 +22,7 @@ from sec_auditor.checks.base import Check, PlannedRequest, register
 from sec_auditor.checks.mail.common import has_mail_domain
 from sec_auditor.core.errors import CheckSkipped
 from sec_auditor.engine.context import CheckContext
-from sec_auditor.models import Category, Confidence, Evidence, Intensity, Severity
+from sec_auditor.models import Category, Confidence, Evidence, EvidenceLevel, Intensity, Severity
 from sec_auditor.targets import Target, TargetKind
 
 
@@ -164,6 +167,7 @@ class DanglingCnameCheck(Check):
                     "provider": provider.name if provider else "сторонній сервіс",
                 },
                 confidence=Confidence.MEDIUM if provider is None else Confidence.HIGH,
+                level=EvidenceLevel.DETECTED,  # без спроби зайняти ресурс — не вище «Виявлено»
             )
         if clean:
             ctx.ok(f"CNAME-записи ведуть на робочі ресурси: {', '.join(clean)}")

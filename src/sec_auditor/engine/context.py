@@ -16,14 +16,18 @@ from dataclasses import dataclass
 from typing import Any, TypeVar
 
 from sec_auditor.checks.base import Check
-from sec_auditor.core.errors import ForbiddenAction
+from sec_auditor.config import DEFAULT_DKIM_SELECTORS
+from sec_auditor.core.errors import CheckSkipped, ForbiddenAction
+from sec_auditor.core.permissions import PermissionDecision
 from sec_auditor.core.scope import Scope
 from sec_auditor.engine.events import EventLog
 from sec_auditor.knowledge.catalog import Catalog
 from sec_auditor.models import Confidence, Evidence, EvidenceLevel, Finding, Intensity, Mode
+from sec_auditor.net.axfr import AxfrResult, GuardedAxfr
 from sec_auditor.net.base import NetworkGuard, RequestReason
 from sec_auditor.net.dns import DnsAnswer, GuardedDns
 from sec_auditor.net.http import GuardedHttpClient, HttpExchange, HttpResponseData
+from sec_auditor.net.smtp import GuardedSmtp, SmtpResult
 from sec_auditor.net.tls import GuardedTls, TlsResult, TrustStore
 from sec_auditor.targets import Target
 
@@ -55,6 +59,9 @@ class ScanContext:
         catalog: Catalog,
         intensity: Intensity,
         events: EventLog,
+        smtp: GuardedSmtp | None = None,
+        axfr: GuardedAxfr | None = None,
+        dkim_selectors: tuple[str, ...] = DEFAULT_DKIM_SELECTORS,
     ) -> None:
         self.target = target
         self.scope = scope
@@ -65,6 +72,10 @@ class ScanContext:
         self.catalog = catalog
         self.intensity = intensity
         self.events = events
+        # Активні клієнти для серверів домену. None — у цьому запуску недоступні (тести).
+        self.smtp = smtp
+        self.axfr = axfr
+        self.dkim_selectors = dkim_selectors
         self._cache: dict[str, Any] = {}
         self._locks: dict[str, asyncio.Lock] = {}
 
@@ -144,9 +155,58 @@ class CheckContext:
             name, rdtype, self._reason(why), public_metadata=public_metadata, via=via
         )
 
+    async def dns_flags(
+        self,
+        name: str,
+        rdtype: str,
+        why: str,
+        *,
+        checking_disabled: bool = False,
+        via: str = "primary",
+    ) -> DnsAnswer:
+        """DNS-запит з прапорцем DO (і CD за потреби) — для перевірки DNSSEC."""
+        return await self.scan.dns.query(
+            name,
+            rdtype,
+            self._reason(why),
+            dnssec=True,
+            checking_disabled=checking_disabled,
+            via=via,
+        )
+
+    def dns_supports_dnssec(self, via: str = "primary") -> bool:
+        return self.scan.dns.supports_dnssec(via)
+
+    async def dns_at(self, server: str, ip: str, name: str, rdtype: str, why: str) -> DnsAnswer:
+        """Питання про зону цілі напряму її NS-серверу (як це робить будь-який резолвер)."""
+        return await self.scan.dns.query_server(server, ip, name, rdtype, self._reason(why))
+
     @property
     def has_secondary_dns(self) -> bool:
         return self.scan.dns.has_secondary
+
+    @property
+    def has_direct_dns(self) -> bool:
+        return self.scan.dns.has_direct
+
+    def active_permission(self, host: str) -> PermissionDecision:
+        """Чи покриває записаний дозвіл саме цей хост (для попереднього відбору MX/NS).
+
+        Це лише підказка для перевірки, щоб написати у звіт зрозумілу примітку. Мережевий
+        шар однаково питає політику ще раз перед кожним з'єднанням.
+        """
+        guard = self.scan.guard
+        return guard.permissions.check_active(host, intensity=guard.intensity)
+
+    async def smtp_probe(self, host: str, ip: str, why: str) -> SmtpResult:
+        if self.scan.smtp is None:
+            raise CheckSkipped("SMTP-з'єднання в цьому запуску вимкнено")
+        return await self.scan.smtp.probe(host, ip, self._reason(why))
+
+    async def axfr(self, server: str, ip: str, zone: str, why: str) -> AxfrResult:
+        if self.scan.axfr is None:
+            raise CheckSkipped("спроби AXFR у цьому запуску вимкнено")
+        return await self.scan.axfr.attempt(server, ip, zone, self._reason(why))
 
     async def tls(
         self,

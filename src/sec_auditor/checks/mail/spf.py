@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+import ipaddress
 from dataclasses import dataclass
 
 from sec_auditor.checks.base import Check, PlannedRequest, register
-from sec_auditor.checks.mail.common import confirm_txt, describe_txt, has_mail_domain, mail_domain
+from sec_auditor.checks.mail.common import (
+    confirm_txt,
+    describe_txt,
+    has_mail_domain,
+    mail_domain,
+    mx_records,
+    shared_dns,
+)
 from sec_auditor.core.errors import CheckFailed
 from sec_auditor.engine.context import CheckContext
 from sec_auditor.models import Category, Evidence, Intensity, Severity
@@ -13,7 +21,10 @@ from sec_auditor.targets import Target, TargetKind, mail_domain_for
 
 LOOKUP_MECHANISMS = frozenset({"include", "a", "mx", "ptr", "exists"})
 LOOKUP_LIMIT = 10  # RFC 7208 §4.6.4
+VOID_LOOKUP_LIMIT = 2  # RFC 7208 §4.6.4: більше двох «порожніх» DNS-відповідей → PermError
 MAX_FETCHES = 12  # більше нам не треба: ми лише з'ясовуємо, чи перевищено ліміт 10
+KNOWN_MECHANISMS = frozenset({"all", "include", "a", "mx", "ptr", "ip4", "ip6", "exists"})
+KNOWN_MODIFIERS = frozenset({"redirect", "exp"})
 
 
 @dataclass(frozen=True)
@@ -46,6 +57,41 @@ def parse_spf(record: str) -> tuple[list[SpfTerm], dict[str, str]]:
     return terms, modifiers
 
 
+def spf_syntax_problems(record: str) -> list[str]:
+    """Синтаксичні помилки, через які приймач поверне PermError (SPF не працює зовсім)."""
+    problems: list[str] = []
+    terms, _ = parse_spf(record)
+    for raw in record.split()[1:]:
+        name_part = raw.split(":", 1)[0]
+        if "=" in name_part:
+            key = raw.partition("=")[0].lower()
+            if key in KNOWN_MODIFIERS and not raw.partition("=")[2]:
+                problems.append(f"модифікатор {key}= без значення")
+            continue
+        body = raw[1:] if raw[0] in "+-~?" else raw
+        mech = body.split(":", 1)[0].split("/", 1)[0].lower()
+        if mech not in KNOWN_MECHANISMS:
+            problems.append(f"невідомий механізм «{raw[:40]}»")
+    for term in terms:
+        if term.name in ("include", "exists") and not term.value:
+            problems.append(f"{term.name} без доменного імені")
+        if term.name in ("ip4", "ip6"):
+            try:
+                network = ipaddress.ip_network(term.value or "", strict=False)
+            except ValueError:
+                problems.append(f"некоректна адреса {term.name}:{term.value}")
+                continue
+            if (term.name == "ip4") != (network.version == 4):
+                problems.append(f"{term.name}:{term.value} — не та версія IP")
+        if term.name == "all" and term.value:
+            problems.append("механізм all не приймає значення")
+    if sum(1 for t in terms if t.name == "all") > 1:
+        problems.append("механізм all вказано кілька разів")
+    if len([k for k in record.lower().split() if k.startswith("redirect=")]) > 1:
+        problems.append("redirect= вказано кілька разів")
+    return problems
+
+
 class _LookupCounter:
     """Рахує DNS-механізми SPF, розгортаючи include: і redirect= (з обмеженням запитів)."""
 
@@ -53,6 +99,7 @@ class _LookupCounter:
         self.ctx = ctx
         self.fetches = 0
         self.incomplete = False
+        self.void = 0  # «порожні» відповіді (NXDOMAIN / немає SPF) — RFC 7208 §4.6.4
 
     async def fetch(self, domain: str) -> str | None:
         if "%" in domain or self.fetches >= MAX_FETCHES:
@@ -63,6 +110,8 @@ class _LookupCounter:
             domain, "TXT", f"розгорнути SPF include/redirect: {domain}", public_metadata=True
         )
         records = [r for r in answer.records if is_spf(r)]
+        if answer.authoritative_empty or (answer.ok and not records):
+            self.void += 1
         return records[0] if len(records) == 1 else None
 
     async def count(self, record: str, depth: int = 0) -> int:
@@ -106,10 +155,12 @@ class SpfCheck(Check):
         "MAIL-SPF-SOFTFAIL",
         "MAIL-SPF-TOO-MANY-LOOKUPS",
         "MAIL-SPF-PTR",
+        "MAIL-SPF-SYNTAX",
+        "MAIL-SPF-VOID-LOOKUPS",
     )
 
     def planned_requests(self, target: Target, intensity: Intensity) -> list[PlannedRequest]:
-        if not has_mail_domain(target.host):
+        if not has_mail_domain(target.host, target.kind):
             return []  # для IP і localhost перевірка пропускається — dry-run це показує чесно
         domain = mail_domain_for(target.host or "")
         plan = [PlannedRequest("dns", f"DNS TXT {domain}", "знайти SPF-запис")]
@@ -124,7 +175,7 @@ class SpfCheck(Check):
     async def run(self, ctx: CheckContext) -> None:
         domain = mail_domain(ctx)
         ctx.step(f"Шукаю SPF-запис {domain}")
-        answer = await ctx.dns(domain, "TXT", "знайти SPF-запис")
+        answer = await shared_dns(ctx, domain, "TXT", "знайти SPF-запис і інші TXT домену")
         if answer.status in ("timeout", "error"):
             raise CheckFailed(f"не вдалося отримати TXT-записи {domain}: {answer.error}")
         records = [r for r in answer.records if is_spf(r)]
@@ -144,10 +195,10 @@ class SpfCheck(Check):
                 lambda a: describe_txt(a, is_spf),
             )
             evidence += [second] if second else []
-            mx = await ctx.dns(domain, "MX", "з'ясувати, чи домен приймає пошту")
+            _, mx = await mx_records(ctx, domain)
             mx_note = (
                 "У домену є MX-записи — він приймає пошту, тож SPF особливо потрібен."
-                if mx.ok and mx.records
+                if any(not m.is_null for m in mx)
                 else "MX-записів немає: якщо домен не надсилає пошту, достатньо запису v=spf1 -all."
             )
             ctx.add(
@@ -177,6 +228,14 @@ class SpfCheck(Check):
 
         record = records[0]
         params = {"domain": domain, "record": record}
+        problems = spf_syntax_problems(record)
+        if problems:
+            ctx.add(
+                "MAIL-SPF-SYNTAX",
+                location=domain,
+                evidence=evidence,
+                params={**params, "problems": "; ".join(problems)},
+            )
         terms, modifiers = parse_spf(record)
         all_term = next((t for t in terms if t.name == "all"), None)
         counter = _LookupCounter(ctx)
@@ -222,9 +281,22 @@ class SpfCheck(Check):
                     ],
                     params={**params, "lookups": lookups},
                 )
-            elif counter.incomplete:
+            if counter.void > VOID_LOOKUP_LIMIT:
+                ctx.add(
+                    "MAIL-SPF-VOID-LOOKUPS",
+                    location=domain,
+                    evidence=[
+                        *evidence,
+                        Evidence(
+                            source="spf:expand",
+                            summary=f"{counter.void} include/redirect повернули порожню відповідь",
+                        ),
+                    ],
+                    params={**params, "void": counter.void},
+                )
+            if lookups <= LOOKUP_LIMIT and counter.incomplete:
                 ctx.limit(
                     "SPF: частину include не розгорнуто (макроси або ліміт запитів) — кількість DNS-запитів оцінено неповністю"
                 )
-            else:
+            elif lookups <= LOOKUP_LIMIT:
                 ctx.ok(f"SPF вкладається в ліміт DNS-запитів ({lookups} з {LOOKUP_LIMIT})")

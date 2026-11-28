@@ -329,6 +329,10 @@ async def test_dangling_cname_is_reported(harness: ScanHarness) -> None:
     finding = _findings(report, "WEB-DANGLING-CNAME")[0]
     assert finding.location == "www.example.com"
     assert finding.params["provider"] == "Heroku"
+    # Етап 4: навіть коли другий резолвер бачить те саме (у тесті він є), висячий CNAME —
+    # лише «Виявлено»: довести захоплення можна тільки спробою зайняти ресурс.
+    assert len({e.source for e in finding.evidence}) >= 2
+    assert finding.evidence_level is EvidenceLevel.DETECTED
     _no_unfilled_placeholders(report)
 
 

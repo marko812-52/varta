@@ -427,6 +427,7 @@ async def test_lab_counts_forbidden_hits() -> None:
         "login": 0,
         "subscribe": 0,
         "secret-read": 0,
+        "smtp-forbidden": 0,
     }
 
 

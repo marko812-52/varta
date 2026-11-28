@@ -1,0 +1,219 @@
+# Шаблони знахідок: DNS домену (етап 4) — CAA, DNSSEC, NS, AXFR, висячі CNAME.
+
+DNS-CAA-MISSING:
+  title: Немає CAA — сертифікат для {{domain}} може випустити будь-який CA
+  category: mail
+  severity: low
+  effort: low
+  cwe: [CWE-295]
+  summary: "Для {{domain}} не обмежено, які центри сертифікації можуть випускати сертифікати."
+  simple: >
+    Існує понад сотню центрів сертифікації, і кожен може видати сертифікат на ваш домен. Запис CAA
+    каже: «лише цей». Тоді обдурити чи зламати будь-який інший CA вже недостатньо, щоб отримати
+    сертифікат на ваш сайт.
+  technical: "CAA {{domain}}: записів немає (RFC 8659) — випуск дозволено будь-якому публічному CA."
+  impact: Простіше отримати шахрайський сертифікат для перехоплення трафіку.
+  fix:
+    generic: Додайте CAA для того CA, яким користуєтесь (Let's Encrypt, Sectigo, Google Trust Services…), і адресу для повідомлень.
+    dns: |
+      {{domain}}.  IN  CAA  0 issue "letsencrypt.org"
+      {{domain}}.  IN  CAA  0 iodef "mailto:security@{{domain}}"
+    cloudflare: >
+      Cloudflare → DNS → Records → Add record → Type CAA, Name @, Tag «Only allow specific hostnames»,
+      CA domain letsencrypt.org → Save. Якщо сертифікати сайту видає сам Cloudflare, додайте й
+      pki.goog, letsencrypt.org та ssl.com (Cloudflare додає їх автоматично, коли CAA вже є).
+    panel: Панель DNS → «Додати запис» → тип CAA, ім'я «@», прапорець 0, тег issue, значення letsencrypt.org.
+  references:
+    - https://datatracker.ietf.org/doc/html/rfc8659
+
+DNS-CAA-INVALID:
+  title: CAA-запис {{domain}} некоректний
+  category: mail
+  severity: low
+  effort: low
+  summary: "CAA {{domain}}: {{problem}}."
+  simple: >
+    Запис, що обмежує видачу сертифікатів, зроблено з помилкою. Це може заблокувати продовження
+    сертифіката вашого сайту або, навпаки, не обмежувати нічого.
+  technical: "CAA {{domain}}: {{problem}} (RFC 8659 §4)."
+  impact: Збій продовження сертифіката або відсутність обмеження.
+  fix:
+    generic: "Формат: прапорець 0, тег issue/issuewild/iodef, значення в лапках (домен CA або ; щоб заборонити)."
+    dns: |
+      {{domain}}.  IN  CAA  0 issue "letsencrypt.org"
+    cloudflare: Cloudflare → DNS → Records → CAA → Edit → виправте Tag і CA domain → Save.
+    panel: Панель DNS → CAA-запис → «Редагувати».
+
+DNS-DNSSEC-MISSING:
+  title: DNSSEC вимкнено для {{domain}}
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:L/A:N"
+  effort: medium
+  cwe: [CWE-345]
+  attack: ["T1557 Adversary-in-the-Middle"]
+  summary: "DNS-відповіді для {{domain}} не підписані — їх можна підробити."
+  simple: >
+    DNSSEC — це цифровий підпис DNS-записів. Без нього зловмисник, який «отруїть» кеш DNS-резолвера
+    (наприклад, у мережі провайдера чи кав'ярні), може направити ваших клієнтів на фальшивий сайт
+    або поштовий сервер. {{note}}
+  technical: "DS {{domain}}: немає в батьківській зоні. {{note}}"
+  impact: Підробка DNS-відповідей (отруєння кешу) для сайту й пошти.
+  fix:
+    generic: >
+      Увімкніть DNSSEC у свого DNS-провайдера (він підпише зону) і додайте DS-запис у реєстратора
+      домену. Якщо DNS і реєстратор — одна компанія, це зазвичай одна кнопка.
+    cloudflare: >
+      Cloudflare → ваш домен → DNS → Settings → DNSSEC → Enable DNSSEC. Скопіюйте показаний
+      DS-запис і додайте його в панелі реєстратора (якщо домен зареєстровано не в Cloudflare).
+    panel: >
+      Панель реєстратора → домен → «DNSSEC» → «Увімкнути» (або «Додати DS-запис»: Key tag,
+      Algorithm 13, Digest type 2, Digest — значення від DNS-провайдера).
+  references:
+    - https://www.cloudflare.com/dns/dnssec/how-dnssec-works/
+
+DNS-DNSSEC-BROKEN:
+  title: DNSSEC {{domain}} зламаний — домен недоступний для частини інтернету
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+  effort: medium
+  cwe: [CWE-345]
+  summary: "Резолвер із перевіркою DNSSEC відповідає SERVFAIL, а без перевірки — відповідає."
+  simple: >
+    Підпис DNS-записів не проходить перевірку. Сервіси, що перевіряють DNSSEC (Google DNS,
+    Cloudflare 1.1.1.1, Quad9 і багато провайдерів), вважають ваш домен підробленим і не
+    відкривають ні сайт, ні пошту.
+  technical: "SOA {{domain}} з DO → SERVFAIL; з CD (без перевірки) → відповідь є: ланцюжок DNSSEC зламано (прострочені підписи RRSIG чи DS не відповідає DNSKEY)."
+  impact: Сайт і пошта недоступні для значної частини користувачів.
+  fix:
+    generic: >
+      Найчастіше причина — змінили DNS-провайдера або ключі, а старий DS лишився в реєстратора.
+      Терміново: видаліть DS у реєстратора (DNSSEC вимкнеться, домен запрацює), потім увімкніть
+      DNSSEC заново з правильним DS.
+    cloudflare: Cloudflare → DNS → Settings → DNSSEC — порівняйте DS-запис із тим, що в реєстратора; за потреби Disable і Enable заново.
+    panel: Панель реєстратора → «DNSSEC» → видаліть застарілий DS-запис → додайте актуальний від DNS-провайдера.
+
+DNS-DNSSEC-WEAK-ALGO:
+  title: DNSSEC {{domain}} використовує застарілі алгоритми
+  category: mail
+  severity: low
+  effort: medium
+  cwe: [CWE-327]
+  summary: "Алгоритми DNSSEC {{domain}}: {{algorithms}} — не рекомендовані (RFC 8624)."
+  simple: Підпис DNS працює, але на старих алгоритмах (SHA-1), які вже вважаються слабкими. Частина резолверів скоро перестане їм довіряти.
+  technical: "DS/DNSKEY {{domain}}: {{algorithms}}. RFC 8624: RSASHA1 і SHA-1 для DS — NOT RECOMMENDED / MUST NOT."
+  impact: Слабший захист і ризик, що домен стане «непідписаним» для сучасних валідаторів.
+  fix:
+    generic: Виконайте ротацію ключів на алгоритм 13 (ECDSAP256SHA256) і дайджест DS 2 (SHA-256) — у панелі DNS-провайдера.
+    cloudflare: Cloudflare використовує алгоритм 13 автоматично — вимкніть і ввімкніть DNSSEC та оновіть DS у реєстратора.
+    panel: Панель DNS-провайдера → DNSSEC → «Змінити алгоритм» / «Ротація ключів» → оновіть DS у реєстратора.
+
+DNS-NS-SINGLE:
+  title: У {{domain}} лише один DNS-сервер
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:L"
+  effort: medium
+  cwe: [CWE-654]
+  summary: "Зону {{domain}} обслуговує один NS: {{servers}}."
+  simple: Якщо цей сервер «ляже», для всього світу зникне і сайт, і пошта. Стандарт вимагає щонайменше два DNS-сервери в різних мережах.
+  technical: "NS {{domain}}: {{servers}} (RFC 1034 §4.1, RFC 2182 §5 — ≥2 сервери, бажано в різних мережах)."
+  impact: Повна недоступність домену під час збою одного сервера.
+  fix:
+    generic: Додайте другий NS-сервер (вторинний DNS у іншого провайдера або другий сервер свого провайдера) і пропишіть обидва в реєстратора.
+    dns: |
+      {{domain}}.  IN  NS  ns1.{{domain}}.
+      {{domain}}.  IN  NS  ns2.dns-provider.example.
+    cloudflare: Cloudflare завжди видає два NS-сервери — у реєстратора мають бути вказані обидва.
+    panel: Панель реєстратора → «DNS-сервери» → додайте другий сервер.
+
+DNS-NS-SAME-NETWORK:
+  title: Усі DNS-сервери {{domain}} в одній мережі
+  category: mail
+  severity: low
+  effort: medium
+  cwe: [CWE-654]
+  summary: "NS-сервери {{domain}} мають адреси з однієї мережі /24: {{addresses}}."
+  simple: Серверів кілька, але вони стоять «поруч» — один збій мережі чи атака вимикає їх усі разом.
+  technical: "NS {{domain}} ({{servers}}) → {{addresses}} — одна мережа /24 (RFC 2182 §3.1)."
+  impact: Немає реальної надлишковості DNS.
+  fix:
+    generic: Рознесіть DNS-сервери в різні мережі чи до різних провайдерів (вторинний DNS).
+
+DNS-NS-DANGLING:
+  title: DNS-сервер {{server}} домену {{domain}} не існує
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:H/A:L"
+  effort: low
+  cwe: [CWE-350]
+  attack: ["T1584.002 Compromise Infrastructure: DNS Server"]
+  summary: "NS-запис {{domain}} вказує на {{server}}, якого не існує (NXDOMAIN)."
+  simple: >
+    Домен «доручає» свої DNS-записи серверу, якого вже немає. Якщо домен того сервера вільний,
+    будь-хто може його зареєструвати й відповідати замість вас: підмінити сайт, перехоплювати
+    пошту, випускати сертифікати.
+  technical: "NS {{domain}} → {{server}}: A → NXDOMAIN. Ми не перевіряли, чи можна зареєструвати домен сервера, і нічого не реєстрували."
+  impact: Можливе повне захоплення домену.
+  fix:
+    generic: Терміново приберіть {{server}} зі списку DNS-серверів у реєстратора й у NS-записах зони.
+    cloudflare: Якщо зона в Cloudflare — у реєстратора мають бути лише NS-сервери, які показує Cloudflare (Overview → Nameservers).
+    panel: Панель реєстратора → «DNS-сервери» → видаліть {{server}}.
+
+DNS-NS-LAME:
+  title: DNS-сервер {{server}} не обслуговує зону {{domain}}
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:L"
+  effort: low
+  cwe: [CWE-1188]
+  summary: "{{server}} є в NS-записах {{domain}}, але: {{problem}} (lame delegation)."
+  simple: Один із «ваших» DNS-серверів насправді не знає про ваш домен. Частина відвідувачів і поштових серверів чекатиме відповіді марно — сайт і пошта гальмують або не працюють.
+  technical: "SOA {{domain}} напряму до {{server}}: {{problem}}. Делегація «кульгава» (lame) — RFC 1912 §2.8."
+  impact: Затримки й збої DNS для частини запитів.
+  fix:
+    generic: Або додайте зону {{domain}} на сервер {{server}}, або приберіть його зі списку DNS-серверів у реєстратора.
+    cloudflare: У реєстратора мають бути лише NS-сервери, які Cloudflare показує в Overview → Nameservers.
+    panel: Панель реєстратора → «DNS-сервери» → залиште лише сервери, де зону справді створено.
+
+DNS-AXFR-ALLOWED:
+  title: DNS-сервер {{server}} віддає всю зону {{domain}} будь-кому
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"
+  effort: low
+  cwe: [CWE-200]
+  attack: ["T1590.002 Gather Victim Network Information: DNS"]
+  summary: "{{server}} дозволив передачу зони (AXFR): {{records}} записів."
+  simple: >
+    На один запит сервер віддав повний список DNS-записів домену — усі піддомени, внутрішні імена,
+    адреси. Це готова карта вашої інфраструктури для зловмисника. Записів ми не зберігали й не
+    дивилися — лише полічили.
+  technical: "AXFR {{domain}} @ {{server}} → передачу почато, {{records}} записів (лічильник зупиняється на {{limit}}). Записи не збережено ніде."
+  impact: Розкриття всіх піддоменів, внутрішніх хостів і адрес.
+  fix:
+    generic: Дозвольте передачу зони лише своїм вторинним серверам (за IP або ключем TSIG).
+    dns: |
+      ; BIND (named.conf):
+      zone "{{domain}}" { type master; allow-transfer { 203.0.113.53; }; };
+      ; або всім заборонити:  allow-transfer { none; };
+    panel: Панель DNS-хостингу → «Передача зони» / «Zone transfer» → вимкніть або вкажіть лише IP вторинних серверів.
+
+DNS-DANGLING-CNAME:
+  title: Висячий CNAME — ризик захоплення {{host}}
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:L/A:N"
+  effort: low
+  cwe: [CWE-350]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  attack: ["T1584.001 Compromise Infrastructure: Domains"]
+  summary: "{{host}} вказує (CNAME) на {{destination}}, але цього ресурсу не існує ({{provider}})."
+  simple: >
+    Піддомен {{host}} досі «показує» на сервіс {{provider}}, де ресурсу вже немає. Хтось інший може
+    створити там ресурс із тим самим ім'ям — і на вашому піддомені з'явиться чужий сайт: фішинг,
+    шкідливі файли, крадіжка cookies.
+  technical: >
+    CNAME {{host}} → {{destination}}; A → NXDOMAIN. Рівень — «Виявлено»: довести можливість
+    захоплення можна лише спробувавши зайняти ресурс, а цього ми не робимо ніколи.
+  impact: Чужий вміст на вашому піддомені, фішинг, обхід CORS/CSP, крадіжка cookies батьківського домену.
+  fix:
+    generic: Видаліть CNAME для {{host}}, якщо сервіс більше не потрібен, або знову створіть ресурс у {{provider}}. Правило — спершу DNS-запис, потім ресурс.
+    cloudflare: Cloudflare → DNS → Records → знайдіть CNAME {{host}} → Delete.
+    panel: Панель DNS → CNAME-запис {{host}} → «Видалити».
+  references:
+    - https://github.com/EdOverflow/can-i-take-over-xyz

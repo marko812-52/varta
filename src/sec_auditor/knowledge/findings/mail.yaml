@@ -1,4 +1,4 @@
-# Шаблони знахідок: пошта і DNS (SPF, DMARC).
+# Шаблони знахідок: пошта і DNS (SPF, DMARC). Етап 4 — mail_auth.yaml, mail_transport.yaml, dns.yaml.
 
 MAIL-SPF-MISSING:
   title: Немає SPF-запису для {{domain}}
@@ -20,6 +20,12 @@ MAIL-SPF-MISSING:
       пошту: v=spf1 -all.
     dns: |
       {{domain}}.  IN  TXT  "v=spf1 include:_spf.google.com -all"
+    cloudflare: >
+      Cloudflare → ваш домен → DNS → Records → Add record → Type TXT, Name @, Content
+      v=spf1 include:_spf.google.com -all (підставте свій поштовий сервіс), TTL Auto → Save.
+    panel: >
+      Панель реєстратора чи хостингу → «DNS» / «Зона DNS» → «Додати запис» → тип TXT, ім'я «@»
+      (або порожнє), значення v=spf1 … -all → «Зберегти». Зміни діють за 5–60 хвилин.
   references:
     - https://datatracker.ietf.org/doc/html/rfc7208
 
@@ -132,6 +138,13 @@ MAIL-DMARC-MISSING:
     dns: |
       _dmarc.{{domain}}.  IN  TXT  "v=DMARC1; p=none; rua=mailto:dmarc@{{domain}}"
       ; через кілька тижнів:  "v=DMARC1; p=reject; rua=mailto:dmarc@{{domain}}"
+    cloudflare: >
+      Cloudflare → DNS → Records → Add record → Type TXT, Name _dmarc, Content
+      v=DMARC1; p=none; rua=mailto:dmarc@{{domain}} → Save. Звіти зручно читати в безкоштовному
+      Cloudflare DMARC Management (Email → DMARC Management).
+    panel: >
+      Панель DNS → «Додати запис» → тип TXT, ім'я _dmarc (деякі панелі хочуть повне
+      _dmarc.{{domain}}), значення v=DMARC1; p=none; rua=mailto:dmarc@{{domain}} → «Зберегти».
   references:
     - https://datatracker.ietf.org/doc/html/rfc7489
     - https://www.cisa.gov/sites/default/files/publications/fact-sheet-email-security.pdf
@@ -153,6 +166,8 @@ MAIL-DMARC-NONE:
     generic: Проаналізуйте звіти rua, додайте всіх легітимних відправників у SPF/DKIM і змініть p=none на quarantine, а потім на reject.
     dns: |
       _dmarc.{{domain}}.  IN  TXT  "v=DMARC1; p=reject; rua=mailto:dmarc@{{domain}}"
+    cloudflare: Cloudflare → DNS → Records → TXT _dmarc → Edit → змініть p=none на p=quarantine, згодом p=reject → Save.
+    panel: Панель DNS → TXT-запис _dmarc → «Редагувати» → p=quarantine, згодом p=reject → «Зберегти».
 
 MAIL-DMARC-INVALID:
   title: DMARC-запис некоректний

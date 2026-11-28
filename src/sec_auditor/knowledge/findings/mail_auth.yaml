@@ -1,0 +1,223 @@
+# Шаблони знахідок: автентифікація пошти (етап 4) — SPF, DMARC, DKIM, висновок про підробку.
+#
+# Виправлення: generic — суть; dns — сам запис; cloudflare — де натиснути в Cloudflare;
+# panel — для типової панелі реєстратора чи хостингу (розділ «DNS» / «Зона DNS»).
+
+MAIL-SPF-SYNTAX:
+  title: SPF-запис містить помилки — поштові сервери його відкинуть
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:N/I:L/A:N"
+  effort: low
+  cwe: [CWE-290]
+  attack: ["T1566 Phishing"]
+  summary: "У SPF-записі {{domain}} є синтаксичні помилки: {{problems}}."
+  simple: >
+    Поштовий сервер, побачивши помилку в SPF, не намагається її «вгадати» — він вважає весь запис
+    недійсним. Тобто захисту від підробки листів фактично немає, хоча запис ніби є.
+  technical: "SPF {{domain}}: {{record}}. Помилки: {{problems}}. Результат перевірки — PermError (RFC 7208 §4.6)."
+  impact: SPF не працює; DMARC не може спертися на SPF, листи частіше потрапляють у спам.
+  fix:
+    generic: Виправте запис так, щоб він містив лише відомі механізми (ip4, ip6, a, mx, include, exists, all) з коректними значеннями.
+    dns: |
+      {{domain}}.  IN  TXT  "v=spf1 ip4:203.0.113.10 include:_spf.google.com -all"
+    cloudflare: >
+      Cloudflare → ваш домен → DNS → Records. Знайдіть TXT-запис, що починається з v=spf1, натисніть
+      Edit, виправте значення (Content) і збережіть (Save).
+    panel: >
+      Панель реєстратора чи хостингу → «DNS» / «Зона DNS» → TXT-запис з v=spf1 для імені «@» →
+      «Редагувати». Значення — без лапок, якщо панель додає їх сама.
+  references:
+    - https://datatracker.ietf.org/doc/html/rfc7208#section-4.6
+
+MAIL-SPF-VOID-LOOKUPS:
+  title: SPF посилається на домени без SPF ({{void}} «порожніх» запитів)
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:N/I:L/A:N"
+  effort: low
+  cwe: [CWE-290]
+  attack: ["T1566 Phishing"]
+  summary: "Розгортання SPF {{domain}} дало {{void}} порожніх DNS-відповідей; більше двох — помилка."
+  simple: >
+    У записі є include: на сервіси, яких уже немає або які не мають SPF. Стандарт дозволяє не
+    більше двох таких «порожніх» посилань — далі поштові сервери вважають SPF зламаним.
+  technical: "SPF {{domain}}: {{record}}. Void lookups: {{void}} > 2 → PermError (RFC 7208 §4.6.4)."
+  impact: SPF перестає працювати повністю, а «мертвий» include ще й можна перехопити, зареєструвавши той домен.
+  fix:
+    generic: Приберіть include на сервіси, якими більше не користуєтесь, і перевірте, що решта мають власний SPF.
+    cloudflare: Cloudflare → DNS → Records → TXT v=spf1 → Edit → видаліть зайві include:… → Save.
+    panel: Панель DNS → TXT-запис v=spf1 для «@» → «Редагувати» → видаліть зайві include → «Зберегти».
+
+MAIL-DMARC-SYNTAX:
+  title: DMARC-запис містить помилки
+  category: mail
+  severity: low
+  effort: low
+  summary: "Частина DMARC-запису {{domain}} некоректна: {{problems}}."
+  simple: >
+    Політика DMARC працює, але деякі налаштування записано з помилкою — поштові сервери їх
+    проігнорують (наприклад, звіти не прийдуть або піддомени не будуть захищені).
+  technical: "DMARC {{domain}}: {{record}}. Проблеми: {{problems}} (RFC 7489 §6.3)."
+  impact: Частина політики не діє; звіти можуть не надходити.
+  fix:
+    generic: "Запис має починатися з v=DMARC1; далі — p=, за потреби sp=, pct=, rua=mailto:…"
+    dns: |
+      _dmarc.{{domain}}.  IN  TXT  "v=DMARC1; p=reject; rua=mailto:dmarc@{{domain}}"
+    cloudflare: Cloudflare → DNS → Records → TXT із Name _dmarc → Edit → виправте Content → Save.
+    panel: Панель DNS → TXT-запис з ім'ям _dmarc → «Редагувати» → виправте значення → «Зберегти».
+
+MAIL-DMARC-RUA-UNAUTHORIZED:
+  title: DMARC-звіти для {{domain}} не надходитимуть на {{report_domain}}
+  category: mail
+  severity: low
+  effort: low
+  summary: "rua вказує на чужий домен {{report_domain}}, але той не погодився приймати звіти."
+  simple: >
+    Ви просите надсилати звіти DMARC на адресу в іншому домені. Поштові сервери надсилають їх лише
+    тоді, коли той домен прямо дозволив це спеціальним записом. Його немає — звітів ви не побачите.
+  technical: "Немає TXT v=DMARC1 у {{auth_name}} (RFC 7489 §7.1). Запис: {{record}}"
+  impact: Ви не бачите, хто надсилає листи від вашого імені, і не можете безпечно посилити політику.
+  fix:
+    generic: >
+      Або додайте запис-згоду в домені {{report_domain}} (якщо він ваш), або змініть rua на адресу у
+      власному домені. Сервіси звітів (dmarcian, Postmark тощо) роблять запис-згоду самі.
+    dns: |
+      {{auth_name}}.  IN  TXT  "v=DMARC1"
+    cloudflare: >
+      Якщо {{report_domain}} у Cloudflare: DNS → Records → Add record → Type TXT, Name
+      {{domain}}._report._dmarc, Content v=DMARC1 → Save.
+    panel: >
+      У панелі DNS домену {{report_domain}} додайте TXT-запис з ім'ям {{domain}}._report._dmarc і
+      значенням v=DMARC1.
+
+MAIL-DKIM-NOT-FOUND:
+  title: DKIM-ключ не знайдено серед поширених селекторів
+  category: mail
+  severity: info
+  effort: medium
+  summary: "Для {{domain}} не знайдено DKIM-записів у поширених селекторах ({{selectors}})."
+  simple: >
+    DKIM — це цифровий підпис ваших листів. Ми перевірили поширені назви ключів і не знайшли жодного.
+    Можливо, ключ має іншу назву (це нормально), а можливо, DKIM не налаштовано зовсім. Перевірте
+    в адмін-панелі пошти.
+  technical: "TXT <селектор>._domainkey.{{domain}} порожні для: {{selectors}}. Повний перелік селекторів через DNS отримати неможливо."
+  impact: Без DKIM DMARC тримається лише на SPF, який ламається при пересиланні листів.
+  fix:
+    generic: >
+      Увімкніть DKIM у своєму поштовому сервісі (Google Workspace: Admin → Apps → Gmail →
+      Authenticate email; Microsoft 365: Defender → Email authentication → DKIM) і опублікуйте ключ.
+      Якщо селектор нестандартний — додайте його в налаштування: audit scan --dkim-selectors назва.
+    dns: |
+      google._domainkey.{{domain}}.  IN  TXT  "v=DKIM1; k=rsa; p=<ключ із панелі пошти>"
+    cloudflare: >
+      Cloudflare → DNS → Records → Add record → Type TXT (або CNAME для Microsoft 365), Name
+      <селектор>._domainkey, Content — значення з панелі пошти → Save.
+    panel: Панель DNS → «Додати запис» → тип TXT, ім'я <селектор>._domainkey, значення з панелі пошти.
+
+MAIL-DKIM-WEAK-KEY:
+  title: DKIM-ключ {{selector}} занадто короткий ({{key}})
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:N/I:L/A:N"
+  effort: low
+  cwe: [CWE-326]
+  attack: ["T1566 Phishing"]
+  summary: "Ключ DKIM {{selector}}._domainkey.{{domain}} — {{key}}; мінімум за стандартом — 1024 біти."
+  simple: >
+    Ключ, яким підписуються ваші листи, настільки короткий, що його можна «зламати» на звичайних
+    комп'ютерах. Тоді зловмисник підписуватиме підроблені листи так, ніби їх надіслали ви.
+  technical: "RSA-ключ {{key}} < 1024 біт: такі підписи недійсні за RFC 8301 і факторизуються. Селектор {{selector}}."
+  impact: Підроблені листи з дійсним DKIM-підписом проходять DMARC.
+  fix:
+    generic: Згенеруйте новий ключ RSA 2048 біт у панелі пошти, опублікуйте його під новим селектором, перемкніть підпис і відкличте старий (p= порожнє).
+    dns: |
+      s2048._domainkey.{{domain}}.  IN  TXT  "v=DKIM1; k=rsa; p=<новий ключ 2048 біт>"
+      {{selector}}._domainkey.{{domain}}.  IN  TXT  "v=DKIM1; p="
+    cloudflare: Cloudflare → DNS → Records → Add record (TXT, Name s2048._domainkey) → Save; старий запис → Edit → p= порожнє.
+    panel: Панель DNS → додайте TXT для нового селектора; у старому залиште "v=DKIM1; p=".
+  references:
+    - https://datatracker.ietf.org/doc/html/rfc8301
+
+MAIL-DKIM-SHORT-KEY:
+  title: DKIM-ключ {{selector}} — 1024 біти, рекомендовано 2048
+  category: mail
+  severity: low
+  effort: low
+  cwe: [CWE-326]
+  summary: "Ключ DKIM {{selector}}._domainkey.{{domain}} — {{key}}."
+  simple: >
+    Ключ поки що безпечний, але 1024 біти — це мінімум, який уже не рекомендують. Більшість
+    поштових сервісів дозволяють перейти на 2048 біт в один клік.
+  technical: "RSA {{key}}: RFC 8301 вимагає ≥1024 і радить 2048 біт."
+  impact: Запас стійкості ключа малий.
+  fix:
+    generic: Створіть ключ 2048 біт під новим селектором, перемкніть підпис, потім відкличте старий.
+    dns: |
+      s2048._domainkey.{{domain}}.  IN  TXT  "v=DKIM1; k=rsa; p=<новий ключ 2048 біт>"
+    cloudflare: Cloudflare → DNS → Records → Add record → TXT, Name s2048._domainkey → Save.
+    panel: Панель DNS → «Додати запис» → TXT для нового селектора → «Зберегти».
+
+MAIL-DKIM-REVOKED:
+  title: DKIM-ключ {{selector}} відкликано
+  category: mail
+  severity: info
+  effort: low
+  summary: "Запис {{selector}}._domainkey.{{domain}} має порожній ключ p= — його відкликано."
+  simple: >
+    Це нормальна практика після заміни ключа: старий «вимикають». Варто лише переконатися, що
+    листи вже підписуються іншим, чинним ключем.
+  technical: "TXT {{selector}}._domainkey.{{domain}}: p= порожнє (RFC 6376 §3.6.1) — підписи цим ключем недійсні."
+  impact: Якщо сервер досі підписує цим ключем — DKIM-перевірка не проходить.
+  fix:
+    generic: Переконайтесь, що пошта підписується іншим селектором; відкликаний запис можна залишити.
+
+MAIL-DKIM-TESTING:
+  title: DKIM {{selector}} у тестовому режимі (t=y)
+  category: mail
+  severity: info
+  effort: low
+  summary: "Ключ {{selector}} позначено t=y — отримувачі можуть ігнорувати помилки підпису."
+  simple: >
+    Прапорець t=y означає «я ще тестую DKIM». Деякі поштові сервери через це не карають листи з
+    поганим підписом. Коли все працює — приберіть прапорець.
+  technical: "TXT {{selector}}._domainkey.{{domain}}: t=y (RFC 6376 §3.6.1)."
+  impact: Слабший захист від підробки.
+  fix:
+    generic: Видаліть тег t=y з DKIM-запису.
+    cloudflare: Cloudflare → DNS → Records → TXT {{selector}}._domainkey → Edit → приберіть «t=y;» → Save.
+    panel: Панель DNS → TXT {{selector}}._domainkey → «Редагувати» → приберіть «t=y;».
+
+MAIL-DKIM-INVALID:
+  title: DKIM-запис {{selector}} некоректний
+  category: mail
+  severity: low
+  effort: low
+  summary: "Запис {{selector}}._domainkey.{{domain}} не вдалося розібрати: {{problem}}."
+  simple: >
+    Ключ записано з помилкою (часто — обрізаний при копіюванні в панель). Поштові сервери не
+    зможуть перевірити підпис листів.
+  technical: "TXT {{selector}}._domainkey.{{domain}}: {{problem}}. Перевірте, чи довгий ключ не розбито на кілька записів замість кількох рядків одного TXT."
+  impact: DKIM-перевірка не проходить.
+  fix:
+    generic: Скопіюйте ключ із панелі пошти ще раз повністю; довгі значення панель має сама розбивати на рядки по 255 символів.
+    cloudflare: Cloudflare → DNS → Records → TXT {{selector}}._domainkey → Edit → вставте ключ повністю → Save.
+    panel: Панель DNS → TXT {{selector}}._domainkey → вставте значення повністю одним записом.
+
+MAIL-SPOOFABLE:
+  title: "Чи можна підробити лист від {{domain}}: {{verdict}}"
+  category: mail
+  severity: info
+  effort: low
+  summary: "Висновок за SPF і DMARC: підробити адресу відправника @{{domain}} — {{verdict}}."
+  simple: >
+    Ми не надсилали жодного листа — лише прочитали публічні правила домену. За ними поштові
+    сервери отримувачів не відхилятимуть (або відхилятимуть не всі) листи, які видають себе за
+    вашу компанію. Причини: {{reasons}}.
+  technical: "Вердикт «{{verdict}}» за записами SPF і DMARC (RFC 7489): {{reasons}}. Без надсилання тестових листів."
+  impact: Фішинг від імені компанії клієнтам і співробітникам, фальшиві рахунки.
+  fix:
+    generic: >
+      Налаштуйте SPF (-all) і DKIM для всіх сервісів, що надсилають пошту, увімкніть DMARC із
+      звітами, а через 2–4 тижні посильте до p=quarantine і p=reject.
+    dns: |
+      _dmarc.{{domain}}.  IN  TXT  "v=DMARC1; p=reject; rua=mailto:dmarc@{{domain}}"
+    cloudflare: Cloudflare → DNS → Records → TXT _dmarc → Edit → p=reject → Save. (Cloudflare також має безкоштовний DMARC Management.)
+    panel: Панель DNS → TXT-запис _dmarc → змініть p= на reject.

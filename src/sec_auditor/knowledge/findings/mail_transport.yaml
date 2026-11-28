@@ -1,0 +1,305 @@
+# Шаблони знахідок: доставка пошти (етап 4) — MX, MTA-STS, TLS-RPT, BIMI, SMTP.
+
+MAIL-MX-MISSING:
+  title: У {{domain}} немає MX-записів
+  category: mail
+  severity: info
+  effort: low
+  summary: Домен не вказує, який сервер приймає його пошту.
+  simple: >
+    Якщо домен не приймає пошту — це нормально, але краще сказати про це явно спеціальним записом
+    «null MX». Інакше відправники пробують доставити листи на адресу самого сайту.
+  technical: "MX {{domain}}: записів немає → за RFC 5321 §5.1 використовується A/AAAA домену («неявний MX»)."
+  impact: Листи на цей домен губляться або йдуть на вебсервер.
+  fix:
+    generic: Якщо пошта не потрібна — додайте null MX (і SPF v=spf1 -all). Якщо потрібна — додайте MX свого поштового сервісу.
+    dns: |
+      {{domain}}.  IN  MX  0 .
+      {{domain}}.  IN  TXT "v=spf1 -all"
+    cloudflare: Cloudflare → DNS → Records → Add record → Type MX, Name @, Mail server «.», Priority 0 → Save.
+    panel: Панель DNS → «Додати запис» → тип MX, ім'я «@», значення «.» (або сервер вашої пошти), пріоритет 0.
+
+MAIL-MX-SINGLE:
+  title: У {{domain}} лише один поштовий сервер (MX)
+  category: mail
+  severity: info
+  effort: medium
+  summary: "Уся пошта {{domain}} іде на один сервер: {{host}}."
+  simple: >
+    Якщо цей сервер недоступний, відправники кілька днів пробуватимуть ще, але листи надходитимуть
+    із запізненням. Великі поштові сервіси (Google, Microsoft) мають надлишковість усередині
+    одного імені — тоді це не проблема.
+  technical: "MX {{domain}}: єдиний запис → {{host}}. Резервного MX немає."
+  impact: Затримка пошти під час збою сервера.
+  fix:
+    generic: Для власного сервера додайте резервний MX з більшим числом пріоритету (наприклад, 20).
+    dns: |
+      {{domain}}.  IN  MX  10 {{host}}.
+      {{domain}}.  IN  MX  20 backup-mx.{{domain}}.
+    cloudflare: Cloudflare → DNS → Records → Add record → MX, Name @, Mail server резервний сервер, Priority 20.
+    panel: Панель DNS → «Додати запис» → MX, «@», резервний сервер, пріоритет 20.
+
+MAIL-MX-DANGLING:
+  title: MX {{host}} вказує на неіснуючий сервер
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:L"
+  effort: low
+  cwe: [CWE-350]
+  attack: ["T1584.001 Compromise Infrastructure: Domains"]
+  summary: "MX-запис {{domain}} веде на {{host}}, якого не існує (NXDOMAIN)."
+  simple: >
+    Пошта домену «адресована» на сервер, якого вже немає. Листи на цей сервер не доставляються. А
+    якщо домен того сервера вільний, хтось може його зареєструвати й отримувати вашу пошту.
+  technical: "MX {{domain}} → {{host}}: A і AAAA → NXDOMAIN. Ми нічого не реєстрували й не перевіряли доступність домену {{host}}."
+  impact: Втрата пошти; потенційне перехоплення листів, якщо домен MX-сервера можна зареєструвати.
+  fix:
+    generic: Видаліть MX-запис для {{host}} або замініть його на робочий поштовий сервер.
+    cloudflare: Cloudflare → DNS → Records → MX {{host}} → Delete (або Edit → інший сервер).
+    panel: Панель DNS → MX-запис {{host}} → «Видалити» чи «Редагувати».
+
+MAIL-MX-INVALID:
+  title: MX-запис {{domain}} некоректний
+  category: mail
+  severity: low
+  effort: low
+  summary: "Проблема з MX {{host}}: {{problem}}."
+  simple: >
+    MX-запис зроблено не за правилами. Частина поштових серверів таку пошту доставить, частина —
+    ні, тож листи можуть губитися непередбачувано.
+  technical: "MX {{domain}} → {{host}}: {{problem}} (RFC 5321 §5.1, RFC 2181 §10.3, RFC 7505)."
+  impact: Нестабільна доставка пошти.
+  fix:
+    generic: MX має вказувати на ім'я хоста з A/AAAA-записом — не на IP-адресу й не на CNAME.
+    dns: |
+      {{domain}}.      IN  MX  10 mail.{{domain}}.
+      mail.{{domain}}. IN  A   203.0.113.25
+    cloudflare: Cloudflare → DNS → Records → MX → Edit → у Mail server — ім'я хоста з A-записом → Save.
+    panel: Панель DNS → MX → «Редагувати» → вкажіть ім'я поштового сервера, а не IP.
+
+MAIL-MX-PRIVATE-IP:
+  title: MX {{host}} веде на приватну адресу
+  category: mail
+  severity: low
+  effort: low
+  summary: "Поштовий сервер публічного домену {{domain}} має внутрішню адресу: {{addresses}}."
+  simple: >
+    Сервер пошти «прописано» на адресу внутрішньої мережі. З інтернету листи на нього не дійдуть, а
+    сама адреса розкриває деталі вашої внутрішньої мережі.
+  technical: "MX {{domain}} → {{host}} → {{addresses}} (не глобальні адреси)."
+  impact: Пошта ззовні не доставляється; розкриття внутрішньої адресації.
+  fix:
+    generic: Вкажіть публічну адресу поштового сервера або окремий внутрішній DNS для внутрішньої мережі.
+    cloudflare: Cloudflare → DNS → Records → A для {{host}} → Edit → публічна IP-адреса → Save.
+    panel: Панель DNS → A-запис {{host}} → «Редагувати» → публічна адреса.
+
+MAIL-MTASTS-MISSING:
+  title: Немає MTA-STS — шифрування вхідної пошти не обов'язкове
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N"
+  effort: medium
+  cwe: [CWE-319]
+  attack: ["T1557 Adversary-in-the-Middle"]
+  summary: "{{domain}} не вимагає від інших серверів доставляти пошту лише через TLS."
+  simple: >
+    Поштові сервери шифрують листи між собою «за можливості». Зловмисник посередині (наприклад, у
+    мережі провайдера) може тихо вимкнути шифрування і читати листи. MTA-STS забороняє такий
+    відкат.
+  technical: "Немає TXT _mta-sts.{{domain}} (RFC 8461): STARTTLS опортуністичний, атака STRIPTLS можлива."
+  impact: Перехоплення вхідних листів на шляху між поштовими серверами.
+  fix:
+    generic: >
+      1) Розмістіть файл https://mta-sts.{{domain}}/.well-known/mta-sts.txt (дійсний HTTPS-сертифікат,
+      без редиректів). 2) Додайте TXT-запис _mta-sts. Почніть з mode: testing і TLS-RPT, потім —
+      enforce.
+    dns: |
+      _mta-sts.{{domain}}.  IN  TXT  "v=STSv1; id=20261128"
+      ; файл https://mta-sts.{{domain}}/.well-known/mta-sts.txt:
+      ; version: STSv1
+      ; mode: testing
+      ; mx: mail.{{domain}}
+      ; max_age: 604800
+    cloudflare: >
+      Cloudflare → DNS → Records → Add record → TXT, Name _mta-sts, Content v=STSv1; id=20261128.
+      Файл політики найпростіше віддати через Cloudflare Workers або Pages на піддомені mta-sts.
+    panel: >
+      Панель DNS → TXT _mta-sts зі значенням v=STSv1; id=<дата>. На хостингу створіть піддомен
+      mta-sts.{{domain}} з HTTPS і файлом .well-known/mta-sts.txt.
+  references:
+    - https://datatracker.ietf.org/doc/html/rfc8461
+
+MAIL-MTASTS-WEAK:
+  title: "MTA-STS не примушує до шифрування (mode: {{mode}})"
+  category: mail
+  severity: low
+  effort: low
+  summary: "Політика MTA-STS {{domain}}: mode={{mode}}, max_age={{max_age}} — захист ще не діє."
+  simple: >
+    MTA-STS налаштовано, але в режимі «лише спостерігати» або з дуже коротким строком дії. Сервери
+    ще не відмовляються доставляти пошту без шифрування.
+  technical: "mta-sts.txt: mode={{mode}}, max_age={{max_age}} с. Захист від STRIPTLS — лише в mode: enforce з max_age ≥ 86400 (радять тижні)."
+  impact: Атака з вимкненням шифрування залишається можливою.
+  fix:
+    generic: "Коли звіти TLS-RPT чисті — змініть mode: testing на mode: enforce, max_age — 604800 або більше, і оновіть id= у TXT _mta-sts."
+    dns: |
+      _mta-sts.{{domain}}.  IN  TXT  "v=STSv1; id=20261201"
+    cloudflare: Змініть файл політики (mode enforce), потім Cloudflare → DNS → TXT _mta-sts → Edit → нове id= → Save.
+    panel: Оновіть файл політики на хостингу, потім у панелі DNS змініть id= у TXT _mta-sts.
+
+MAIL-MTASTS-INVALID:
+  title: Політика MTA-STS {{domain}} некоректна
+  category: mail
+  severity: low
+  effort: low
+  summary: "MTA-STS оголошено, але є проблема: {{problem}}."
+  simple: >
+    Домен каже «шифруйте пошту», але правило записано з помилкою чи недоступне. Сервери-відправники
+    ігнорують таку політику — або, гірше, перестають доставляти пошту на сервери поза списком.
+  technical: "MTA-STS {{domain}}: {{problem}} (RFC 8461 §3)."
+  impact: Захисту немає або частина пошти не доставляється.
+  fix:
+    generic: >
+      Перевірте, що https://mta-sts.{{domain}}/.well-known/mta-sts.txt віддається з кодом 200, без
+      редиректів, із дійсним сертифікатом, і що рядки mx: покривають усі MX-сервери.
+    cloudflare: Перевірте Worker/Pages, що віддає mta-sts.txt; у DNS → Records має бути один TXT _mta-sts.
+    panel: Перевірте файл на хостингу піддомену mta-sts і один TXT _mta-sts у панелі DNS.
+
+MAIL-TLSRPT-MISSING:
+  title: Немає TLS-RPT — ви не дізнаєтесь про проблеми шифрування пошти
+  category: mail
+  severity: info
+  effort: low
+  summary: "Для {{domain}} не налаштовано звіти TLS-RPT."
+  simple: >
+    TLS-RPT — це щоденні звіти від Google, Microsoft та інших: чи вдалося їм доставити вам пошту
+    зашифровано. Без них збої чи атаки на шифрування непомітні.
+  technical: "Немає TXT _smtp._tls.{{domain}} (RFC 8460)."
+  impact: Немає видимості проблем доставки пошти через TLS.
+  fix:
+    generic: Додайте TXT-запис із поштовою скринькою для звітів.
+    dns: |
+      _smtp._tls.{{domain}}.  IN  TXT  "v=TLSRPTv1; rua=mailto:tls-reports@{{domain}}"
+    cloudflare: Cloudflare → DNS → Records → Add record → TXT, Name _smtp._tls, Content v=TLSRPTv1; rua=mailto:tls-reports@{{domain}} → Save.
+    panel: Панель DNS → «Додати запис» → TXT, ім'я _smtp._tls, значення v=TLSRPTv1; rua=mailto:…
+
+MAIL-TLSRPT-INVALID:
+  title: Запис TLS-RPT некоректний
+  category: mail
+  severity: info
+  effort: low
+  summary: "TLS-RPT {{domain}}: {{problem}}."
+  simple: Запис для звітів про шифрування пошти зроблено з помилкою — звіти не надходитимуть.
+  technical: "_smtp._tls.{{domain}}: {{record}} — {{problem}} (RFC 8460 §3)."
+  impact: Звіти TLS-RPT не надходять.
+  fix:
+    generic: "Залиште один запис: v=TLSRPTv1; rua=mailto:адреса (або https://…)."
+    cloudflare: Cloudflare → DNS → Records → TXT _smtp._tls → Edit → виправте Content → Save.
+    panel: Панель DNS → TXT _smtp._tls → «Редагувати».
+
+MAIL-BIMI-NO-ENFORCEMENT:
+  title: BIMI не працюватиме — DMARC недостатньо суворий
+  category: mail
+  severity: info
+  effort: low
+  summary: "BIMI налаштовано, але DMARC {{domain}} не в режимі quarantine/reject на 100%."
+  simple: >
+    Логотип у поштових програмах показується лише тоді, коли домен надійно захищений від
+    підробки (DMARC quarantine або reject). Зараз це не так — логотипа ніхто не побачить.
+  technical: "BIMI {{record}}; DMARC: {{dmarc}}. Gmail/Apple Mail вимагають p=quarantine|reject і pct=100."
+  impact: BIMI не діє.
+  fix:
+    generic: Посильте DMARC до p=quarantine або p=reject (pct=100).
+    dns: |
+      _dmarc.{{domain}}.  IN  TXT  "v=DMARC1; p=reject; rua=mailto:dmarc@{{domain}}"
+    cloudflare: Cloudflare → DNS → Records → TXT _dmarc → Edit → p=reject → Save.
+    panel: Панель DNS → TXT _dmarc → p=reject.
+
+MAIL-BIMI-INVALID:
+  title: BIMI-запис некоректний
+  category: mail
+  severity: info
+  effort: low
+  summary: "BIMI {{domain}}: {{problem}}."
+  simple: Запис логотипа зроблено з помилкою — поштові програми його не покажуть.
+  technical: "default._bimi.{{domain}}: {{record}} — {{problem}}."
+  impact: BIMI не діє.
+  fix:
+    generic: "Формат: v=BIMI1; l=https://…/logo.svg; a=https://…/vmc.pem (логотип — SVG Tiny PS)."
+    dns: |
+      default._bimi.{{domain}}.  IN  TXT  "v=BIMI1; l=https://{{domain}}/bimi/logo.svg"
+    cloudflare: Cloudflare → DNS → Records → TXT default._bimi → Edit → Save.
+    panel: Панель DNS → TXT default._bimi → «Редагувати».
+
+MAIL-SMTP-NO-STARTTLS:
+  title: Поштовий сервер {{host}} не підтримує шифрування (STARTTLS)
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+  effort: medium
+  cwe: [CWE-319]
+  attack: ["T1040 Network Sniffing"]
+  summary: "Сервер {{host}} не пропонує STARTTLS — пошта до нього йде відкритим текстом."
+  simple: >
+    Листи, які надходять на ваш поштовий сервер, передаються незашифрованими. Будь-хто на шляху
+    (провайдер, публічна мережа, зламаний роутер) може їх прочитати.
+  technical: "EHLO {{host}}: у відповіді немає розширення STARTTLS (RFC 3207). Банер: {{banner}}. Перевірено лише EHLO, листів не надсилали."
+  impact: Читання вхідних листів (договори, паролі для скидання, рахунки) на шляху передачі.
+  fix:
+    generic: >
+      Увімкніть STARTTLS із дійсним сертифікатом. Postfix: smtpd_tls_cert_file, smtpd_tls_key_file,
+      smtpd_tls_security_level = may. Exim: tls_certificate, tls_privatekey. Хостинг — у панелі пошти.
+    panel: Панель хостингу → «Пошта» → «SSL/TLS для пошти» → увімкніть і виберіть сертифікат (часто Let's Encrypt).
+
+MAIL-SMTP-TLS-FAILED:
+  title: STARTTLS на {{host}} оголошено, але він не працює
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+  effort: medium
+  cwe: [CWE-319]
+  summary: "Сервер {{host}} пропонує STARTTLS, але TLS-з'єднання не встановлюється: {{error}}."
+  simple: >
+    Сервер обіцяє шифрування, але воно ламається. Більшість відправників тоді доставить пошту
+    без шифрування, а дехто — не доставить зовсім.
+  technical: "STARTTLS {{host}}: {{error}}."
+  impact: Пошта йде незашифрованою або не доставляється.
+  fix:
+    generic: Перевірте сертифікат і ключ у налаштуваннях поштового сервера, дозволені протоколи (TLS 1.2+) і журнал помилок.
+
+MAIL-SMTP-OLD-TLS:
+  title: Поштовий сервер {{host}} використовує застарілий {{version}}
+  category: mail
+  severity: low
+  effort: low
+  cwe: [CWE-327]
+  summary: "STARTTLS на {{host}} домовився про {{version}}."
+  simple: Шифрування є, але стара версія протоколу має відомі слабкості. Сучасні сервери використовують TLS 1.2 або 1.3.
+  technical: "STARTTLS {{host}} → {{version}} (RFC 8996 забороняє TLS 1.0/1.1)."
+  impact: Слабше шифрування пошти.
+  fix:
+    generic: "Postfix: smtpd_tls_protocols = >=TLSv1.2; Exim: tls_require_ciphers із TLS 1.2+."
+
+MAIL-SMTP-CERT-PROBLEM:
+  title: Сертифікат поштового сервера {{host}} має проблеми
+  category: mail
+  severity: low
+  effort: low
+  cwe: [CWE-295]
+  summary: "Сертифікат STARTTLS {{host}}: {{problem}}."
+  simple: >
+    Шифрування працює, але сертифікат не перевіряється як слід. Без MTA-STS відправники все одно
+    доставлять пошту, але захисту від підміни сервера немає — а з MTA-STS листи взагалі не дійдуть.
+  technical: "STARTTLS {{host}}: {{problem}}."
+  impact: Неможливо ввімкнути MTA-STS; підміна поштового сервера не помітна.
+  fix:
+    generic: Встановіть дійсний сертифікат на ім'я {{host}} (Let's Encrypt безкоштовно) і налаштуйте його автопродовження.
+
+MAIL-SMTP-BANNER-VERSION:
+  title: Поштовий сервер {{host}} показує версію ПЗ
+  category: mail
+  severity: info
+  effort: low
+  cwe: [CWE-200]
+  summary: "Банер {{host}}: «{{banner}}»."
+  simple: Сервер у привітанні називає програму і її версію. Це полегшує зловмиснику пошук відомих уразливостей саме цієї версії.
+  technical: "SMTP-банер {{host}}: {{banner}}."
+  impact: Розкриття інформації для підготовки атаки.
+  fix:
+    generic: "Postfix: smtpd_banner = $myhostname ESMTP; Exim: smtp_banner = $smtp_active_hostname ESMTP. І тримайте ПЗ оновленим."

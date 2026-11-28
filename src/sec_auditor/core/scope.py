@@ -10,7 +10,12 @@ from __future__ import annotations
 from collections.abc import Iterable
 from urllib.parse import urlsplit
 
-from sec_auditor.targets import Target, is_ip, mail_domain_for, normalize_host
+from sec_auditor.targets import Target, TargetKind, is_ip, mail_domain_for, normalize_host
+
+
+def mta_sts_url(domain: str) -> str:
+    """Єдина адреса політики MTA-STS (RFC 8461 §3.3) — фіксована, без редиректів."""
+    return f"https://mta-sts.{domain}/.well-known/mta-sts.txt"
 
 
 class Scope:
@@ -21,8 +26,13 @@ class Scope:
         dns_domains: Iterable[str] = (),
         excluded_hosts: Iterable[str] = (),
         excluded_paths: Iterable[str] = (),
+        fixed_urls: Iterable[str] = (),
     ) -> None:
         self.hosts = frozenset(normalize_host(h) for h in hosts)
+        # Окремі точні адреси поза хостами цілі, які стандарт робить частиною домену
+        # (політика MTA-STS на mta-sts.<домен>). Дозволено лише ЦЕЙ шлях, без параметрів, і
+        # жодні інші адреси того хоста; редирект із нього — вже інша адреса, тож відмова.
+        self.fixed_urls = frozenset(fixed_urls)
         # DNS-зони: для них дозволено запитувати записи піддоменів (_dmarc.example.com тощо).
         # HTTP до цих піддоменів НЕ дозволено — тільки DNS.
         self.dns_domains = frozenset(normalize_host(d) for d in dns_domains)
@@ -49,6 +59,8 @@ class Scope:
         # Облікові дані в URL (user:pass@host) не передаємо ніколи.
         if parts.username or parts.password:
             return False
+        if url in self.fixed_urls and hostname not in self.excluded_hosts:
+            return True
         if not self.allows_host(hostname):
             return False
         path = parts.path or "/"
@@ -74,10 +86,13 @@ class Scope:
         host = target.host
         hosts = {host}
         dns: set[str] = set()
+        fixed: set[str] = set()
         if not is_ip(host) and host != "localhost":
             hosts.add(host[4:] if host.startswith("www.") else f"www.{host}")
             dns.add(mail_domain_for(host))
-        return cls(hosts, dns_domains=dns)
+            if target.kind is TargetKind.MAIL_DOMAIN:
+                fixed.add(mta_sts_url(mail_domain_for(host)))
+        return cls(hosts, dns_domains=dns, fixed_urls=fixed)
 
     def with_exclusions(self, hosts: Iterable[str], paths: Iterable[str]) -> Scope:
         """Копія scope з додатковими виключеннями (побажання власника з дозволу)."""
@@ -86,7 +101,9 @@ class Scope:
             dns_domains=self.dns_domains,
             excluded_hosts=self.excluded_hosts | frozenset(hosts),
             excluded_paths=(*self.excluded_paths, *paths),
+            fixed_urls=self.fixed_urls,
         )
 
     def describe(self) -> list[str]:
-        return sorted(self.hosts - self.excluded_hosts)
+        fixed = [f"{u.removeprefix('https://')} (лише цей файл)" for u in sorted(self.fixed_urls)]
+        return sorted(self.hosts - self.excluded_hosts) + fixed

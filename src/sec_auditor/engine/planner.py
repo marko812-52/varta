@@ -27,6 +27,21 @@ from sec_auditor.targets import Target, TargetKind, parse_web_target
 
 # Бюджет запитів НА ОДНУ ЦІЛЬ і максимальна тривалість скану.
 BUDGETS = {Intensity.QUICK: 40, Intensity.STANDARD: 100, Intensity.DEEP: 300, Intensity.MAX: 800}
+# «Пошта і домен»: майже всі запити — DNS до резолверів (легкі), а перевірок більше (SPF, DKIM
+# з кількома селекторами, MX, NS, DNSSEC, висячі CNAME...). Важкі з'єднання (SMTP, AXFR) —
+# не більше кількох на скан, і лише до серверів із дозволу.
+MAIL_BUDGETS = {
+    Intensity.QUICK: 60,
+    Intensity.STANDARD: 150,
+    Intensity.DEEP: 250,
+    Intensity.MAX: 400,
+}
+
+
+def budget_for(kind: TargetKind, intensity: Intensity) -> int:
+    return (MAIL_BUDGETS if kind is TargetKind.MAIL_DOMAIN else BUDGETS)[intensity]
+
+
 DURATIONS_S = {
     Intensity.QUICK: 120,
     Intensity.STANDARD: 300,
@@ -139,9 +154,21 @@ class ScanPlan:
         )
         names = [c.name for tp in self.targets for c in tp.checks]
         lines.append(f"• Перевірю ({len(names)}): " + "; ".join(dict.fromkeys(names)))
-        if self.mode is Mode.SAFE_ACTIVE:
+        mail = any(t.target.kind is TargetKind.MAIL_DOMAIN for t in self.targets)
+        web = any(t.target.kind is not TargetKind.MAIL_DOMAIN for t in self.targets)
+        if self.mode is Mode.SAFE_ACTIVE and web:
             lines.append(
                 "• Безпечний доказ: унікальний нешкідливий маркер у параметрі; далі «Доведено» не йду"
+            )
+        if self.mode is Mode.SAFE_ACTIVE and mail:
+            lines.append(
+                "• SMTP (банер, STARTTLS) і спроба AXFR — лише до MX/NS-серверів, явно вписаних у "
+                "дозвіл; сторонніх провайдерів пропускаю з приміткою у звіті"
+            )
+        if mail:
+            lines.append(
+                "• Пошта: жодного листа не надсилаю, адреси не перевіряю (без VRFY/EXPN), висновок "
+                "про підробку — лише за записами SPF і DMARC"
             )
         lines.append(
             "• Не робитиму: не надсилаю POST-форм, не підбираю паролі, не змінюю й не читаю "
@@ -250,7 +277,7 @@ class Planner:
             request=request,
             targets=plans,
             intensity=request.intensity,
-            budget=BUDGETS[request.intensity] * len(plans),
+            budget=budget_for(request.kind, request.intensity) * len(plans),
             max_duration_s=DURATIONS_S[request.intensity],
             rate=self.settings.rate,
             concurrency=self.settings.concurrency,
