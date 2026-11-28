@@ -57,10 +57,10 @@
           <svg class="icon"><use href="#i-globe"/></svg><b>Сайт</b><span>HTTPS, сертифікат, заголовки, cookies</span>
         </button>
         <button type="button" class="quick-card" data-action="start:code" data-label="Мій проєкт">
-          <svg class="icon"><use href="#i-code"/></svg><b>Мій проєкт</b><span>залежності, секрети, код — етапи 4–5</span>
+          <svg class="icon"><use href="#i-code"/></svg><b>Мій проєкт</b><span>залежності, секрети, код — етапи 5–6</span>
         </button>
         <button type="button" class="quick-card" data-action="start:host" data-label="Цей комп'ютер">
-          <svg class="icon"><use href="#i-laptop"/></svg><b>Цей комп'ютер</b><span>порти, оновлення, шифрування — етап 6</span>
+          <svg class="icon"><use href="#i-laptop"/></svg><b>Цей комп'ютер</b><span>порти, оновлення, шифрування — етап 7</span>
         </button>
         <button type="button" class="quick-card" data-action="start:mail" data-label="Пошта і домен">
           <svg class="icon"><use href="#i-mail"/></svg><b>Пошта і домен</b><span>SPF, DMARC — захист від підробки листів</span>
@@ -136,7 +136,7 @@
           <div class="exports">
             <button type="button" id="open-html">Відкрити HTML-звіт</button>
             <button type="button" id="dl-json">Завантажити JSON</button>
-            <button type="button" disabled title="З'явиться в етапі 7">SARIF · етап 7</button>
+            <button type="button" disabled title="З'явиться в етапі 8">SARIF · етап 8</button>
           </div>
         </header>
         <div class="card" id="r-prio-card">
@@ -158,19 +158,89 @@
 
     <!-- 4. Дозволи -->
     <section id="screen-permits" class="screen" aria-label="Дозволи">
-      <header class="page-head"><div><h2>Дозволи</h2><p class="muted">Безпечні активні перевірки — лише за записаним дозволом власника.</p></div>
-        <button type="button" class="primary" disabled title="Майстер з'явиться в етапі 1">Додати дозвіл · етап 1</button></header>
-      <div class="card">
-        <h3>Чинних дозволів немає</h3>
-        <p>Тому всі перевірки зараз пасивні: я бачу лише те, що бачить будь-який відвідувач.</p>
-        <p class="muted">Як це працюватиме: програма складе лист-запит власнику (українською та англійською), власник відповідає «Дозволяю», а ви додаєте відповідь (.eml, .txt, .pdf чи скриншот). Дозвіл діє лише на вказані адреси, дати й інтенсивність, його можна відкликати одним натисканням. Усна згода не зараховується.</p>
+      <header class="page-head"><div><h2>Дозволи</h2><p class="muted">Безпечні активні перевірки чужих сайтів — лише за записаним дозволом власника.</p></div>
+        <button type="button" class="primary" id="wz-open">Додати дозвіл</button></header>
+
+      <!-- Майстер «Додати дозвіл»: 1 лист-запит → 2 відповідь власника → 3 межі дозволу -->
+      <div class="card wizard" id="wizard" hidden>
+        <div class="wz-head">
+          <ol class="stepper" id="wz-steps">
+            <li data-step="1">Лист-запит</li>
+            <li data-step="2">Відповідь власника</li>
+            <li data-step="3">Межі дозволу</li>
+          </ol>
+          <button type="button" id="wz-close" aria-label="Закрити майстер">Закрити</button>
+        </div>
+
+        <form class="wz-step" data-step="1" id="wz-letter" novalidate>
+          <p class="muted">Складу лист українською й англійською: що буде і чого не буде зроблено, контакт для екстреної зупинки. Власнику достатньо відповісти «Дозволяю». Лист нікуди не надсилається — скопіюйте його у свою пошту.</p>
+          <div class="form-grid">
+            <label>Ваше ім'я<input name="requester_name" required maxlength="200" autocomplete="name"></label>
+            <label>Ваш контакт (пошта або телефон)<input name="requester_contact" required maxlength="300"></label>
+            <label>Організація власника<input name="organization" maxlength="200"></label>
+            <label>Контакт для екстреної зупинки<input name="emergency_contact" maxlength="300" placeholder="типово — ваш контакт"></label>
+            <label class="span2">Цілі — кожна з нового рядка<textarea name="targets" rows="3" required></textarea></label>
+            <label>Строк, днів<input name="days" type="number" min="1" max="366" value="30"></label>
+            <label>Інтенсивність<select name="max_intensity"><option value="deep">глибоко</option><option value="max">максимально</option></select></label>
+          </div>
+          <div class="wz-actions">
+            <button type="submit" class="primary">Скласти лист</button>
+            <button type="button" data-goto="2">Вже маю відповідь власника</button>
+          </div>
+          <div id="wz-letter-out" hidden>
+            <label>Тема<input id="wz-subject" readonly></label>
+            <label>Текст листа<textarea id="wz-body" rows="14" readonly></textarea></label>
+            <div class="wz-actions">
+              <button type="button" id="wz-copy">Копіювати лист</button>
+              <button type="button" class="primary" data-goto="2">Далі: відповідь власника</button>
+            </div>
+          </div>
+        </form>
+
+        <form class="wz-step" data-step="2" id="wz-evidence" hidden novalidate>
+          <p class="muted">Вставте текст відповіді або додайте файл (.eml, .txt, .pdf, скриншот). Копію буде збережено в папці <code>permits/</code> разом з її SHA-256.</p>
+          <label>Текст відповіді власника<textarea name="text" rows="6" placeholder="Наприклад: «Дозволяю» разом із цитатою вашого листа"></textarea></label>
+          <label>або файл<input type="file" name="file" accept=".eml,.txt,.pdf,.png,.jpg,.jpeg,.webp,.gif"></label>
+          <div class="wz-actions">
+            <button type="button" data-goto="1">Назад</button>
+            <button type="submit" class="primary">Перевірити доказ</button>
+          </div>
+          <div class="assessment" id="wz-assessment" hidden></div>
+          <div class="wz-actions" id="wz-to-3" hidden><button type="button" class="primary" data-goto="3">Далі: межі дозволу</button></div>
+        </form>
+
+        <form class="wz-step" data-step="3" id="wz-permit" hidden novalidate>
+          <div class="form-grid">
+            <label>Хто дозволив: ім'я<input name="grantor_name" required maxlength="200"></label>
+            <label>Посада<input name="grantor_role" maxlength="200"></label>
+            <label>Пошта<input name="grantor_email" type="email" maxlength="254"></label>
+            <label>Організація<input name="organization" maxlength="200"></label>
+            <label class="span2">Цілі — лише ці адреси, без масок<textarea name="targets" rows="3" required></textarea></label>
+            <label>Діє з<input name="valid_from" type="date" required></label>
+            <label>Діє по (включно)<input name="valid_to" type="date" required></label>
+            <label>Максимальна інтенсивність<select name="max_intensity"><option value="deep">глибоко</option><option value="max">максимально</option></select></label>
+            <label>Контакт для екстреної зупинки<input name="emergency_contact" required maxlength="300"></label>
+            <label class="span2"><span>Виключення — не чіпати взагалі (по одному в рядку: <code>/admin</code>, <code>shop.example.com</code>)</span><textarea name="exclusions" rows="2"></textarea></label>
+            <label>Хто проводить перевірку<input name="requested_by" required maxlength="200"></label>
+          </div>
+          <label class="check"><input type="checkbox" name="user_attested"> Підтверджую, що отримав цей дозвіл від власника і відповідаю за його правдивість. Програма не може перевірити справжність листа.</label>
+          <div class="wz-actions">
+            <button type="button" data-goto="2">Назад</button>
+            <button type="submit" class="primary">Зберегти дозвіл</button>
+          </div>
+        </form>
       </div>
+
+      <div id="permit-list"></div>
+
       <div class="card">
-        <h3>Без дозволу (автоматично)</h3>
+        <h3>Без дозволу</h3>
         <ul class="plain">
-          <li>Пасивні перевірки будь-якого публічного сайту.</li>
-          <li>Ваш власний код і цей комп'ютер (етапи 4–6), localhost і навчальний стенд <code>lab/</code> (етап 1).</li>
+          <li>Пасивні перевірки будь-якого публічного сайту — так, як бачить звичайний відвідувач.</li>
+          <li>Цей комп'ютер: <code>localhost</code>, <code>127.0.0.1</code> і навчальний стенд <code>lab/</code> (<code>uv run python -m lab</code>).</li>
+          <li>Приватна мережа (192.168.x.x, 10.x.x.x) — після одного короткого підтвердження «це моя мережа», яке записується в журнал.</li>
         </ul>
+        <p class="muted">Усна згода без запису не зараховується. Дозвіл діє лише на вказані адреси, дати й інтенсивність і не переноситься на інші цілі.</p>
       </div>
     </section>
 
@@ -206,7 +276,7 @@
           <code id="reports-dir"></code>
         </div>
         <div class="setting">
-          <div><b>Профілі</b><p class="muted">quick / standard / deep / ci для CI — етап 7.</p></div>
+          <div><b>Профілі</b><p class="muted">quick / standard / deep / ci для CI — етап 8.</p></div>
         </div>
       </div>
       <div class="card">

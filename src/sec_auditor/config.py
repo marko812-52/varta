@@ -19,6 +19,8 @@ MAX_CONCURRENCY_PER_HOST = 4
 
 class Settings(BaseModel):
     reports_dir: Path = Path("reports")
+    # Письмові дозволи власників (у .gitignore: там персональні дані).
+    permits_dir: Path = Path("permits")
     rate: float = Field(default=MAX_RATE_PER_HOST, gt=0, le=MAX_RATE_PER_HOST)
     concurrency: int = Field(default=MAX_CONCURRENCY_PER_HOST, ge=1, le=MAX_CONCURRENCY_PER_HOST)
     connect_timeout: float = Field(default=5.0, gt=0, le=30)

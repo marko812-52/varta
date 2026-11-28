@@ -179,7 +179,16 @@
     <dt>User-Agent</dt><dd>{{ report.config.get("user_agent", "") }}</dd>
     <dt>SHA-256 аудит-логу</dt><dd><code>{{ report.audit_log_sha256 }}</code></dd>
     <dt>Голова ланцюжка</dt><dd><code>{{ report.audit_log_chain_head }}</code></dd>
-    <dt>Дозволи</dt><dd>{% if report.authorizations %}{% for a in report.authorizations %}{{ a.get("granted_by", "") }} ({{ a.get("valid_from", "") }} – {{ a.get("valid_to", "") }}, SHA-256 доказу {{ a.get("evidence_sha256", "")[:16] }}…){{ "; " if not loop.last }}{% endfor %}{% else %}не потрібні (пасивний режим){% endif %}</dd>
+    <dt>Дозволи</dt><dd>{% if report.authorizations %}<ul class="perm">{% for a in report.authorizations %}
+      {% if a.get("basis") == "permit" %}<li>Письмовий дозвіл <code>{{ a.get("id", "") }}</code> від {{ a.get("granted_by", "") }}{% if a.get("organization") %}, {{ a.get("organization") }}{% endif %}:
+        {{ a.get("valid_from", "") }} – {{ a.get("valid_to", "") }}, цілі {{ a.get("targets", [])|join(", ") }},
+        інтенсивність до «{{ a.get("max_intensity", "") }}»{% if a.get("excluded_paths") or a.get("excluded_hosts") %}, виключено {{ (a.get("excluded_hosts", []) + a.get("excluded_paths", []))|join(", ") }}{% endif %};
+        екстрений контакт {{ a.get("emergency_contact", "") }};
+        доказ ({{ "сильний" if a.get("evidence_strength") == "strong" else "слабкий" }}) SHA-256 <code>{{ a.get("evidence_sha256", "") }}</code></li>
+      {% else %}<li>{{ a.get("target", "") }}: {{ a.get("granted_by", "") }}</li>{% endif %}{% endfor %}
+    </ul>
+    <p class="muted">Програма не може перевірити справжність листа-дозволу; відповідальність за нього несе виконавець перевірки.</p>
+    {% else %}не потрібні (пасивний режим){% endif %}</dd>
   </dl>
 </section>
 

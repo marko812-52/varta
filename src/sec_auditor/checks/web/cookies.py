@@ -108,6 +108,14 @@ class CookiesCheck(Check):
         responses: list[HttpResponseData] = []
         for root in (await ctx.https_root(), await ctx.http_root()):
             responses += [r for r in root.exchange.responses if r.scheme == "https"]
+        # Ціль явно вказана як http:// (localhost, lab/) і HTTPS немає: HttpOnly й SameSite
+        # усе одно варто перевірити. Відсутність Secure тут не знахідка — по HTTP Secure-cookie
+        # не встановити взагалі, а проблему «немає HTTPS» уже показує окрема перевірка.
+        plain_http = not responses and ctx.target.scheme == "http"
+        if plain_http:
+            responses = list((await ctx.http_root()).exchange.responses)
+            if responses:
+                ctx.limit("Сайт працює лише по HTTP — прапорець Secure для cookies не оцінюється")
         if not responses:
             raise CheckSkipped("Немає HTTPS-відповідей — cookies нема з чого аналізувати")
 
@@ -136,7 +144,7 @@ class CookiesCheck(Check):
             params = {"name": name, "url": response.url, "value_length": info.value_length}
             session = session_likelihood(name)
             before = len(ctx.findings)
-            if not info.secure:
+            if not info.secure and not plain_http:
                 code = "WEB-COOKIE-NO-SECURE-SESSION" if session else "WEB-COOKIE-NO-SECURE"
                 ctx.add(
                     code,
@@ -161,7 +169,12 @@ class CookiesCheck(Check):
                     params=params,
                     confidence=session,
                 )
-            if info.samesite and info.samesite.lower() == "none" and not info.secure:
+            if (
+                info.samesite
+                and info.samesite.lower() == "none"
+                and not info.secure
+                and not plain_http
+            ):
                 ctx.add(
                     "WEB-COOKIE-SAMESITE-NONE-INSECURE",
                     location=response.url,

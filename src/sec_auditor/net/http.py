@@ -194,13 +194,16 @@ class GuardedHttpClient:
                 outcome="forbidden_method",
             )
             raise ForbiddenAction(f"Метод {method} заборонено: він може змінити дані на цілі")
-        self._guard.admit(
+        decision = self._guard.admit(
             kind="http",
             host=host,
             what=f"{method} {url}",
             reason=reason,
             in_scope=self._scope.allows_url(url),
+            path=urlsplit(url).path or "/",
         )
+        # Для активних запитів — яким дозволом покрито (id запису або «local»/«private»).
+        permit = (decision.authorization_id or decision.basis.value) if decision else None
         async with self._guard.limiter.slot(host):
             # Поки чекали в черзі ліміту, могли натиснути «Зупинити» — перевіряємо ще раз.
             self._guard.stop.check()
@@ -229,6 +232,7 @@ class GuardedHttpClient:
                     outcome=f"error:{kind}",
                     duration_ms=int(elapsed * 1000),
                     verify_tls=verify,
+                    **({"permit": permit} if permit else {}),
                 )
                 raise NetworkError(kind, message, rid) from exc
         elapsed = time.perf_counter() - started
@@ -248,6 +252,7 @@ class GuardedHttpClient:
             bytes=len(body),
             duration_ms=int(elapsed * 1000),
             verify_tls=verify,
+            **({"permit": permit} if permit else {}),
         )
         return HttpResponseData(
             request_id=rid,

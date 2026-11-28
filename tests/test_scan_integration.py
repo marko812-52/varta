@@ -20,7 +20,10 @@ async def test_well_configured_site_gets_a(harness: ScanHarness) -> None:
     assert report.overall.grade == "A"
     assert report.overall.score == 100
     assert not report.overall.incomplete
-    assert all(c.status is CheckStatus.PASSED for c in report.checks)
+    # Активна перевірка на «стандартній» інтенсивності не запускається — і це видно у звіті.
+    statuses = {c.check_id: c.status for c in report.checks}
+    assert statuses.pop("web.reflection") is CheckStatus.SKIPPED
+    assert all(status is CheckStatus.PASSED for status in statuses.values())
     good = [g for c in report.checks for g in c.good]
     assert any("HSTS" in g for g in good)
 
@@ -117,7 +120,8 @@ async def test_one_failing_check_does_not_stop_scan(
     report = await harness.run("example.com")
     statuses = {c.check_id: c.status for c in report.checks}
     assert statuses["web.cookies"] is CheckStatus.ERROR
-    assert all(s is CheckStatus.PASSED for cid, s in statuses.items() if cid != "web.cookies")
+    others = {cid: s for cid, s in statuses.items() if cid not in ("web.cookies", "web.reflection")}
+    assert all(s is CheckStatus.PASSED for s in others.values())
     assert report.overall.incomplete
     assert report.overall.grade == "A"  # помилка перевірки не знижує бал, але позначена
 

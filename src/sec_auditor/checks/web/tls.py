@@ -245,6 +245,8 @@ class TlsCheck(Check):
     )
 
     def planned_requests(self, target: Target, intensity: Intensity) -> list[PlannedRequest]:
+        if target.scheme == "http":
+            return []  # ціль явно http:// — TLS не перевіряємо (див. run)
         port = target.port or 443
         plan = [
             PlannedRequest(

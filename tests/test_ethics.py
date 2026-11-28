@@ -254,8 +254,8 @@ def test_hard_limits_cannot_be_raised() -> None:
 # --- дозволи й рівні доказу ---------------------------------------------------------------
 
 
-def test_deep_scan_without_permission_stays_passive() -> None:
-    plan = Planner(Settings()).build(ScanRequest(targets=["example.com"], intensity=Intensity.MAX))
+def test_deep_scan_without_permission_stays_passive(settings: Settings) -> None:
+    plan = Planner(settings).build(ScanRequest(targets=["example.com"], intensity=Intensity.MAX))
     assert plan.mode is Mode.PASSIVE
     assert all(c.mode is Mode.PASSIVE for t in plan.targets for c in t.checks)
     assert any("дозв" in note for note in plan.notes)

@@ -532,3 +532,45 @@ WEB-COOKIE-SAMESITE-NONE-INSECURE:
   impact: Збої функціональності; для старих браузерів — ризик CSRF.
   fix:
     generic: Додайте Secure або змініть SameSite на Lax.
+
+# --- Безпечні активні перевірки (SAFE-ACTIVE) ---------------------------------
+
+WEB-XSS-REFLECTED:
+  title: Відбитий XSS у параметрі «{{param}}» ({{path}})
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N"
+  effort: medium
+  cwe: [CWE-79]
+  owasp: ["A03:2021 Injection"]
+  asvs: ["ASVS 4.0.3 V5.3.3"]
+  attack: ["T1189 Drive-by Compromise"]
+  summary: Текст із параметра «{{param}}» потрапляє в сторінку без екранування — у неї можна вставити чужий код.
+  simple: >
+    Сторінка {{path}} показує те, що прийшло в адресі, «як є». Зловмисник може надіслати людині
+    посилання, де замість пошукового запиту — шкідливий скрипт, і браузер виконає його від імені
+    вашого сайту: вкраде сесію, підмінить форму оплати чи покаже фальшиве повідомлення.
+    Ми перевірили це безпечно — нешкідливим порожнім тегом, без жодних скриптів.
+  technical: >
+    Значення параметра {{param}} ({{origin}}) відображається у відповіді без HTML-екранування,
+    контекст: {{context}}. Безпечний доказ: інертний тег з унікальним маркером повернувся у відповіді
+    без змін — відтворення: {{url}}. Для контексту «html» це означає, що браузер створить елемент
+    (рівень «Доведено»); для інших контекстів (title, textarea, script, атрибут) спецсимволи не
+    екрануються, але для експлуатації потрібен інший прийом — ми його не пробували («Підтверджено»).
+  impact: >
+    Виконання JavaScript у браузері відвідувача від імені сайту: викрадення сесії (якщо cookie без
+    HttpOnly), дії від імені користувача, фішинг на справжньому домені.
+  fix:
+    generic: >
+      Екрануйте весь вивід відповідно до контексту: у HTML замінюйте < > & " ' на сутності.
+      Використовуйте шаблонізатор з автоекрануванням (Jinja2 autoescape, Django, Twig, React) і
+      не вимикайте його (|safe, {!! !!}, dangerouslySetInnerHTML). Додатковий захист — сувора
+      Content-Security-Policy без 'unsafe-inline'.
+    php: |
+      <?= htmlspecialchars($_GET['{{param}}'] ?? '', ENT_QUOTES | ENT_HTML5, 'UTF-8') ?>
+    python: |
+      # У шаблонах Jinja2 з autoescape=True змінні екрануються автоматично.
+      from markupsafe import escape
+      return f"<p>Ви шукали: {escape(q)}</p>"
+  references:
+    - https://owasp.org/www-community/attacks/xss/
+    - https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html

@@ -32,6 +32,7 @@ class Intent(StrEnum):
     PRIORITY = "priority"  # що першим
     PERMISSION_CLAIM = "permission_claim"  # «мені дозволили» — НЕ вмикає активний режим
     PERMISSION_HELP = "permission_help"  # як отримати дозвіл
+    PRIVATE_OK = "private_ok"  # «це моя мережа» — підтвердження для приватної адреси
     MODIFY = "modify"  # «глибоко», «пасивно» — уточнення до запланованого скану
     GREETING = "greeting"
     HELP = "help"
@@ -234,6 +235,11 @@ _PERMISSION_CLAIM_PATTERNS = (
     r"\bi\s+am\s+(the\s+)?owner",
 )
 _PERMISSION_HELP_STEMS = ("дозвіл", "дозвол", "permission", "authoriz", "authoris", "permit")
+# «Це моя мережа» — одне коротке підтвердження для приватних адрес (192.168.x.x тощо).
+_PRIVATE_OK_PATTERNS = (
+    r"\b(це\s+)?(моя|наша)\s+(власна\s+)?мереж",
+    r"\b(my|our)\s+(own\s+)?(home\s+|local\s+)?network\b",
+)
 
 # Розширення файлів, які регулярка доменів інакше прийняла б за TLD (main.py, report.html).
 _FILE_EXTENSIONS = {
@@ -441,6 +447,8 @@ class RuleBasedParser:
     ) -> Intent:
         if any(re.search(p, lower) for p in _PERMISSION_CLAIM_PATTERNS):
             return Intent.PERMISSION_CLAIM
+        if any(re.search(p, lower) for p in _PRIVATE_OK_PATTERNS):
+            return Intent.PRIVATE_OK
         if short and not has_target and _has(lower, _STOP_STEMS):
             return Intent.STOP
         phrase = " ".join(words)

@@ -26,12 +26,13 @@ from sec_auditor.core.errors import (
     CheckFailed,
     CheckSkipped,
     GuardError,
+    PermissionRequired,
     RequestRefused,
     ScanHalted,
     StopRequested,
 )
 from sec_auditor.core.guard import CircuitBreaker, HostRateLimiter, RequestBudget, StopToken
-from sec_auditor.core.permissions import PassiveOnlyPolicy, PermissionPolicy
+from sec_auditor.core.permissions import PermissionBasis, PermissionPolicy
 from sec_auditor.engine.context import CheckContext, ScanContext
 from sec_auditor.engine.events import EventLog
 from sec_auditor.engine.planner import ScanPlan, TargetPlan
@@ -41,6 +42,7 @@ from sec_auditor.models import (
     CheckResult,
     CheckStatus,
     Finding,
+    Mode,
     ScanReport,
     Severity,
     ToolInfo,
@@ -84,7 +86,8 @@ class Scanner:
         self.settings = settings
         self.catalog = catalog or builtin_catalog()
         self.events = events or EventLog()
-        self.permissions = permissions or PassiveOnlyPolicy()
+        # Явна політика (тести) або — типово — та, з якою будувався план (plan.policy).
+        self.permissions = permissions
         self._transport = transport
         self._resolver = resolver
         self._confirm_resolver = confirm_resolver
@@ -118,7 +121,8 @@ class Scanner:
             breaker=CircuitBreaker(),
             limiter=HostRateLimiter(plan.rate, plan.concurrency),
             audit=audit,
-            permissions=self.permissions,
+            permissions=self.permissions or plan.policy,
+            intensity=plan.intensity,
         )
         audit.record(
             "scan_started",
@@ -128,6 +132,7 @@ class Scanner:
             intensity=plan.intensity.value,
             budget=plan.budget,
         )
+        _record_authorizations(audit, plan)
         self.progress = ScanProgress(checks_total=plan.check_count, request_budget=plan.budget)
         self.events.emit(
             "scan_started",
@@ -182,6 +187,7 @@ class Scanner:
                 "plan_id": plan.id,
             },
             report_dir=str(report_dir) if self._write_files else None,
+            authorizations=plan.authorizations,
         )
         if self._write_files:
             from sec_auditor.report import write_reports
@@ -273,6 +279,10 @@ class Scanner:
             status, skipped_reason = CheckStatus.SKIPPED, str(exc)
         except StopRequested as exc:
             status, skipped_reason = CheckStatus.SKIPPED, f"зупинено: {exc}"
+        except PermissionRequired as exc:
+            # Дозвіл відкликали, він сплив чи запит вийшов за його межі — активні запити
+            # припиняються миттєво; пасивні перевірки працюють далі.
+            status, skipped_reason = CheckStatus.SKIPPED, f"дозвіл не діє: {exc}"
         except ScanHalted as exc:
             status, error = CheckStatus.ERROR, str(exc)
         except RequestRefused as exc:
@@ -288,11 +298,10 @@ class Scanner:
             log.exception("Перевірка %s завершилась помилкою", check.id)
             status, error = CheckStatus.ERROR, f"внутрішня помилка: {type(exc).__name__}: {exc}"
         duration_ms = int((time.perf_counter() - started) * 1000)
-        if status is CheckStatus.ERROR and ctx.findings:
+        if status in (CheckStatus.ERROR, CheckStatus.SKIPPED) and ctx.findings:
             # Часткові знахідки — це справжні спостереження, їх не губимо.
-            status = CheckStatus.FAILED
-            ctx.limits.append(f"перевірку не завершено: {error}")
-            error = None
+            ctx.limits.append(f"перевірку не завершено: {error or skipped_reason}")
+            status, error, skipped_reason = CheckStatus.FAILED, None, None
         self.progress.checks_done += 1
         self.progress.requests_used = self._budget.used if self._budget else 0
         self.events.emit(
@@ -322,6 +331,28 @@ class Scanner:
     @property
     def requests_used(self) -> int:
         return self._budget.used if self._budget else 0
+
+
+def _record_authorizations(audit: AuditLog, plan: ScanPlan) -> None:
+    """Підстава активного режиму для кожної цілі — у аудит-лог (розділ 2 ТЗ)."""
+    for tp in plan.targets:
+        decision = tp.permission
+        if tp.mode is not Mode.SAFE_ACTIVE or decision is None:
+            continue
+        if decision.basis is PermissionBasis.PRIVATE:
+            # «Одне коротке підтвердження, записане в аудит-лог».
+            audit.record("private_network_confirmed", target=tp.target.host, by="user")
+        entry = decision.report_entry
+        audit.record(
+            "authorization",
+            target=tp.target.host,
+            basis=decision.basis.value,
+            permit=decision.authorization_id,
+            valid_to=entry.get("valid_to"),
+            max_intensity=entry.get("max_intensity"),
+            evidence_sha256=entry.get("evidence_sha256"),
+            record_sha256=entry.get("record_sha256"),
+        )
 
 
 def _finish_message(

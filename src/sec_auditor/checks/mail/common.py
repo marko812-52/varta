@@ -11,9 +11,16 @@ from sec_auditor.net.dns import DnsAnswer
 from sec_auditor.targets import is_ip, mail_domain_for
 
 
+def has_mail_domain(host: str | None) -> bool:
+    """Поштові записи (SPF, DMARC) бувають лише в доменів, а не в IP-адрес чи localhost."""
+    return bool(host) and not (
+        is_ip(host or "") or host == "localhost" or (host or "").endswith(".localhost")
+    )
+
+
 def mail_domain(ctx: CheckContext) -> str:
     host = ctx.host
-    if is_ip(host) or host == "localhost" or host.endswith(".localhost"):
+    if not has_mail_domain(host):
         raise CheckSkipped(
             "Поштові записи перевіряються для доменів, а не для IP-адрес чи localhost"
         )

@@ -79,5 +79,14 @@ class Scope:
             dns.add(mail_domain_for(host))
         return cls(hosts, dns_domains=dns)
 
+    def with_exclusions(self, hosts: Iterable[str], paths: Iterable[str]) -> Scope:
+        """Копія scope з додатковими виключеннями (побажання власника з дозволу)."""
+        return Scope(
+            self.hosts,
+            dns_domains=self.dns_domains,
+            excluded_hosts=self.excluded_hosts | frozenset(hosts),
+            excluded_paths=(*self.excluded_paths, *paths),
+        )
+
     def describe(self) -> list[str]:
         return sorted(self.hosts - self.excluded_hosts)

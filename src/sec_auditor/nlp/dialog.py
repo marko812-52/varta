@@ -73,7 +73,9 @@ class Reply(BaseModel):
     plan: PlanSummary | None = None
     start_scan: bool = False  # план підтверджено — запустити (`Conversation.confirmed_plan`)
     stop_scan: bool = False
-    open_screen: Literal["progress", "result", "permits", "history"] | None = None
+    open_screen: Literal["progress", "result", "permits", "permit_wizard", "history"] | None = None
+    # Для майстра «Додати дозвіл»: цілі, які підставити у форму (користувач може змінити).
+    wizard_targets: list[str] = Field(default_factory=list)
 
 
 class Turn(BaseModel):
@@ -126,23 +128,23 @@ _T: dict[str, tuple[str, str]] = {
         f"I can check up to {MAX_TARGETS} addresses at once. Please split them into several scans.",
     ),
     "code_later": (
-        "Перевірка коду проєкту (залежності, секрети, SAST) з'явиться в етапах 4–5. "
+        "Перевірка коду проєкту (залежності, секрети, SAST) з'явиться в етапах 5–6. "
         "Поки що можу перевірити сайт або пошту й домен.",
-        "Project code checks (dependencies, secrets, SAST) arrive in stages 4–5. "
+        "Project code checks (dependencies, secrets, SAST) arrive in stages 5–6. "
         "For now I can check a website or a mail domain.",
     ),
     "host_later": (
-        "Перевірка цього комп'ютера (порти, оновлення, шифрування, брандмауер) з'явиться в етапі 6. "
+        "Перевірка цього комп'ютера (порти, оновлення, шифрування, брандмауер) з'явиться в етапі 7. "
         "Поки що можу перевірити сайт або пошту й домен.",
-        "Checks of this computer arrive in stage 6. For now I can check a website or a mail domain.",
+        "Checks of this computer arrive in stage 7. For now I can check a website or a mail domain.",
     ),
     "image_later": (
-        "Перевірка Docker-образів з'явиться в етапі 5. Поки що можу перевірити сайт або пошту й домен.",
-        "Docker image checks arrive in stage 5. For now I can check a website or a mail domain.",
+        "Перевірка Docker-образів з'явиться в етапі 6. Поки що можу перевірити сайт або пошту й домен.",
+        "Docker image checks arrive in stage 6. For now I can check a website or a mail domain.",
     ),
     "paths_ignored": (
-        "Шляхи до файлів ({paths}) поки пропускаю — перевірка коду з'явиться в етапах 4–5.",
-        "File paths ({paths}) are skipped for now — code checks arrive in stages 4–5.",
+        "Шляхи до файлів ({paths}) поки пропускаю — перевірка коду з'явиться в етапах 5–6.",
+        "File paths ({paths}) are skipped for now — code checks arrive in stages 5–6.",
     ),
     "need_report": (
         "Спершу потрібна перевірка — тоді зможу пояснити знахідки. Напишіть, що перевірити.",
@@ -161,25 +163,46 @@ _T: dict[str, tuple[str, str]] = {
         "No specific instructions for “{platform}” — here is the general one:",
     ),
     "permission_claim": (
-        "Розумію. Але усна згода не зараховується: активні перевірки вмикаються лише записаним "
-        "дозволом власника — листом чи повідомленням, копію якого програма зберігає разом із SHA-256.\n\n"
-        "Майстер «Дозволи → Додати дозвіл» (і команда `audit permit add`) з'явиться в етапі 1: він "
-        "складе лист-запит українською та англійською, а власнику достатньо відповісти «Дозволяю».\n\n"
-        "Поки що можу перевірити пасивно — так, як бачить будь-який відвідувач.",
-        "Understood, but verbal consent does not count: active checks are enabled only by the owner's "
-        "written permission (an email or message stored with its SHA-256).\n\n"
-        "The “Permissions → Add permission” wizard (and `audit permit add`) arrives in stage 1: it "
-        "drafts a request letter, and the owner just replies “I allow”.\n\n"
-        "For now I can run a passive check — exactly what any visitor sees.",
+        "Розумію. Але усна згода без запису не зараховується: активні перевірки вмикаються лише "
+        "записаним дозволом власника — листом чи повідомленням, копію якого програма зберігає разом "
+        "із SHA-256.\n\n"
+        "Відкриваю майстер «Додати дозвіл»: він складе лист-запит українською та англійською, "
+        "власнику достатньо відповісти «Дозволяю». Відповідь додасте на другому кроці.\n\n"
+        "Поки дозволу немає, можу перевірити пасивно — так, як бачить будь-який відвідувач.",
+        "Understood, but verbal consent without a record does not count: active checks are enabled "
+        "only by the owner's written permission (an email or message stored with its SHA-256).\n\n"
+        "Opening the “Add permission” wizard: it drafts a request letter in Ukrainian and English, "
+        "and the owner just replies “I authorize”.\n\n"
+        "Until then I can run a passive check — exactly what any visitor sees.",
     ),
     "permission_help": (
-        "Пасивні перевірки (як звичайний відвідувач) дозволу не потребують. Безпечні активні — лише "
-        "за записаним дозволом власника: програма складе лист-запит, власник відповідає «Дозволяю», "
-        "а ви додаєте відповідь у «Дозволи → Додати дозвіл». Дозвіл діє лише на вказані адреси, "
-        "у вказані дати й з указаною інтенсивністю. Майстер з'явиться в етапі 1.",
-        "Passive checks need no permission. Safe active checks require the owner's written permission: "
-        "the tool drafts a request letter, the owner replies “I allow”, and you add the reply under "
-        "“Permissions → Add permission”. The wizard arrives in stage 1.",
+        "Пасивні перевірки (як звичайний відвідувач) дозволу не потребують. Цей комп'ютер "
+        "(localhost) — теж. Безпечні активні перевірки інших сайтів — лише за записаним дозволом "
+        "власника: програма складе лист-запит, власник відповідає «Дозволяю», а ви додаєте відповідь "
+        "у «Дозволи → Додати дозвіл» (або `audit permit add`). Дозвіл діє лише на вказані адреси, "
+        "у вказані дати й з указаною інтенсивністю; відкликати його можна будь-коли.",
+        "Passive checks need no permission, and neither does this computer (localhost). Safe active "
+        "checks of other sites require the owner's written permission: the tool drafts a request "
+        "letter, the owner replies “I authorize”, and you add the reply under “Permissions → Add "
+        "permission” (or `audit permit add`). It covers only the listed addresses, dates and intensity.",
+    ),
+    "private_confirmed": (
+        "Записую підтвердження: {hosts} — ваша мережа. Ось оновлений план.",
+        "Noted: {hosts} is your network. Here is the updated plan.",
+    ),
+    "no_private_pending": (
+        "Зараз немає приватних адрес, які чекають підтвердження.",
+        "No private addresses are waiting for confirmation right now.",
+    ),
+    "wizard_terminal": (
+        "У терміналі майстер — це дві команди:\n"
+        '1) `audit permit letter {targets} --name "Ваше ім\'я" --contact ваша@пошта` — лист-запит;\n'
+        '2) `audit permit add {targets} --evidence відповідь.eml --grantor-name "Ім\'я власника" '
+        '--emergency "телефон" --by "Ваше ім\'я"` — додати відповідь власника.',
+        "In the terminal the wizard is two commands:\n"
+        '1) `audit permit letter {targets} --name "Your name" --contact you@mail` — request letter;\n'
+        '2) `audit permit add {targets} --evidence reply.eml --grantor-name "Owner" '
+        '--emergency "phone" --by "Your name"` — add the owner\'s reply.',
     ),
     "unknown": (
         "Не зовсім зрозумів. Можна так: «перевір example.com», «перевір пошту example.com», "
@@ -208,6 +231,8 @@ _LABELS: dict[str, tuple[str, str]] = {
     "deep": ("Глибше", "Deeper"),
     "mail_only": ("Лише пошта і DNS", "Mail & DNS only"),
     "how_permit": ("Як отримати дозвіл", "How to get permission"),
+    "add_permit": ("Додати дозвіл", "Add permission"),
+    "private_ok": ("Так, це моя мережа", "Yes, it's my network"),
     "open_result": ("Відкрити результат", "Open result"),
     "what_first": ("Що першим?", "What first?"),
     "simpler": ("Поясни простіше", "Explain simpler"),
@@ -238,6 +263,7 @@ class Conversation:
         self.lang: Lang = "uk"
         self.scanning = False
         self.pending_request: ScanRequest | None = None
+        self._wizard_targets: list[str] = []
         self.pending_plan: ScanPlan | None = None
         self.confirmed_plan: ScanPlan | None = None
         self.last_report: ScanReport | None = None
@@ -314,7 +340,9 @@ class Conversation:
         if intent is Intent.PRIORITY:
             return self._priorities()
         if intent is Intent.PERMISSION_HELP:
-            return Reply(text=self._t("permission_help"))
+            return self._permission_help()
+        if intent is Intent.PRIVATE_OK:
+            return self._private_ok()
         if intent is Intent.SCAN:
             return self._scan(p)
         if intent is Intent.MODIFY:
@@ -338,7 +366,11 @@ class Conversation:
         if name == "priority":
             return self._priorities()
         if name == "permit_help":
-            return Reply(text=self._t("permission_help"))
+            return self._permission_help()
+        if name == "wizard":
+            return self._wizard()
+        if name == "private_ok":
+            return self._private_ok()
         if name == "open" and arg in ("result", "progress", "permits", "history"):
             return Reply.model_validate({"text": "", "open_screen": arg})
         if name == "start":  # картки швидкого старту
@@ -452,8 +484,11 @@ class Conversation:
                 actions.append(Action(id="intensity:deep", label=self._l("deep")))
             if req.kind is TargetKind.WEB:
                 actions.append(Action(id="mail_only", label=self._l("mail_only")))
-            if plan.notes:  # напр., «активні перевірки вимкнено — немає дозволу»
-                actions.append(Action(id="permit_help", label=self._l("how_permit")))
+            if plan.pending_private:  # приватна мережа: одне коротке підтвердження
+                actions.append(Action(id="private_ok", label=self._l("private_ok")))
+            elif any(n.startswith("Активні перевірки") for n in plan.notes):
+                # Активні перевірки вимкнено — немає дозволу: пропонуємо майстер.
+                actions.append(Action(id="wizard", label=self._l("add_permit")))
         actions.append(Action(id="cancel", label=self._l("cancel")))
         return actions
 
@@ -489,18 +524,53 @@ class Conversation:
         return Reply(text=self._t("stopping"), stop_scan=True)
 
     def _permission_claim(self, p: ParsedRequest) -> Reply:
+        """«Мені дозволили» запускає майстер, але НІКОЛИ не вмикає активний режим словами."""
         text = self._t("permission_claim")
-        if p.targets and not self.scanning and len(p.targets) <= MAX_TARGETS:
+        targets = p.targets[:MAX_TARGETS]
+        if targets:
+            self._wizard_targets = targets
+        if targets and not self.scanning:
             # Пропонуємо САМЕ пасивний план — незалежно від того, що просили.
             kind = p.kind if p.kind in (TargetKind.WEB, TargetKind.MAIL_DOMAIN) else TargetKind.WEB
-            plan_reply = self._plan_reply(
+            reply = self._plan_reply(
                 ScanRequest(
-                    targets=p.targets, kind=kind, intensity=Intensity.STANDARD, passive_only=True
+                    targets=targets, kind=kind, intensity=Intensity.STANDARD, passive_only=True
                 )
             )
-            plan_reply.text = text + "\n\n" + plan_reply.text
-            return plan_reply
-        return Reply(text=text, actions=[Action(id="permit_help", label=self._l("how_permit"))])
+            reply.text = text + "\n\n" + reply.text
+            reply.actions = [a for a in reply.actions if a.id != "wizard"]
+            reply.actions.insert(1, Action(id="wizard", label=self._l("add_permit")))
+        else:
+            reply = Reply(text=text, actions=[Action(id="wizard", label=self._l("add_permit"))])
+        reply.open_screen = "permit_wizard"
+        reply.wizard_targets = list(self._wizard_targets)
+        return reply
+
+    def _permission_help(self) -> Reply:
+        return Reply(
+            text=self._t("permission_help"),
+            actions=[Action(id="wizard", label=self._l("add_permit"), primary=True)],
+        )
+
+    def _wizard(self) -> Reply:
+        # Цілі з поточного плану (якщо є) або з фрази «мені дозволили перевірити ...».
+        targets = list(self.pending_request.targets) if self.pending_request else []
+        targets = targets or list(self._wizard_targets)
+        return Reply(text="", open_screen="permit_wizard", wizard_targets=targets[:MAX_TARGETS])
+
+    def _private_ok(self) -> Reply:
+        """Підтвердження «це моя мережа» — лише для адрес, які САМЕ ЗАРАЗ на нього чекають."""
+        req, plan = self.pending_request, self.pending_plan
+        if req is None or plan is None or not plan.pending_private:
+            return Reply(text=self._t("no_private_pending"))
+        hosts = sorted(set(req.confirmed_private) | set(plan.pending_private))
+        reply = self._plan_reply(req.model_copy(update={"confirmed_private": hosts}))
+        reply.text = (
+            self._t("private_confirmed", hosts=", ".join(plan.pending_private))
+            + "\n\n"
+            + reply.text
+        )
+        return reply
 
     # --- пояснення знахідок ---------------------------------------------------------
 

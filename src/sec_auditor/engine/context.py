@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import asyncio
+import secrets
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, TypeVar
@@ -198,7 +199,25 @@ class CheckContext:
             https = (await self.https_root()).exchange.final
             if https is not None and https.scheme == "https":
                 observations.append(https)
+        if not observations and self.target.scheme == "http":
+            # Користувач явно вказав http:// (типово для localhost і lab/) — аналізуємо HTTP.
+            plain = (await self.http_root()).exchange.final
+            if plain is not None and plain.status < 400:
+                observations.append(plain)
         return observations
+
+    # --- безпечний доказ -----------------------------------------------------------
+
+    def marker(self) -> str:
+        """Унікальний нешкідливий маркер для безпечного доказу: `sa` + 10 шістнадцяткових цифр.
+
+        Лише латинські літери й цифри — він не може нічого «виконати» на жодному сайті,
+        а випадковість гарантує, що збіг у відповіді не випадковий (захист від хибних
+        спрацювань). Доступний лише активним перевіркам.
+        """
+        if self.check.mode is not Mode.SAFE_ACTIVE:
+            raise ForbiddenAction("Маркери безпечного доказу — лише для активних перевірок")
+        return f"sa{secrets.token_hex(5)}"
 
     # --- результати -----------------------------------------------------------
 

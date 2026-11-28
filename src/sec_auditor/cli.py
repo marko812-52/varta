@@ -24,6 +24,7 @@ from sec_auditor import __version__
 from sec_auditor.config import MAX_RATE_PER_HOST, Settings
 from sec_auditor.engine.planner import PlanError, Planner, ScanPlan, ScanRequest
 from sec_auditor.models import Category, CheckStatus, Intensity, ScanReport, Severity
+from sec_auditor.permits.cli import permit_app
 from sec_auditor.targets import TargetKind
 from sec_auditor.termui import markdownish, run_with_progress
 
@@ -41,6 +42,7 @@ app = typer.Typer(
     rich_markup_mode="rich",
 )
 console = Console()
+app.add_typer(permit_app, name="permit")
 
 
 @app.callback()
@@ -60,11 +62,16 @@ def ui(
     port: Annotated[int, typer.Option(help="Порт (0 — вибрати вільний)")] = 0,
     no_browser: Annotated[bool, typer.Option("--no-browser", help="Не відкривати браузер")] = False,
     reports: Annotated[Path, typer.Option(help="Папка звітів")] = Path("reports"),
+    permits: Annotated[Path, typer.Option("--permits", help="Папка дозволів")] = Path("permits"),
 ) -> None:
     """Локальний веб-інтерфейс на 127.0.0.1 (лише цей комп'ютер)."""
     from sec_auditor.ui.server import serve
 
-    serve(Settings(reports_dir=reports), port=port, open_browser=not no_browser)
+    serve(
+        Settings(reports_dir=reports, permits_dir=permits),
+        port=port,
+        open_browser=not no_browser,
+    )
 
 
 @app.command()
@@ -94,10 +101,18 @@ def scan(
     show_info: Annotated[
         bool, typer.Option("--show-info", help="Показати й примітки (Info)")
     ] = False,
+    permits: Annotated[Path, typer.Option("--permits", help="Папка дозволів")] = Path("permits"),
+    private_ok: Annotated[
+        bool,
+        typer.Option(
+            "--private-ok",
+            help="Підтверджую: адреси приватної мережі серед цілей — мої (запишеться в аудит-лог)",
+        ),
+    ] = False,
 ) -> None:
     """Скан сайту/домену з терміналу."""
     try:
-        settings = Settings(reports_dir=out, rate=rate)
+        settings = Settings(reports_dir=out, rate=rate, permits_dir=permits)
     except ValueError:
         console.print(
             f"[red]Ліміт швидкості має бути в межах 0–{MAX_RATE_PER_HOST:g} запитів на секунду.[/]"
@@ -111,8 +126,13 @@ def scan(
         categories=categories,
         passive_only=passive,
     )
+    planner = Planner(settings)
     try:
-        plan = Planner(settings).build(request)
+        plan = planner.build(request)
+        if plan.pending_private and (private_ok or _confirm_private(plan.pending_private, dry_run)):
+            # «Одне коротке підтвердження» для приватної мережі — і воно потрапить в аудит-лог.
+            request = request.model_copy(update={"confirmed_private": plan.pending_private})
+            plan = planner.build(request)
     except PlanError as exc:
         console.print(f"[red]{exc}[/]")
         raise typer.Exit(EXIT_USAGE) from None
@@ -135,11 +155,14 @@ def scan(
 
 
 @app.command()
-def chat(reports: Annotated[Path, typer.Option(help="Папка звітів")] = Path("reports")) -> None:
+def chat(
+    reports: Annotated[Path, typer.Option(help="Папка звітів")] = Path("reports"),
+    permits: Annotated[Path, typer.Option("--permits", help="Папка дозволів")] = Path("permits"),
+) -> None:
     """Розмовний режим у терміналі: «перевір мій сайт example.com глибоко»."""
     from sec_auditor.nlp.terminal_chat import run_chat
 
-    run_chat(Settings(reports_dir=reports), console)
+    run_chat(Settings(reports_dir=reports, permits_dir=permits), console)
 
 
 @app.command()
@@ -175,6 +198,18 @@ def _parse_categories(only: str | None) -> list[Category] | None:
             console.print(f"[red]Невідома група «{item}». Доступні: web, tls, mail.[/]")
             raise typer.Exit(EXIT_USAGE) from None
     return result
+
+
+def _confirm_private(hosts: list[str], dry_run: bool) -> bool:
+    if dry_run or not sys.stdin.isatty():
+        console.print(
+            f"[yellow]{', '.join(hosts)} — приватна мережа. Для активних перевірок підтвердіть, "
+            "що вона ваша: додайте --private-ok.[/]"
+        )
+        return False
+    return typer.confirm(
+        f"{', '.join(hosts)} — адреса приватної мережі. Це ваша мережа (або ви маєте право її перевіряти)?"
+    )
 
 
 def _print_dry_run(plan: ScanPlan) -> None:

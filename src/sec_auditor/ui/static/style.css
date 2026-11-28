@@ -270,9 +270,41 @@ progress.thin { height: 6px; }
 .locked .card { max-width: 460px; text-align: center; }
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 10px; z-index: 20; max-width: 90vw; }
 
+/* --- дозволи і майстер --- */
+input:not([type="checkbox"]):not([type="range"]):not([type="file"]), .wizard textarea {
+  border: 1px solid var(--border); background: var(--surface); border-radius: 9px; padding: 7px 10px; width: 100%;
+}
+.wizard textarea { resize: vertical; }
+.wizard label { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; color: var(--muted); margin-bottom: 10px; }
+.wizard label.check { flex-direction: row; align-items: flex-start; gap: 8px; color: var(--text); }
+.wizard label.check input { margin-top: 4px; }
+.form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.form-grid .span2 { grid-column: 1 / -1; }
+.wz-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+.stepper { display: flex; gap: 6px; list-style: none; padding: 0; margin: 0; flex-wrap: wrap; counter-reset: step; }
+.stepper li { counter-increment: step; padding: 4px 12px 4px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 0.88rem; }
+.stepper li::before { content: counter(step); display: inline-block; width: 1.4em; text-align: center; font-weight: 700; }
+.stepper li.current { background: var(--accent); color: var(--accent-text); }
+.stepper li.done { background: var(--accent-soft); color: var(--accent); }
+.wz-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 12px; }
+.assessment { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin: 8px 0; background: var(--surface-2); }
+.assessment ul { margin: 6px 0 0; padding-left: 0; list-style: none; }
+.assessment li { margin: 3px 0; }
+.assessment .plus { color: var(--ok); font-weight: 700; margin-right: 6px; }
+.assessment .bang { color: var(--warn); font-weight: 700; margin-right: 6px; }
+.hash { font-family: var(--mono); font-size: 0.8rem; word-break: break-all; color: var(--muted); }
+.permit { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: start; }
+.permit h3 { margin: 0 0 4px; font-size: 1rem; }
+.permit .p-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.permit details { grid-column: 1 / -1; }
+.permit dl.kv { margin: 8px 0 0; }
+.pill-bad { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
+
 /* --- вузькі екрани --- */
 @media (max-width: 900px) {
-  .app { grid-template-columns: 1fr; }
+  /* minmax(0, 1fr): інакше ширина рядка кнопок навігації розпирає всю сторінку. */
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .nav { min-width: 0; }
   .nav { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 10px; gap: 8px; border-right: 0; border-bottom: 1px solid var(--border); }
   .nav nav { flex-direction: row; overflow-x: auto; flex: 1 1 100%; }
   .nav nav button { width: auto; white-space: nowrap; }
@@ -285,7 +317,11 @@ progress.thin { height: 6px; }
   .h-item { grid-template-columns: auto 1fr; }
   .h-item .h-actions { grid-column: 1 / -1; justify-content: flex-start; }
   .setting { flex-direction: column; align-items: flex-start; }
+  .form-grid { grid-template-columns: 1fr; }
+  .permit { grid-template-columns: 1fr; }
+  .permit .p-actions { justify-content: flex-start; }
 }
 @media (prefers-reduced-motion: reduce) {
   .live-dot, .st-running { animation: none; }
 }
+.page-head > button { flex-shrink: 0; white-space: nowrap; }

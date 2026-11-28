@@ -57,3 +57,4 @@ dl.kv dd{margin:0;word-break:break-all}
 footer{color:var(--muted);font-size:13px;margin-top:28px}
 @media (max-width:640px){.hero{grid-template-columns:1fr}.grade{width:96px;height:96px}.grade .letter{font-size:44px}.card{padding:16px}}
 @media print{body{background:#fff;color:#000;font-size:12px}.wrap{max-width:none;padding:0}.toolbar{display:none}.card{break-inside:avoid;border-color:#ccc}.explain{display:none!important}.explain.simple{display:block!important}body.hide-info .finding.b-info{display:block}a{color:inherit;text-decoration:none}.grade{box-shadow:none}}
+ul.perm{margin:0;padding-left:18px;word-break:normal}ul.perm li{margin:2px 0}

@@ -39,7 +39,7 @@ def _no_retry_delay(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def settings(tmp_path: Any) -> Settings:
-    return Settings(reports_dir=tmp_path / "reports")
+    return Settings(reports_dir=tmp_path / "reports", permits_dir=tmp_path / "permits")
 
 
 # --- сертифікати -----------------------------------------------------------------------

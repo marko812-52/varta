@@ -123,6 +123,8 @@
       try {
         const data = await response.json();
         if (typeof data.detail === "string") detail = data.detail;
+        // Помилки валідації FastAPI — список; показуємо людині лише тексти.
+        else if (Array.isArray(data.detail)) detail = data.detail.map((d) => String(d.msg || "").replace(/^Value error, /, "")).join("; ");
       } catch (e) { /* не JSON */ }
       throw new Error(detail);
     }
@@ -138,6 +140,7 @@
     if (screen === "history") loadHistory();
     if (screen === "result") ensureResult();
     if (screen === "settings") loadSettings();
+    if (screen === "permits") loadPermits();
     if (screen === "chat") $("#chat-input").focus();
   }
 
@@ -190,6 +193,7 @@
     if (result.job_id) watchJob(result.job_id);
     if (reply.open_screen) {
       if (reply.open_screen === "result") openResult(state.lastScanId);
+      else if (reply.open_screen === "permit_wizard") { show("permits"); openWizard(reply.wizard_targets || []); }
       else show(reply.open_screen);
     }
   }
@@ -648,11 +652,297 @@
     $("#limits").replaceChildren(...rows.flatMap(([k, v]) => [h("dt", null, k), h("dd", null, v)]));
   }
 
+  // --- 4. Дозволи: список і майстер «Додати дозвіл» --------------------------------------------
+  //
+  // Майстер має три кроки: 1) лист-запит, 2) відповідь власника як доказ (з підказками щодо
+  // правдоподібності), 3) межі дозволу. Доказ передається на сервер як base64 у JSON.
+  // Ім'я й контакт автора запам'ятовуються лише в цьому браузері (зручність, не дані).
+
+  const PROFILE_KEY = "sec-auditor-requester";
+  const STATUS_PILL = { active: "pill-ok", not_yet: "pill-warn", expired: "pill-warn", revoked: "pill-bad", tampered: "pill-bad" };
+  const wizard = { step: 1, evidence: null, assessment: null, letter: null };
+
+  function linesOf(text) {
+    return String(text || "").split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+  }
+
+  function isoDate(d) {
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+
+  function loadProfile() {
+    try { return JSON.parse(localStorage.getItem(PROFILE_KEY) || "{}") || {}; } catch (e) { return {}; }
+  }
+
+  function saveProfile(profile) {
+    try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch (e) { /* немає сховища */ }
+  }
+
+  function wizardStep(step) {
+    wizard.step = step;
+    $$("#wizard .wz-step").forEach((f) => { f.hidden = Number(f.dataset.step) !== step; });
+    $$("#wz-steps li").forEach((li) => {
+      const n = Number(li.dataset.step);
+      li.classList.toggle("current", n === step);
+      li.classList.toggle("done", n < step);
+    });
+    if (step === 3) fillPermitForm();
+  }
+
+  function openWizard(targets) {
+    const letter = $("#wz-letter");
+    const profile = loadProfile();
+    letter.requester_name.value = letter.requester_name.value || profile.name || "";
+    letter.requester_contact.value = letter.requester_contact.value || profile.contact || "";
+    if (targets && targets.length) letter.targets.value = targets.join("\n");
+    $("#wizard").hidden = false;
+    wizardStep(1);
+    $("#wizard").scrollIntoView({ block: "start" });
+    (letter.requester_name.value ? letter.targets : letter.requester_name).focus();
+  }
+
+  function closeWizard() {
+    $("#wizard").hidden = true;
+    for (const form of $$("#wizard form")) form.reset();
+    $("#wz-letter-out").hidden = true;
+    $("#wz-assessment").hidden = true;
+    $("#wz-to-3").hidden = true;
+    Object.assign(wizard, { step: 1, evidence: null, assessment: null, letter: null });
+  }
+
+  async function submitLetter(event) {
+    event.preventDefault();
+    const f = event.target;
+    const body = {
+      requester_name: f.requester_name.value.trim(),
+      requester_contact: f.requester_contact.value.trim(),
+      organization: f.organization.value.trim(),
+      emergency_contact: f.emergency_contact.value.trim(),
+      targets: linesOf(f.targets.value),
+      days: Number(f.days.value) || 30,
+      max_intensity: f.max_intensity.value,
+    };
+    try {
+      const letter = await api("/api/permits/letter", { method: "POST", body });
+      wizard.letter = { ...body, ...letter };
+      saveProfile({ name: body.requester_name, contact: body.requester_contact });
+      $("#wz-subject").value = letter.subject;
+      $("#wz-body").value = letter.body;
+      $("#wz-letter-out").hidden = false;
+      $("#wz-body").scrollIntoView({ block: "nearest" });
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  async function copyLetter() {
+    const text = `${$("#wz-subject").value}\n\n${$("#wz-body").value}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("Лист скопійовано — вставте його у свою пошту.");
+    } catch (e) {
+      $("#wz-body").select(); // запасний варіант: виділити, щоб скопіювати вручну
+      toast("Не вдалося скопіювати автоматично — текст виділено, натисніть Ctrl+C.");
+    }
+  }
+
+  function toBase64(buffer) {
+    // Порціями: btoa над рядком у кілька мегабайт інакше впирається в ліміт аргументів.
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    return btoa(binary);
+  }
+
+  function currentTargets() {
+    const fromForm = linesOf($("#wz-permit").targets.value);
+    if (fromForm.length) return fromForm;
+    if (wizard.letter) return wizard.letter.targets;
+    return linesOf($("#wz-letter").targets.value);
+  }
+
+  function renderAssessment(a) {
+    const box = $("#wz-assessment");
+    const strong = a.strength === "strong";
+    box.replaceChildren(
+      h("div", { class: "chips" },
+        h("span", { class: strong ? "pill pill-ok" : "pill pill-warn" }, a.strength_label),
+        h("span", { class: "pill" }, `${a.kind} · ${Math.max(1, Math.round(a.size / 1024))} КБ`),
+      ),
+      h("p", { class: "muted" }, "Це підказки, а не гарантія: справжність листа програма перевірити не може."),
+      h("ul", null,
+        ...a.hints.map((t) => h("li", null, h("span", { class: "plus" }, "+"), t)),
+        ...a.warnings.map((t) => h("li", null, h("span", { class: "bang" }, "!"), t)),
+      ),
+      h("p", { class: "hash" }, `SHA-256: ${a.sha256}`),
+    );
+    box.hidden = false;
+    $("#wz-to-3").hidden = false;
+  }
+
+  async function submitEvidence(event) {
+    event.preventDefault();
+    const f = event.target;
+    const file = f.file.files[0];
+    const text = f.text.value.trim();
+    if (!file && !text) { toast("Вставте текст відповіді або додайте файл."); return; }
+    try {
+      wizard.evidence = file
+        ? { name: file.name, data_b64: toBase64(await file.arrayBuffer()) }
+        : { text };
+      const targets = currentTargets();
+      if (!targets.length) { toast("Спершу вкажіть цілі на кроці 1."); return; }
+      wizard.assessment = await api("/api/permits/preview", { method: "POST", body: { targets, evidence: wizard.evidence } });
+      renderAssessment(wizard.assessment);
+    } catch (e) {
+      wizard.evidence = null;
+      toast(e.message);
+    }
+  }
+
+  function fillPermitForm() {
+    const f = $("#wz-permit");
+    const l = wizard.letter;
+    const profile = loadProfile();
+    const today = new Date();
+    if (!f.targets.value) f.targets.value = currentTargets().join("\n");
+    if (!f.valid_from.value) f.valid_from.value = isoDate(today);
+    if (!f.valid_to.value) {
+      const end = new Date(today);
+      end.setDate(end.getDate() + (l ? l.days : 30));
+      f.valid_to.value = isoDate(end);
+    }
+    if (l) {
+      if (!f.organization.value) f.organization.value = l.organization;
+      f.max_intensity.value = l.max_intensity;
+      if (!f.emergency_contact.value) f.emergency_contact.value = l.emergency_contact || l.requester_contact;
+    }
+    if (!f.requested_by.value) f.requested_by.value = (l && l.requester_name) || profile.name || "";
+    if (!f.emergency_contact.value) f.emergency_contact.value = profile.contact || "";
+    if (wizard.assessment && wizard.assessment.sender && !f.grantor_email.value) {
+      f.grantor_email.value = wizard.assessment.sender;
+    }
+  }
+
+  async function submitPermit(event) {
+    event.preventDefault();
+    const f = event.target;
+    if (!wizard.evidence) { toast("Додайте відповідь власника на кроці 2."); wizardStep(2); return; }
+    if (!f.user_attested.checked) { toast("Підтвердіть, що дозвіл справді від власника."); return; }
+    const body = {
+      requested_by: f.requested_by.value.trim(),
+      grantor_name: f.grantor_name.value.trim(),
+      grantor_role: f.grantor_role.value.trim(),
+      grantor_email: f.grantor_email.value.trim(),
+      organization: f.organization.value.trim(),
+      targets: linesOf(f.targets.value),
+      valid_from: f.valid_from.value,
+      valid_to: f.valid_to.value,
+      max_intensity: f.max_intensity.value,
+      exclusions: String(f.exclusions.value || "").split("\n").map((s) => s.trim()).filter(Boolean),
+      emergency_contact: f.emergency_contact.value.trim(),
+      user_attested: true,
+      evidence: wizard.evidence,
+    };
+    try {
+      const permit = await api("/api/permits", { method: "POST", body });
+      closeWizard();
+      toast(`Дозвіл ${permit.id} збережено: діє ${permit.valid_from} – ${permit.valid_to}.`);
+      loadPermits();
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  async function revokePermit(permit) {
+    // Відкликання незворотне, тому питаємо підтвердження.
+    if (!confirm(`Відкликати дозвіл ${permit.id} (${permit.targets.join(", ")})? Активні запити за ним припиняться одразу, навіть у запущеному скані.`)) return;
+    try {
+      await api(`/api/permits/${encodeURIComponent(permit.id)}/revoke`, { method: "POST", body: { reason: "відкликано в інтерфейсі" } });
+      toast(`Дозвіл ${permit.id} відкликано.`);
+      loadPermits();
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  function permitCard(p) {
+    const excluded = [...p.excluded_hosts, ...p.excluded_paths];
+    const rows = [
+      ["Хто дозволив", p.grantor_display + (p.organization ? `, ${p.organization}` : "")],
+      ["Хто перевіряє", p.requested_by],
+      ["Інтенсивність до", INTENSITY_LABEL[p.max_intensity] || p.max_intensity],
+      ["Виключення", excluded.length ? excluded.join(", ") : "немає"],
+      ["Екстрена зупинка", p.emergency_contact],
+      ["Доказ", `${p.evidence.strength_label} · ${p.evidence.kind}${p.evidence.original_name ? ` · ${p.evidence.original_name}` : ""}`],
+      ["SHA-256 доказу", p.evidence.sha256],
+      ["SHA-256 запису", p.record_sha256],
+    ];
+    if (p.revoked_at) rows.push(["Відкликано", fmtDate(p.revoked_at)]);
+    const canRevoke = p.status !== "revoked";
+    return h("div", { class: "card permit" },
+      h("div", null,
+        h("h3", null, p.targets.join(", ")),
+        h("div", { class: "chips" },
+          h("span", { class: `pill ${STATUS_PILL[p.status] || ""}` }, p.status_label),
+          h("span", { class: "pill" }, `${p.valid_from} – ${p.valid_to}`),
+          h("span", { class: p.evidence.strength === "strong" ? "pill pill-ok" : "pill pill-warn" }, p.evidence.strength_label),
+          h("span", { class: "pill" }, p.id),
+        ),
+      ),
+      h("div", { class: "p-actions" },
+        canRevoke ? h("button", { type: "button", class: "danger", onclick: () => revokePermit(p) }, "Відкликати") : null,
+      ),
+      h("details", null,
+        h("summary", null, "Подробиці"),
+        h("dl", { class: "kv" }, ...rows.flatMap(([k, v]) => [h("dt", null, k), h("dd", { class: k.startsWith("SHA") ? "hash" : null }, v)])),
+        p.evidence.hints.length || p.evidence.warnings.length
+          ? h("div", { class: "assessment" }, h("ul", null,
+              ...p.evidence.hints.map((t) => h("li", null, h("span", { class: "plus" }, "+"), t)),
+              ...p.evidence.warnings.map((t) => h("li", null, h("span", { class: "bang" }, "!"), t)),
+            ))
+          : null,
+      ),
+    );
+  }
+
+  async function loadPermits() {
+    const box = $("#permit-list");
+    try {
+      const permits = await api("/api/permits");
+      if (!permits.length) {
+        box.replaceChildren(h("div", { class: "card" },
+          h("h3", null, "Дозволів ще немає"),
+          h("p", null, "Тому перевірки чужих сайтів зараз пасивні: я бачу лише те, що бачить будь-який відвідувач."),
+          h("p", { class: "muted" }, "Натисніть «Додати дозвіл»: програма складе лист-запит власнику, а його відповідь стане доказом."),
+        ));
+        return;
+      }
+      box.replaceChildren(...permits.map(permitCard));
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  function initPermits() {
+    $("#wz-open").addEventListener("click", () => openWizard([]));
+    $("#wz-close").addEventListener("click", closeWizard);
+    $("#wz-letter").addEventListener("submit", submitLetter);
+    $("#wz-evidence").addEventListener("submit", submitEvidence);
+    $("#wz-permit").addEventListener("submit", submitPermit);
+    $("#wz-copy").addEventListener("click", copyLetter);
+    $$("#wizard [data-goto]").forEach((b) => b.addEventListener("click", () => wizardStep(Number(b.dataset.goto))));
+  }
+
   // --- старт -----------------------------------------------------------------------------------
 
   async function init() {
     initSettings();
     initChat();
+    initPermits();
     $$(".nav nav button").forEach((b) => b.addEventListener("click", () => show(b.dataset.screen)));
     $("#stop-btn").addEventListener("click", stopScan);
     $("#open-html").addEventListener("click", openHtmlReport);

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from sec_auditor.checks.base import Check, PlannedRequest, register
-from sec_auditor.checks.mail.common import confirm_txt, describe_txt, mail_domain
+from sec_auditor.checks.mail.common import confirm_txt, describe_txt, has_mail_domain, mail_domain
 from sec_auditor.core.errors import CheckFailed
 from sec_auditor.engine.context import CheckContext
 from sec_auditor.models import Category, Evidence, Intensity, Severity
@@ -109,6 +109,8 @@ class SpfCheck(Check):
     )
 
     def planned_requests(self, target: Target, intensity: Intensity) -> list[PlannedRequest]:
+        if not has_mail_domain(target.host):
+            return []  # для IP і localhost перевірка пропускається — dry-run це показує чесно
         domain = mail_domain_for(target.host or "")
         plan = [PlannedRequest("dns", f"DNS TXT {domain}", "знайти SPF-запис")]
         if intensity.rank >= Intensity.STANDARD.rank:

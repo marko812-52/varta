@@ -158,7 +158,18 @@ runner = CliRunner()
 
 
 def test_cli_dry_run_sends_nothing(tmp_path) -> None:  # type: ignore[no-untyped-def]
-    result = runner.invoke(app, ["scan", "example.com", "--dry-run", "--out", str(tmp_path)])
+    result = runner.invoke(
+        app,
+        [
+            "scan",
+            "example.com",
+            "--dry-run",
+            "--out",
+            str(tmp_path),
+            "--permits",
+            str(tmp_path / "p"),
+        ],
+    )
     assert result.exit_code == 0, result.output
     assert "Dry-run" in result.output and "нічого не надіслано" in result.output
     assert not any(tmp_path.iterdir())
@@ -196,7 +207,9 @@ def test_cli_scan_and_exit_codes(
         termui, "Scanner", lambda settings, events: harness.scanner(settings, events)
     )
     out = tmp_path / "out"
-    result = runner.invoke(app, ["scan", "example.com", "--out", str(out)])
+    result = runner.invoke(
+        app, ["scan", "example.com", "--out", str(out), "--permits", str(tmp_path / "p")]
+    )
     assert result.exit_code == 0, result.output
     assert "sec-auditor" in result.output and "google" not in result.output
     assert any((out).iterdir())
@@ -205,7 +218,19 @@ def test_cli_scan_and_exit_codes(
         {"content-type": "text/html"},
         "<html></html>",
     )
-    result = runner.invoke(app, ["scan", "example.com", "--out", str(out), "--fail-on", "medium"])
+    result = runner.invoke(
+        app,
+        [
+            "scan",
+            "example.com",
+            "--out",
+            str(out),
+            "--fail-on",
+            "medium",
+            "--permits",
+            str(tmp_path / "p"),
+        ],
+    )
     assert result.exit_code == 1, result.output
 
 
@@ -219,7 +244,7 @@ def test_terminal_chat_flow(
     )
     result = runner.invoke(
         app,
-        ["chat", "--reports", str(tmp_path)],
+        ["chat", "--reports", str(tmp_path), "--permits", str(tmp_path / "p")],
         input="перевір example.com\nтак\nщо першим?\nвихід\n",
     )
     assert result.exit_code == 0, result.output

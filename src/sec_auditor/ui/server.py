@@ -16,7 +16,10 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import contextlib
+import hashlib
 import re
 import secrets
 import socket
@@ -25,6 +28,7 @@ import time
 import webbrowser
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -40,8 +44,20 @@ from sec_auditor.engine.events import EventLog
 from sec_auditor.engine.planner import Planner, ScanPlan, ScanRequest
 from sec_auditor.engine.runner import Scanner
 from sec_auditor.knowledge.explainer import PLATFORM_LABELS, TemplateExplainer
-from sec_auditor.models import Category, ScanReport, Severity
+from sec_auditor.models import Category, Intensity, ScanReport, Severity
 from sec_auditor.nlp.dialog import Conversation, Reply
+from sec_auditor.permits.evidence import MAX_EVIDENCE_BYTES, EvidenceRejected
+from sec_auditor.permits.letter import LetterRequest, render_letter
+from sec_auditor.permits.model import (
+    DEFAULT_DAYS,
+    MAX_DAYS,
+    MAX_TARGETS,
+    Authorization,
+    Grantor,
+    PermitDraft,
+    PermitStatus,
+)
+from sec_auditor.permits.store import PermitNotFound, PermitStore
 from sec_auditor.report.html import render_html, report_csp
 from sec_auditor.report.view import good_items, not_checked_items
 from sec_auditor.targets import TargetKind
@@ -83,6 +99,102 @@ class ActionIn(BaseModel):
 
 class SettingsIn(BaseModel):
     rate: float = Field(gt=0, le=MAX_RATE_PER_HOST)
+
+
+# Файли доказів приходять як base64 у JSON — без multipart і без додаткових бібліотек.
+_MAX_B64 = (MAX_EVIDENCE_BYTES // 3 + 1) * 4
+
+
+class EvidenceIn(BaseModel):
+    text: str | None = Field(default=None, max_length=200_000)  # вставлений текст відповіді
+    name: str | None = Field(default=None, max_length=200)  # ім'я файлу (для розширення)
+    data_b64: str | None = Field(default=None, max_length=_MAX_B64)
+
+    def payload(self) -> tuple[bytes, str]:
+        if (self.text is None) == (self.data_b64 is None):
+            raise HTTPException(422, "Додайте або текст відповіді, або файл — щось одне")
+        if self.text is not None:
+            return self.text.encode("utf-8"), "reply.txt"
+        try:
+            data = base64.b64decode(self.data_b64 or "", validate=True)
+        except (binascii.Error, ValueError):
+            raise HTTPException(422, "Файл пошкоджено під час передачі") from None
+        return data, self.name or "evidence"
+
+
+class LetterIn(BaseModel):
+    requester_name: str = Field(max_length=200)
+    requester_contact: str = Field(max_length=300)
+    organization: str = Field(default="", max_length=200)
+    targets: list[str] = Field(max_length=MAX_TARGETS)
+    days: int = Field(default=DEFAULT_DAYS, ge=1, le=MAX_DAYS)
+    max_intensity: Intensity = Intensity.DEEP
+    emergency_contact: str = Field(default="", max_length=300)
+
+
+class PreviewIn(BaseModel):
+    targets: list[str] = Field(max_length=MAX_TARGETS)
+    evidence: EvidenceIn
+
+
+class PermitIn(BaseModel):
+    requested_by: str = Field(max_length=200)
+    grantor_name: str = Field(max_length=200)
+    grantor_role: str = Field(default="", max_length=200)
+    grantor_email: str = Field(default="", max_length=254)
+    organization: str = Field(default="", max_length=200)
+    targets: list[str] = Field(max_length=MAX_TARGETS)
+    valid_from: date
+    valid_to: date
+    max_intensity: Intensity = Intensity.DEEP
+    exclusions: list[str] = Field(default_factory=list, max_length=50)
+    emergency_contact: str = Field(max_length=300)
+    user_attested: bool = False
+    evidence: EvidenceIn
+
+
+class RevokeIn(BaseModel):
+    reason: str = Field(default="", max_length=300)
+
+
+def _human_errors(exc: ValidationError) -> str:
+    return "; ".join(str(e.get("msg", "")).removeprefix("Value error, ") for e in exc.errors())
+
+
+def permit_view(auth: Authorization, status: PermitStatus) -> dict[str, Any]:
+    """Дозвіл для інтерфейсу. Сам доказ не віддаємо — лише хеш, тип і підказки."""
+    a = auth.evidence.assessment
+    return {
+        "id": auth.id,
+        "targets": auth.targets,
+        "grantor": auth.grantor.model_dump(),
+        "grantor_display": auth.grantor.display(),
+        "organization": auth.organization,
+        "requested_by": auth.requested_by,
+        "valid_from": auth.valid_from.isoformat(),
+        "valid_to": auth.valid_to.isoformat(),
+        "max_intensity": auth.max_intensity.value,
+        "excluded_hosts": auth.excluded_hosts,
+        "excluded_paths": auth.excluded_paths,
+        "emergency_contact": auth.emergency_contact,
+        "created_at": auth.created_at.isoformat(),
+        "revoked_at": auth.revoked_at.isoformat() if auth.revoked_at else None,
+        "revoke_reason": auth.revoke_reason,
+        "record_sha256": auth.record_sha256,
+        "status": status.value,
+        "status_label": status.label,
+        "evidence": {
+            "kind": auth.evidence.kind,
+            "original_name": auth.evidence.original_name,
+            "sha256": auth.evidence.sha256,
+            "size": auth.evidence.size,
+            "strength": a.strength,
+            "strength_label": a.strength_label,
+            "sender": a.sender,
+            "hints": a.hints,
+            "warnings": a.warnings,
+        },
+    }
 
 
 # --- стан ------------------------------------------------------------------------
@@ -142,6 +254,7 @@ class UiState:
         self.token = token
         self.scanner_factory = scanner_factory or (lambda s, events: Scanner(s, events=events))
         self.conversation = Conversation(Planner(settings))
+        self.permits = PermitStore(settings.permits_dir)
         self.jobs: dict[str, ScanJob] = {}
         self.current: ScanJob | None = None
         self.tickets: dict[str, tuple[str, float]] = {}
@@ -154,6 +267,20 @@ class UiState:
     def apply_settings(self, settings: Settings) -> None:
         self.settings = settings
         self.conversation.planner = Planner(settings)
+        self.permits = PermitStore(settings.permits_dir)
+
+    def permit_list(self) -> list[dict[str, Any]]:
+        today = date.today()
+        return [
+            permit_view(auth, auth.status(today, evidence_ok=ok))
+            for auth, ok in self.permits.entries()
+        ]
+
+    def permit(self, permit_id: str) -> Authorization:
+        try:
+            return self.permits.get(permit_id)
+        except PermitNotFound:
+            raise HTTPException(404, "Дозвіл не знайдено") from None
 
     # --- скани ---------------------------------------------------------------------
 
@@ -449,6 +576,100 @@ def create_app(
         html_path = state.report_dir(scan_id) / "report.html"
         html = html_path.read_text(encoding="utf-8") if html_path.is_file() else render_html(report)
         return HTMLResponse(html, headers={"Content-Security-Policy": report_csp()})
+
+    # --- API: дозволи (майстер «Додати дозвіл», розділ 2 ТЗ) -----------------------
+
+    @app.get("/api/permits")
+    async def permits() -> list[dict[str, Any]]:
+        return await asyncio.to_thread(state.permit_list)
+
+    @app.post("/api/permits/letter")
+    async def permit_letter(body: LetterIn) -> dict[str, str]:
+        """Крок 1: лист-запит. Нічого не зберігає й нікуди не надсилає."""
+        try:
+            req = LetterRequest(
+                requester_name=body.requester_name,
+                requester_contact=body.requester_contact,
+                organization=body.organization,
+                targets=body.targets,
+                valid_to=date.today() + timedelta(days=body.days),
+                max_intensity=body.max_intensity,
+                emergency_contact=body.emergency_contact,
+            )
+        except ValidationError as exc:
+            raise HTTPException(422, _human_errors(exc)) from None
+        subject, text = render_letter(req)
+        return {
+            "subject": subject,
+            "body": text,
+            "request_code": req.request_code,
+        }
+
+    @app.post("/api/permits/preview")
+    async def permit_preview(body: PreviewIn) -> dict[str, Any]:
+        """Крок 2: аналіз доказу без збереження — підказки, а не гарантія."""
+        data, name = body.evidence.payload()
+        try:
+            hosts = PermitDraft.model_validate(
+                {
+                    "requested_by": "-",
+                    "grantor": {"name": "-"},
+                    "targets": body.targets,
+                    "emergency_contact": "---",
+                    "user_attested": True,
+                }
+            ).targets
+            parsed, assessment = await asyncio.to_thread(state.permits.preview, data, name, hosts)
+        except ValidationError as exc:
+            raise HTTPException(422, _human_errors(exc)) from None
+        except (EvidenceRejected, ValueError) as exc:
+            raise HTTPException(422, str(exc)) from None
+        return {
+            **assessment.model_dump(),
+            "strength_label": assessment.strength_label,
+            "kind": parsed.kind,
+            "size": len(data),
+            "sha256": hashlib.sha256(data).hexdigest(),
+            "targets": hosts,
+        }
+
+    @app.post("/api/permits")
+    async def permit_add(body: PermitIn) -> dict[str, Any]:
+        """Крок 3: записати дозвіл з копією доказу і його SHA-256."""
+        data, name = body.evidence.payload()
+        try:
+            draft = PermitDraft(
+                requested_by=body.requested_by,
+                grantor=Grantor(
+                    name=body.grantor_name, role=body.grantor_role, email=body.grantor_email
+                ),
+                organization=body.organization,
+                targets=body.targets,
+                valid_from=body.valid_from,
+                valid_to=body.valid_to,
+                max_intensity=body.max_intensity,
+                exclusions=body.exclusions,
+                emergency_contact=body.emergency_contact,
+                user_attested=body.user_attested,
+            )
+            auth = await asyncio.to_thread(state.permits.add, draft, data, name)
+        except ValidationError as exc:
+            raise HTTPException(422, _human_errors(exc)) from None
+        except (EvidenceRejected, ValueError) as exc:
+            raise HTTPException(422, str(exc)) from None
+        return permit_view(auth, state.permits.status(auth))
+
+    @app.get("/api/permits/{permit_id}")
+    async def permit_detail(permit_id: str) -> dict[str, Any]:
+        auth = state.permit(permit_id)
+        return permit_view(auth, state.permits.status(auth))
+
+    @app.post("/api/permits/{permit_id}/revoke")
+    async def permit_revoke(permit_id: str, body: RevokeIn) -> dict[str, Any]:
+        """Відкликання діє миттєво — і на вже запущений скан (політика перечитує файл)."""
+        state.permit(permit_id)
+        auth = await asyncio.to_thread(state.permits.revoke, permit_id, body.reason)
+        return permit_view(auth, state.permits.status(auth))
 
     # --- API: налаштування ----------------------------------------------------------
 

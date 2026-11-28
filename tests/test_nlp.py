@@ -113,8 +113,8 @@ def test_huge_input_is_truncated() -> None:
 
 
 @pytest.fixture
-def conv() -> Conversation:
-    return Conversation(Planner(Settings()))
+def conv(settings: Settings) -> Conversation:
+    return Conversation(Planner(settings))
 
 
 def test_scan_never_starts_without_confirmation(conv: Conversation) -> None:
@@ -156,13 +156,13 @@ def test_permission_claim_never_enables_active_mode(conv: Conversation) -> None:
 def test_deep_request_without_permission_explains_why(conv: Conversation) -> None:
     reply = conv.handle("перевір example.com максимально")
     assert reply.plan is not None and reply.plan.mode is Mode.PASSIVE
-    assert any(a.id == "permit_help" for a in reply.actions)
+    assert any(a.id == "wizard" for a in reply.actions)  # пропонуємо майстер «Додати дозвіл»
 
 
 def test_not_yet_available_targets(conv: Conversation) -> None:
-    assert "етапі 6" in conv.handle("перевір цей комп'ютер").text
-    assert "етапах 4–5" in conv.handle("перевір мій проєкт C:\\app").text
-    assert "етапах 4–5" in conv.handle_action("start:code").text
+    assert "етапі 7" in conv.handle("перевір цей комп'ютер").text
+    assert "етапах 5–6" in conv.handle("перевір мій проєкт C:\\app").text
+    assert "етапах 5–6" in conv.handle_action("start:code").text
 
 
 def test_cancel_and_stop(conv: Conversation) -> None:

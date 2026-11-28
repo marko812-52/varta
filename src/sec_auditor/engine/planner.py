@@ -9,12 +9,18 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
+from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from sec_auditor.checks.base import Check, PlannedRequest, load_checks
 from sec_auditor.config import Settings
-from sec_auditor.core.permissions import PassiveOnlyPolicy, PermissionPolicy
+from sec_auditor.core.permissions import (
+    PassiveOnlyPolicy,
+    PermissionBasis,
+    PermissionDecision,
+    PermissionPolicy,
+)
 from sec_auditor.core.scope import Scope
 from sec_auditor.models import Category, Intensity, Mode
 from sec_auditor.targets import Target, TargetKind, parse_web_target
@@ -39,6 +45,8 @@ class ScanRequest(BaseModel):
     intensity: Intensity = Intensity.STANDARD
     categories: list[Category] | None = None  # None — усі доречні
     passive_only: bool = False
+    # Хости приватних мереж, для яких користувач підтвердив «це моя мережа» (розділ 2 ТЗ).
+    confirmed_private: list[str] = Field(default_factory=list)
 
 
 @dataclass
@@ -48,6 +56,8 @@ class TargetPlan:
     mode: Mode
     checks: list[type[Check]]
     skipped: list[tuple[type[Check], str]] = field(default_factory=list)
+    # Рішення політики для активного режиму (None — активний режим не запитувався).
+    permission: PermissionDecision | None = None
 
 
 @dataclass
@@ -62,6 +72,25 @@ class ScanPlan:
     concurrency: int
     stop_file: str
     notes: list[str] = field(default_factory=list)
+    # Та сама політика, що вирішувала під час планування, перевіряє кожен активний запит.
+    policy: PermissionPolicy = field(default_factory=PassiveOnlyPolicy)
+    # Приватні мережі, які чекають на підтвердження користувача («це моя мережа»).
+    pending_private: list[str] = field(default_factory=list)
+
+    @property
+    def authorizations(self) -> list[dict[str, Any]]:
+        """Підстави активного режиму — для звіту (хто дозволив, межі, хеш доказу)."""
+        entries: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for tp in self.targets:
+            decision = tp.permission
+            if tp.mode is not Mode.SAFE_ACTIVE or decision is None:
+                continue
+            key = decision.authorization_id or f"{decision.basis.value}:{tp.target.host}"
+            if key not in seen:
+                seen.add(key)
+                entries.append(dict(decision.report_entry))
+        return entries
 
     @property
     def mode(self) -> Mode:
@@ -93,11 +122,16 @@ class ScanPlan:
             lines.append(
                 f"• Ціль: **{tp.target.display}** — {kinds} (межі: {', '.join(tp.scope.describe())})"
             )
+            if tp.mode is Mode.SAFE_ACTIVE and tp.permission is not None:
+                lines.append(f"• Підстава для активних перевірок: {tp.permission.reason}")
+            excluded = sorted(tp.scope.excluded_hosts) + list(tp.scope.excluded_paths)
+            if excluded:
+                lines.append(f"• Не чіпаю (виключено власником): {', '.join(excluded)}")
         if self.mode is Mode.PASSIVE:
             lines.append("• Режим: пасивний — лише те, що бачить звичайний відвідувач")
         else:
             lines.append(
-                "• Режим: безпечний активний — за записаним дозволом, без змін і без читання даних"
+                "• Режим: безпечний активний — неруйнівні запити, без змін і без читання даних"
             )
         lines.append(
             f"• Інтенсивність: {self.intensity.label} — до {self.budget} мережевих запитів, "
@@ -105,9 +139,13 @@ class ScanPlan:
         )
         names = [c.name for tp in self.targets for c in tp.checks]
         lines.append(f"• Перевірю ({len(names)}): " + "; ".join(dict.fromkeys(names)))
+        if self.mode is Mode.SAFE_ACTIVE:
+            lines.append(
+                "• Безпечний доказ: унікальний нешкідливий маркер у параметрі; далі «Доведено» не йду"
+            )
         lines.append(
-            "• Не робитиму: не надсилаю форм, не підбираю паролі, не змінюю й не читаю чужі дані, "
-            "не виходжу за межі перевірки"
+            "• Не робитиму: не надсилаю POST-форм, не підбираю паролі, не змінюю й не читаю "
+            "чужі дані, не виходжу за межі перевірки"
         )
         lines.append(f"• Зупинити: кнопка «Зупинити», Ctrl+C або файл {self.stop_file}")
         lines += [f"• {note}" for note in self.notes]
@@ -122,38 +160,70 @@ class Planner:
         checks: dict[str, type[Check]] | None = None,
     ) -> None:
         self.settings = settings
-        self.permissions = permissions or PassiveOnlyPolicy()
+        # Явна політика — для тестів. Інакше: стандартна, на основі записаних дозволів.
+        self.permissions = permissions
         self.checks = checks if checks is not None else load_checks()
+
+    def policy_for(self, request: ScanRequest) -> PermissionPolicy:
+        if self.permissions is not None:
+            return self.permissions
+        from sec_auditor.permits.policy import StandardPolicy
+        from sec_auditor.permits.store import PermitStore
+
+        return StandardPolicy(
+            PermitStore(self.settings.permits_dir), confirmed_private=request.confirmed_private
+        )
 
     def build(self, request: ScanRequest) -> ScanPlan:
         if not request.targets:
             raise PlanError("Не вказано, що перевіряти.")
         if request.kind in (TargetKind.CODE, TargetKind.IMAGE):
             raise PlanError(
-                "Перевірка коду й Docker-образів з'явиться в етапах 4–5. Поки що можу перевірити сайт або домен."
+                "Перевірка коду й Docker-образів з'явиться в етапах 5–6. Поки що можу перевірити сайт або домен."
             )
         if request.kind is TargetKind.HOST:
             raise PlanError(
-                "Перевірка цього комп'ютера з'явиться в етапі 6. Поки що можу перевірити сайт або домен."
+                "Перевірка цього комп'ютера з'явиться в етапі 7. Поки що можу перевірити сайт або домен."
             )
 
+        policy = self.policy_for(request)
         notes: list[str] = []
+        pending_private: list[str] = []
         plans: list[TargetPlan] = []
         for raw in dict.fromkeys(request.targets):  # без дублікатів, порядок зберігається
             try:
                 target = parse_web_target(raw, kind=request.kind)
             except ValueError as exc:
                 raise PlanError(str(exc)) from exc
-            scope = Scope.for_target(target)
             if target.host is None:  # для вебцілей host є завжди; перевірка — для типізації
                 raise PlanError(f"Не вдалося визначити адресу в «{raw}».")
+            # Виключення власника поважаємо в БУДЬ-ЯКОМУ режимі — і в пасивному теж.
+            excluded_hosts, excluded_paths = policy.exclusions(target.host)
+            if target.host in excluded_hosts:
+                raise PlanError(f"Власник виключив {target.host} з перевірки — його не чіпаю.")
+            scope = Scope.for_target(target).with_exclusions(excluded_hosts, excluded_paths)
             wants_active = (
                 not request.passive_only and request.intensity.rank >= Intensity.DEEP.rank
             )
-            decision = self.permissions.check_active(target.host)
-            mode = Mode.SAFE_ACTIVE if wants_active and decision.allowed else Mode.PASSIVE
-            if wants_active and not decision.allowed:
-                notes.append(f"Активні перевірки для {target.display} вимкнено: {decision.reason}")
+            decision: PermissionDecision | None = None
+            if wants_active:
+                decision = policy.check_active(target.host, intensity=request.intensity)
+            mode = Mode.SAFE_ACTIVE if decision is not None and decision.allowed else Mode.PASSIVE
+            if decision is not None and not decision.allowed:
+                if decision.needs_confirmation:
+                    pending_private.append(target.host)
+                    notes.append(
+                        f"Активні перевірки для {target.display} чекають підтвердження: "
+                        f"{decision.reason}"
+                    )
+                else:
+                    notes.append(
+                        f"Активні перевірки для {target.display} вимкнено: {decision.reason}"
+                    )
+            elif decision is not None and decision.basis is PermissionBasis.PRIVATE:
+                notes.append(
+                    f"Підтвердження «{target.host} — моя мережа» буде записано в аудит-лог"
+                )
             selected: list[type[Check]] = []
             skipped: list[tuple[type[Check], str]] = []
             for check_cls in self.checks.values():
@@ -173,7 +243,7 @@ class Planner:
                     selected.append(check_cls)
             if not selected:
                 raise PlanError(f"Для {target.display} немає жодної доречної перевірки.")
-            plans.append(TargetPlan(target, scope, mode, selected, skipped))
+            plans.append(TargetPlan(target, scope, mode, selected, skipped, decision))
 
         return ScanPlan(
             id=uuid.uuid4().hex[:12],
@@ -186,4 +256,6 @@ class Planner:
             concurrency=self.settings.concurrency,
             stop_file=str(self.settings.stop_file),
             notes=notes,
+            policy=policy,
+            pending_private=pending_private,
         )
