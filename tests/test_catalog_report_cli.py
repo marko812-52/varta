@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 import re
+from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
@@ -199,8 +200,8 @@ def test_cli_schema_and_stop(tmp_path) -> None:  # type: ignore[no-untyped-def]
 
 
 def test_cli_scan_and_exit_codes(
-    harness: ScanHarness, tmp_path, monkeypatch: pytest.MonkeyPatch
-) -> None:  # type: ignore[no-untyped-def]
+    harness: ScanHarness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     import sec_auditor.termui as termui
 
     monkeypatch.setattr(
@@ -235,8 +236,8 @@ def test_cli_scan_and_exit_codes(
 
 
 def test_terminal_chat_flow(
-    tmp_path, monkeypatch: pytest.MonkeyPatch, harness: ScanHarness
-) -> None:  # type: ignore[no-untyped-def]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: ScanHarness
+) -> None:
     import sec_auditor.termui as termui
 
     monkeypatch.setattr(

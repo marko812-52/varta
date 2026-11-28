@@ -32,6 +32,11 @@ from sec_auditor.net.tls import (
 from sec_auditor.targets import Target, TargetKind, is_ip
 
 LEGACY_PROTOCOLS = (("TLSv1", "TLS 1.0"), ("TLSv1.1", "TLS 1.1"))
+# Слабкі набори шифрів TLS 1.2: (група з net/tls.py, код знахідки, людська назва).
+WEAK_CIPHER_GROUPS = (
+    ("no_fs", "TLS-NO-FORWARD-SECRECY", "шифри без forward secrecy (обмін ключами RSA)"),
+    ("cbc", "TLS-CBC-CIPHERS", "шифри в режимі CBC"),
+)
 
 
 @dataclass
@@ -224,7 +229,7 @@ class TlsCheck(Check):
     category = Category.TLS
     severity = Severity.HIGH
     target_kinds = frozenset({TargetKind.WEB})
-    description = "сертифікат (строк, домен, ключ, довіра) і версії протоколу TLS"
+    description = "сертифікат (строк, домен, ключ, довіра), версії протоколу TLS і слабкі шифри"
     why_safe = (
         "Роблю кілька звичайних TLS-рукостискань — те саме, що браузер на початку кожного з'єднання. "
         "Дані сайту не читаю."
@@ -242,6 +247,8 @@ class TlsCheck(Check):
         "TLS-LEGACY-PROTOCOL",
         "TLS-NO-TLS13",
         "TLS-NO-SCT",
+        "TLS-NO-FORWARD-SECRECY",
+        "TLS-CBC-CIPHERS",
     )
 
     def planned_requests(self, target: Target, intensity: Intensity) -> list[PlannedRequest]:
@@ -270,6 +277,16 @@ class TlsCheck(Check):
                 ),
                 PlannedRequest(
                     "tls", f"TLS 1.1 {target.host}:{port}", "чи приймає сервер застарілий протокол"
+                ),
+                PlannedRequest(
+                    "tls",
+                    f"TLS 1.2 {target.host}:{port} лише з шифрами RSA-обміну",
+                    "чи є forward secrecy",
+                ),
+                PlannedRequest(
+                    "tls",
+                    f"TLS 1.2 {target.host}:{port} лише з CBC-шифрами",
+                    "чи приймає сервер застарілий режим шифрування",
                 ),
             ]
         return plan
@@ -344,8 +361,14 @@ class TlsCheck(Check):
         self._check_version(ctx, base, verifications[0], location)
         if ctx.intensity.rank >= Intensity.STANDARD.rank:
             await self._check_legacy(ctx, location)
+            await self._check_ciphers(ctx, location)
         else:
-            ctx.limit("TLS 1.0/1.1 не перевірялися (інтенсивність «швидко»)")
+            ctx.limit("TLS 1.0/1.1 і слабкі шифри не перевірялися (інтенсивність «швидко»)")
+        ctx.limit(
+            "Не перевіряються: 3DES і RC4 (сучасний OpenSSL їх не вміє — значить, і перевірити не "
+            "може) та OCSP stapling (стандартна бібліотека Python не дає до нього доступу; до того "
+            "ж частина УЦ, зокрема Let's Encrypt, відмовилась від OCSP на користь CRL)"
+        )
 
     def _check_version(
         self, ctx: CheckContext, base: TlsResult, system: TlsResult, location: str
@@ -407,6 +430,32 @@ class TlsCheck(Check):
             ctx.limit(
                 f"Не вдалося перевірити {', '.join(not_tested)} (локальний OpenSSL або мережа)"
             )
+
+    async def _check_ciphers(self, ctx: CheckContext, location: str) -> None:
+        """Пропонуємо серверу ЛИШЕ слабкі шифри (як старий клієнт). Погодився — знахідка."""
+        refused: list[str] = []
+        for group, code, label in WEAK_CIPHER_GROUPS:
+            ctx.step(f"Перевіряю, чи сервер приймає {label}")
+            result = await ctx.tls(f"перевірити, чи сервер приймає {label}", cipher_group=group)
+            if result.ok:
+                ctx.add(
+                    code,
+                    location=location,
+                    evidence=[
+                        Evidence(
+                            source=result.source,
+                            summary=f"сервер погодився на {result.cipher} ({result.version})",
+                            request_ids=[result.request_id],
+                        )
+                    ],
+                    params={"cipher": result.cipher or "?"},
+                )
+            elif result.error_kind == "refused_protocol":
+                refused.append(label)
+            else:
+                ctx.limit(f"Не вдалося перевірити {label}: {result.error or result.error_kind}")
+        if refused:
+            ctx.ok("Сервер відмовляється від слабких шифрів: " + "; ".join(refused))
 
 
 def _verify_evidence(result: TlsResult) -> Evidence:

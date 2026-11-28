@@ -1,0 +1,361 @@
+# Шаблони знахідок безпечних активних веб-перевірок етапу 2 (лише за дозволом).
+# Кожна перевірка описує свій безпечний доказ у коді (атрибут safe_proof) — тексти тут його повторюють.
+
+WEB-CORS-ORIGIN-REFLECTED-CREDS:
+  title: CORS дозволяє будь-якому сайту читати відповіді від імені користувача ({{path}})
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:L/A:N"
+  effort: low
+  cwe: [CWE-942, CWE-346]
+  owasp: ["A05:2021 Security Misconfiguration", "A01:2021 Broken Access Control"]
+  asvs: ["ASVS 4.0.3 V14.5.3"]
+  attack: ["T1189 Drive-by Compromise"]
+  summary: >
+    {{path}} повертає будь-який Origin в Access-Control-Allow-Origin разом з
+    Access-Control-Allow-Credentials: true.
+  simple: >
+    Браузер не дає одному сайту читати дані іншого — це основа безпеки вебу. Ваш сайт сам
+    вимикає цей захист для будь-кого: якщо ваш клієнт відкриє шкідливу сторінку, та непомітно
+    прочитає з {{path}} його дані, ніби це він сам зайшов у кабінет.
+  technical: >
+    Безпечний доказ: запит з вигаданим Origin {{origin}} (зона .invalid, RFC 2606) отримав саме
+    цей Origin в Access-Control-Allow-Origin і Allow-Credentials: true. Отже, сервер віддзеркалює
+    довільне джерело, і браузер дозволить сторінці з будь-якого домену читати відповіді з
+    cookies користувача. Cookies ми не надсилали й чужих відповідей не читали.
+  impact: Крадіжка персональних даних, токенів CSRF і вмісту кабінету користувача через шкідливу сторінку.
+  fix:
+    generic: >
+      Перевіряйте Origin за точним списком дозволених доменів (не за частиною рядка й не
+      регулярним виразом без якорів). Якщо чужим сайтам не потрібен доступ — не надсилайте
+      заголовки CORS взагалі. Allow-Credentials: true вмикайте лише для доменів зі списку.
+    nginx: |
+      map $http_origin $cors_origin {
+          default "";
+          "https://app.example.com" $http_origin;
+      }
+      add_header Access-Control-Allow-Origin $cors_origin always;
+      add_header Vary Origin always;
+    python: |
+      # FastAPI / Starlette — лише явний список:
+      app.add_middleware(CORSMiddleware, allow_origins=["https://app.example.com"],
+                         allow_credentials=True)
+  references:
+    - https://portswigger.net/web-security/cors
+    - https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
+    - https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#cross-origin-resource-sharing
+
+WEB-CORS-NULL-ORIGIN-CREDS:
+  title: CORS довіряє Origin null з передачею cookies ({{path}})
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:L/A:N"
+  effort: low
+  cwe: [CWE-942]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  asvs: ["ASVS 4.0.3 V14.5.3"]
+  summary: "{{path}} відповідає Access-Control-Allow-Origin: null з Allow-Credentials: true."
+  simple: >
+    «null» — це джерело, яке браузер підставляє для локальних файлів і «пісочниць». Будь-який
+    сайт може створити таку пісочницю, тож довіра до null — це довіра до всіх.
+  technical: >
+    Запит з Origin: null отримав Access-Control-Allow-Origin: null і Allow-Credentials: true.
+    Сторінка у sandbox-iframe будь-якого домену надсилає саме Origin: null, тож може читати
+    відповіді з cookies користувача.
+  impact: Читання даних користувача шкідливою сторінкою через sandbox-iframe.
+  fix:
+    generic: Приберіть null зі списку дозволених джерел CORS; дозволяйте лише конкретні https-домени.
+  references:
+    - https://portswigger.net/web-security/cors#whitelisted-null-origin-value
+    - https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
+
+WEB-CORS-ORIGIN-REFLECTED:
+  title: CORS відкриває відповіді {{path}} будь-якому сайту (без cookies)
+  category: web
+  severity: low
+  effort: low
+  cwe: [CWE-942]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  asvs: ["ASVS 4.0.3 V14.5.3"]
+  summary: "{{path}} повертає будь-який Origin в Access-Control-Allow-Origin, але без Allow-Credentials."
+  simple: >
+    Будь-який сайт може читати відповіді {{path}}, але без входу користувача. Для публічних
+    даних це нормально; ризик — якщо адреса доступна лише з внутрішньої мережі чи за IP.
+  technical: >
+    Вигаданий Origin {{origin}} відбито в Access-Control-Allow-Origin без Allow-Credentials:
+    браузер не надішле cookies, тож дані конкретного користувача недоступні. Залишковий ризик —
+    читання ресурсів, захищених лише мережевим розташуванням (інтранет, VPN).
+  impact: Читання публічних або мережево обмежених відповідей стороннім сайтом.
+  fix:
+    generic: >
+      Якщо дані справді публічні — ставте Access-Control-Allow-Origin: * (так чесніше). Інакше
+      обмежте список дозволених доменів.
+  references:
+    - https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
+
+WEB-METHODS-DANGEROUS:
+  title: "Сервер оголошує методи, що змінюють дані: {{methods}}"
+  category: web
+  severity: low
+  effort: low
+  cwe: [CWE-650, CWE-16]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  asvs: ["ASVS 4.0.3 V14.5.1"]
+  summary: "У відповідь на OPTIONS сервер перелічує методи {{methods}} (Allow: {{allow}})."
+  simple: >
+    Сервер повідомляє, що приймає не лише звичайні запити на читання, а й команди «завантажити»
+    чи «видалити» файл. Найчастіше це просто зайвий рядок у налаштуваннях, але якщо такі методи
+    справді працюють без входу — сторонній може змінити вміст сайту.
+  technical: >
+    Заголовок Allow: {{allow}}. Ми надіслали лише OPTIONS; самі методи ({{methods}}) не
+    надсилалися — це заборонено правилами аудиту, тому чи вони виконуються, невідомо (впевненість
+    низька). TRACE дозволяє атаку Cross-Site Tracing у старих клієнтах; PUT/DELETE/WebDAV — зміну
+    файлів, якщо немає автентифікації.
+  impact: Від нуля (метод оголошено, але відхиляється) до зміни чи видалення файлів сайту.
+  fix:
+    generic: Дозвольте лише потрібні методи (зазвичай GET, HEAD, POST) і вимкніть TRACE та WebDAV, якщо вони не використовуються.
+    nginx: |
+      if ($request_method !~ ^(GET|HEAD|POST)$) { return 405; }
+    apache: |
+      TraceEnable off
+      <LimitExcept GET HEAD POST>
+          Require all denied
+      </LimitExcept>
+  references:
+    - https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/06-Test_HTTP_Methods
+
+WEB-EXPOSED-VCS:
+  title: Відкрито службові файли системи контролю версій ({{path}})
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"
+  grade_cap: D
+  effort: low
+  cwe: [CWE-527, CWE-538]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  asvs: ["ASVS 4.0.3 V14.3.3"]
+  attack: ["T1213 Data from Information Repositories"]
+  summary: "Файл {{path}} доступний усім: {{what}}."
+  simple: >
+    На сервері лежить службова папка, з якої можна скачати весь вихідний код сайту разом з
+    історією змін. У коді часто є паролі до бази даних, ключі API та інші секрети.
+  technical: >
+    HEAD {{path}} → 200 з не-HTML вмістом, а контрольна неіснуюча адреса поруч → 404, отже файл
+    справді існує. Вміст ми НЕ завантажували (лише HEAD). Інструменти на кшталт git-dumper
+    відновлюють репозиторій з таких файлів повністю.
+  impact: Витік вихідного коду, секретів з історії комітів, внутрішньої структури застосунку.
+  fix:
+    generic: >
+      Забороніть доступ до прихованих службових папок на рівні веб-сервера й не викладайте .git на
+      сервер (розгортайте збіркою, а не git pull у кореневій теці). Якщо папка вже була відкрита —
+      вважайте секрети з репозиторію скомпрометованими й замініть їх.
+    nginx: |
+      location ~ /\.(git|svn|hg)(/|$) { deny all; return 404; }
+    apache: |
+      RedirectMatch 404 /\.(git|svn|hg)(/|$)
+  references:
+    - https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/04-Review_Old_Backup_and_Unreferenced_Files_for_Sensitive_Information
+
+WEB-EXPOSED-SECRET-FILE:
+  title: Відкрито файл, що зазвичай містить секрети ({{path}})
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"
+  grade_cap: D
+  effort: low
+  cwe: [CWE-538, CWE-200]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  asvs: ["ASVS 4.0.3 V14.3.3"]
+  attack: ["T1552.001 Unsecured Credentials: Credentials In Files"]
+  summary: "Файл {{path}} доступний усім: {{what}}."
+  simple: >
+    Такі файли зазвичай містять паролі до бази даних, ключі платіжних систем і пошти. Будь-хто,
+    хто знає назву файлу (а її знають усі сканери), може його завантажити.
+  technical: >
+    HEAD {{path}} → 200 з не-HTML вмістом, контрольна сусідня адреса → 404. Вміст ми НЕ
+    завантажували й не перевіряли знайдені значення — правила аудиту забороняють читати чужі
+    секрети. Рівень «Підтверджено»: файл існує, але що саме в ньому, невідомо.
+  impact: Повний доступ до бази даних, пошти, платіжних і хмарних акаунтів, якщо файл містить робочі ключі.
+  fix:
+    generic: >
+      Негайно приберіть файл з веб-теки (або забороніть доступ) і вважайте всі ключі з нього
+      скомпрометованими: замініть паролі й ключі API. Тримайте .env та налаштування поза коренем
+      сайту.
+    nginx: |
+      location ~ /\.(env|htpasswd|aws|npmrc|vscode) { deny all; return 404; }
+      location ~ \.(bak|old|orig|swp)$|~$ { deny all; return 404; }
+    apache: |
+      <FilesMatch "^\.(env|htpasswd)|\.(bak|old|orig|swp)$|~$">
+          Require all denied
+      </FilesMatch>
+  references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html
+
+WEB-EXPOSED-BACKUP:
+  title: Відкрито архів чи дамп бази ({{path}})
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"
+  grade_cap: D
+  effort: low
+  cwe: [CWE-530]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  asvs: ["ASVS 4.0.3 V14.3.3"]
+  attack: ["T1530 Data from Cloud Storage"]
+  summary: "Файл {{path}} доступний усім: {{what}}."
+  simple: >
+    На сайті лежить резервна копія. У ній може бути вся база — клієнти, замовлення, паролі — і
+    скачати її може будь-хто.
+  technical: >
+    HEAD {{path}} → 200 з не-HTML вмістом, контрольна сусідня адреса → 404. Вміст і розмір архіву
+    ми не завантажували. Імена backup.zip, dump.sql тощо перевіряють усі автоматичні сканери.
+  impact: Масовий витік персональних даних клієнтів (наслідки за законодавством про захист даних).
+  fix:
+    generic: >
+      Видаліть архів з веб-теки негайно; зберігайте резервні копії поза сервером сайту, у
+      зашифрованому вигляді. Перевірте журнали сервера, чи файл уже завантажували.
+  references:
+    - https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/04-Review_Old_Backup_and_Unreferenced_Files_for_Sensitive_Information
+
+WEB-EXPOSED-DIAGNOSTICS:
+  title: Відкрито діагностичну сторінку ({{path}})
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"
+  effort: low
+  cwe: [CWE-200, CWE-489]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  asvs: ["ASVS 4.0.3 V14.3.2"]
+  summary: "Адреса {{path}} відповідає: {{what}}."
+  simple: >
+    Це службова сторінка для адміністратора. Вона показує налаштування сервера, версії
+    програм, іноді — адреси відвідувачів і змінні з паролями.
+  technical: >
+    HEAD {{path}} → 200, контрольна сусідня адреса → 404. Сторінку ми не відкривали (лише HEAD),
+    тому її вміст не підтверджено.
+  impact: Розкриття конфігурації, внутрішніх адрес і версій, що полегшує цілеспрямовану атаку.
+  fix:
+    generic: Видаліть діагностичні сторінки з робочого сервера або закрийте їх паролем / доступом лише з внутрішньої мережі.
+    apache: |
+      <Location "/server-status">
+          Require ip 127.0.0.1
+      </Location>
+  references:
+    - https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/
+
+WEB-DIR-LISTING:
+  title: Увімкнено перелік файлів у теці {{path}}
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"
+  effort: low
+  cwe: [CWE-548]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  asvs: ["ASVS 4.0.3 V14.3.3"]
+  summary: Адреса {{path}} показує перелік усіх файлів у теці.
+  simple: >
+    Будь-хто бачить, які файли лежать у цій теці, — зокрема ті, на які немає посилань на сайті
+    (чернетки, копії, вивантаження).
+  technical: >
+    GET {{path}} повернув автоматичну сторінку «Index of». Перелік файлів ми не зберігали й не
+    відкривали — лише впізнали заголовок сторінки (прочитано перші 4 КБ).
+  impact: Пошук прихованих файлів і резервних копій без підбору назв.
+  fix:
+    generic: Вимкніть автоматичний перелік файлів на веб-сервері.
+    nginx: autoindex off;
+    apache: Options -Indexes
+  references:
+    - https://cwe.mitre.org/data/definitions/548.html
+
+WEB-DEBUG-ERROR-PAGE:
+  title: Сторінка помилки розкриває налагоджувальну інформацію ({{framework}})
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"
+  effort: low
+  cwe: [CWE-209, CWE-489]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  asvs: ["ASVS 4.0.3 V7.4.1"]
+  summary: На запит неіснуючої сторінки сайт показує налагоджувальну сторінку {{framework}}.
+  simple: >
+    Замість простого «Сторінку не знайдено» сайт показує внутрішню технічну сторінку: маршрути,
+    шляхи до файлів, іноді налаштування й фрагменти коду. Це робоча підказка для нападника.
+  technical: >
+    GET випадкової неіснуючої адреси повернув сторінку з ознаками {{framework}} (трасування стеку,
+    список маршрутів чи налаштувань). Режим налагодження на робочому сервері часто розкриває й
+    змінні середовища.
+  impact: Розкриття внутрішньої будови й конфігурації застосунку.
+  fix:
+    generic: Вимкніть режим налагодження й налаштуйте власні сторінки помилок 404 і 500 без технічних подробиць.
+    django: DEBUG = False
+    laravel: APP_DEBUG=false
+    flask: app.run(debug=False)  # і ніколи не вмикайте Werkzeug debugger у продакшні
+  references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html
+
+WEB-OPEN-REDIRECT:
+  title: Відкрите перенаправлення в параметрі «{{param}}» ({{path}})
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N"
+  effort: low
+  cwe: [CWE-601]
+  owasp: ["A01:2021 Broken Access Control"]
+  asvs: ["ASVS 4.0.3 V5.1.5"]
+  attack: ["T1566.002 Phishing: Spearphishing Link"]
+  summary: Сторінка {{path}} перенаправляє на будь-яку адресу з параметра «{{param}}».
+  simple: >
+    Зловмисник може розіслати посилання, яке починається з вашого справжнього домену, але веде на
+    фішинговий сайт. Людина бачить знайому адресу, довіряє — і вводить пароль на чужій сторінці.
+  technical: >
+    Безпечний доказ: у параметр {{param}} підставлено домен у зоні .invalid (RFC 2606, гарантовано
+    не існує); сервер відповів редиректом з Location на цей домен. За редиректом ми не переходили.
+    Відтворення: {{url}}. Open redirect також використовують для крадіжки OAuth-кодів через
+    redirect_uri і обходу фільтрів посилань.
+  impact: Фішинг від імені вашого домену, крадіжка токенів OAuth, обхід перевірок URL.
+  fix:
+    generic: >
+      Перенаправляйте лише на відносні шляхи вашого сайту (починаються з одного «/», не з «//») або
+      на адреси з білого списку. Ще краще — передавати не URL, а ідентифікатор сторінки.
+    python: |
+      from urllib.parse import urlsplit
+      def safe_next(url: str) -> str:
+          parts = urlsplit(url)
+          if parts.scheme or parts.netloc or not url.startswith("/") or url.startswith("//"):
+              return "/"
+          return url
+    php: |
+      $next = $_GET['{{param}}'] ?? '/';
+      if (!preg_match('#^/(?!/)#', $next)) { $next = '/'; }
+      header('Location: ' . $next);
+  references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html
+    - https://cwe.mitre.org/data/definitions/601.html
+
+WEB-SQLI-ERROR:
+  title: SQL-ін'єкція в параметрі «{{param}}» ({{path}})
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+  grade_cap: F
+  effort: medium
+  cwe: [CWE-89]
+  owasp: ["A03:2021 Injection"]
+  asvs: ["ASVS 4.0.3 V5.3.4"]
+  attack: ["T1190 Exploit Public-Facing Application"]
+  summary: Значення параметра «{{param}}» потрапляє в SQL-запит без екранування ({{engine}}).
+  simple: >
+    Сайт вставляє те, що прийшло в адресі, прямо в запит до бази даних. Через таку «дірку»
+    зловмисник може прочитати всю базу (клієнтів, замовлення, паролі), змінити чи видалити її.
+    Це одна з найнебезпечніших вразливостей вебу. Ми перевірили її максимально безпечно — лише
+    лапками, без жодного читання даних.
+  technical: >
+    Безпечний доказ: значення з однією лапкою (') викликало повідомлення про синтаксичну помилку
+    {{engine}}; те саме значення з двома лапками ('') — коректний рядок у SQL — помилки не дало.
+    Різниця на незалежних запитах означає, що лапка змінює синтаксис запиту. Відтворення: {{url}}.
+    Ми свідомо не йшли далі «Підтверджено»: UNION, затримки чи читання таблиць означали б
+    керування чужою базою даних.
+  impact: Читання, зміна чи видалення всієї бази даних; часто — обхід входу й виконання команд на сервері.
+  fix:
+    generic: >
+      Використовуйте параметризовані запити (prepared statements) або ORM — ніколи не склеюйте SQL
+      з введенням користувача. Вимкніть показ помилок бази відвідувачам. Обліковий запис бази для
+      сайту — з мінімальними правами.
+    php: |
+      $stmt = $pdo->prepare('SELECT * FROM products WHERE id = ?');
+      $stmt->execute([$_GET['{{param}}']]);
+    python: |
+      cur.execute("SELECT * FROM products WHERE id = ?", (product_id,))  # не f-рядок!
+  references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html
+    - https://owasp.org/www-community/attacks/SQL_Injection

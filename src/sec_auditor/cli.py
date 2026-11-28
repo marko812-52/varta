@@ -36,7 +36,7 @@ EXIT_INTERRUPTED = 130
 
 app = typer.Typer(
     name="audit",
-    help="sec-auditor — етичний аудитор безпеки. Знаходить і пояснює вразливості, не атакує.",
+    help="sec-auditor — відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери. Знаходить і пояснює вразливості, не атакує.",
     invoke_without_command=True,
     add_completion=False,
     rich_markup_mode="rich",

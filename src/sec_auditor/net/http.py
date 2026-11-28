@@ -26,6 +26,10 @@ from sec_auditor.net.base import NetworkGuard, RequestReason
 # заборонені на рівні коду (розділ 1 ТЗ: «будь-які зміни чи видалення даних у цілі»).
 ALLOWED_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
+# Які заголовки перевірка може додати до запиту. Лише ті, що надсилає звичайний браузер.
+# Cookie, Authorization та інші облікові дані — заборонені назавжди (розділ 1 ТЗ: «вхід чужими
+# обліковими даними», «обхід автентифікації»). Range — щоб читати лише перші байти відповіді.
+ALLOWED_EXTRA_HEADERS = frozenset({"origin", "accept", "accept-language", "range"})
 MAX_RETRY_AFTER_S = 30.0
 
 
@@ -139,6 +143,7 @@ class GuardedHttpClient:
         max_redirects: int = 5,
         verify: bool = True,
         headers: dict[str, str] | None = None,
+        max_body: int | None = None,
     ) -> HttpExchange:
         """Надсилає запит (і, за потреби, проходить редиректи в межах scope).
 
@@ -149,7 +154,7 @@ class GuardedHttpClient:
         current = url
         for _ in range(max_redirects + 1):
             try:
-                response = await self._send_one(method, current, reason, verify, headers)
+                response = await self._send_one(method, current, reason, verify, headers, max_body)
             except NetworkError as err:
                 exchange.error = err
                 return exchange
@@ -179,9 +184,27 @@ class GuardedHttpClient:
         reason: RequestReason,
         verify: bool,
         headers: dict[str, str] | None,
+        max_body: int | None = None,
     ) -> HttpResponseData:
         method = method.upper()
         host = urlsplit(url).hostname or ""
+        extra = {k.lower() for k in headers or {}}
+        if extra - ALLOWED_EXTRA_HEADERS:
+            self._guard.audit.record(
+                "refused",
+                net="http",
+                method=method,
+                target=url,
+                check=reason.check_id,
+                why=reason.why,
+                mode=reason.mode.value,
+                outcome="forbidden_header",
+            )
+            raise ForbiddenAction(
+                "Заголовки "
+                + ", ".join(sorted(extra - ALLOWED_EXTRA_HEADERS))
+                + " заборонено: інструмент не надсилає облікових даних і не підробляє запити"
+            )
         if method not in ALLOWED_METHODS:
             self._guard.audit.record(
                 "refused",
@@ -211,7 +234,8 @@ class GuardedHttpClient:
             started = time.perf_counter()
             try:
                 async with client.stream(method, url, headers=headers) as resp:
-                    body, truncated = await _read_limited(resp, self._max_body)
+                    limit = min(max_body, self._max_body) if max_body else self._max_body
+                    body, truncated = await _read_limited(resp, limit)
                     status, resp_headers, version = (
                         resp.status_code,
                         resp.headers,

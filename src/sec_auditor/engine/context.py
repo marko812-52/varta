@@ -117,9 +117,18 @@ class CheckContext:
         method: str = "GET",
         follow_redirects: bool = True,
         verify: bool = True,
+        headers: dict[str, str] | None = None,
+        max_body: int | None = None,
     ) -> HttpExchange:
+        """Запит від імені перевірки. `headers` — лише з білого списку (див. net/http.py)."""
         return await self.scan.http.fetch(
-            url, self._reason(why), method=method, follow_redirects=follow_redirects, verify=verify
+            url,
+            self._reason(why),
+            method=method,
+            follow_redirects=follow_redirects,
+            verify=verify,
+            headers=headers,
+            max_body=max_body,
         )
 
     async def dns(
@@ -140,11 +149,21 @@ class CheckContext:
         return self.scan.dns.has_secondary
 
     async def tls(
-        self, why: str, *, trust: TrustStore = TrustStore.NONE, protocol: str | None = None
+        self,
+        why: str,
+        *,
+        trust: TrustStore = TrustStore.NONE,
+        protocol: str | None = None,
+        cipher_group: str | None = None,
     ) -> TlsResult:
         port = self.target.port or 443
         return await self.scan.tls.handshake(
-            self.host, port, self._reason(why), trust=trust, protocol=protocol
+            self.host,
+            port,
+            self._reason(why),
+            trust=trust,
+            protocol=protocol,
+            cipher_group=cipher_group,
         )
 
     # --- спільні завантаження (кешуються на рівні ScanContext) ---------------

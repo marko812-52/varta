@@ -8,7 +8,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -40,6 +42,45 @@ def _no_retry_delay(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def settings(tmp_path: Any) -> Settings:
     return Settings(reports_dir=tmp_path / "reports", permits_dir=tmp_path / "permits")
+
+
+class VirtualClock:
+    """Годинник для довгих сканів у тестах: обмежувач швидкості «спить» миттєво, але час рахує.
+
+    Ліміт 5 запитів/с — етична константа, у тестах її не послаблюємо. Натомість очікування
+    не реальне: годинник обмежувача просто «перескакує» вперед на потрібний інтервал.
+    """
+
+    def __init__(self) -> None:
+        self.skipped = 0.0
+        self.sleeps: list[float] = []
+
+    def monotonic(self) -> float:
+        return time.monotonic() + self.skipped
+
+    async def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.skipped += max(seconds, 0.0)
+        await asyncio.sleep(0)  # справжня передача керування іншим задачам
+
+
+class _Proxy:
+    def __init__(self, real: Any, **overrides: Any) -> None:
+        self._real = real
+        self.__dict__.update(overrides)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._real, name)
+
+
+@pytest.fixture
+def virtual_time(monkeypatch: pytest.MonkeyPatch) -> VirtualClock:
+    from sec_auditor.core import guard
+
+    clock = VirtualClock()
+    monkeypatch.setattr(guard, "time", _Proxy(time, monotonic=clock.monotonic))
+    monkeypatch.setattr(guard, "asyncio", _Proxy(asyncio, sleep=clock.sleep))
+    return clock
 
 
 # --- сертифікати -----------------------------------------------------------------------
@@ -97,12 +138,24 @@ class FakeTls:
     verify_code: int | None = None
     verify_error: str | None = None
     legacy: frozenset[str] = frozenset()  # напр. {"TLSv1", "TLSv1.1"} — сервер їх приймає
+    weak_ciphers: frozenset[str] = frozenset()  # напр. {"no_fs", "cbc"} — сервер їх приймає
     calls: list[tuple[str, int, str, str | None]] = field(default_factory=list)
 
     def __call__(
-        self, host: str, port: int, trust: TrustStore, protocol: str | None, timeout: float
+        self,
+        host: str,
+        port: int,
+        trust: TrustStore,
+        protocol: str | None,
+        timeout: float,
+        cipher_group: str | None = None,
     ) -> TlsResult:
-        self.calls.append((host, port, trust.value, protocol))
+        self.calls.append((host, port, trust.value, protocol or cipher_group))
+        if cipher_group is not None:
+            if cipher_group in self.weak_ciphers:
+                name = "AES128-SHA" if cipher_group == "no_fs" else "ECDHE-RSA-AES128-SHA"
+                return TlsResult(ok=True, version="TLSv1.2", cipher=name)
+            return TlsResult(ok=False, error="no shared cipher", error_kind="refused_protocol")
         if protocol is not None:
             if protocol in self.legacy:
                 return TlsResult(ok=True, version=protocol, cipher="ECDHE-RSA-AES128-SHA")

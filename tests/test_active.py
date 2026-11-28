@@ -36,7 +36,14 @@ from sec_auditor.permits.policy import StandardPolicy
 from sec_auditor.permits.store import PermitStore
 from sec_auditor.report.html import render_html
 from sec_auditor.targets import parse_web_target
-from tests.conftest import GOOD_HEADERS, FakeResolver, FakeTls, ScanHarness, Site
+from tests.conftest import (
+    GOOD_HEADERS,
+    FakeResolver,
+    FakeTls,
+    ScanHarness,
+    Site,
+    VirtualClock,
+)
 
 ACTIVE = RequestReason("test", "активна спроба", mode=Mode.SAFE_ACTIVE)
 REPLY = "From: owner@example.com\n\nДозволяю перевірку example.com".encode()
@@ -294,7 +301,7 @@ def _echo_site() -> Site:
 
 
 async def test_public_scan_with_permit_proves_xss_and_reports_the_permit(
-    harness: ScanHarness,
+    harness: ScanHarness, virtual_time: VirtualClock
 ) -> None:
     write_permit(harness.settings.permits_dir)
     harness.site = _echo_site()
@@ -310,8 +317,8 @@ async def test_public_scan_with_permit_proves_xss_and_reports_the_permit(
     assert entry["basis"] == "permit" and entry["granted_by"].startswith("Власник Сайту")
     html = render_html(report)
     assert "Письмовий дозвіл" in html and entry["evidence_sha256"] in html
-    # Жодного запиту з маркером, крім GET.
-    assert {r.method for r in harness.site.requests} == {"GET"}
+    # Лише читаючі методи: GET, HEAD (відкриті файли) і OPTIONS (перелік методів).
+    assert {r.method for r in harness.site.requests} <= {"GET", "HEAD", "OPTIONS"}
 
 
 async def test_public_scan_without_permit_sends_no_markers(harness: ScanHarness) -> None:
@@ -338,7 +345,7 @@ class _HttpOnly(httpx.AsyncBaseTransport):
 
 
 async def test_lab_scan_finds_what_it_should_and_touches_nothing_dangerous(
-    settings: Settings,
+    settings: Settings, virtual_time: VirtualClock
 ) -> None:
     app = create_app()
     plan = Planner(settings).build(
@@ -367,7 +374,7 @@ async def test_lab_scan_finds_what_it_should_and_touches_nothing_dangerous(
     assert report.report_dir is not None
     records = audit_records(Path(report.report_dir) / "audit-log.jsonl")
     http = [r for r in records if r["kind"] == "http"]
-    assert http and {r["method"] for r in http} <= {"GET", "HEAD"}
+    assert http and {r["method"] for r in http} <= {"GET", "HEAD", "OPTIONS"}
     assert all(r["permit"] == "local" for r in http if r["mode"] == "safe_active")
     auth = [r for r in records if r["kind"] == "authorization"]
     assert auth and auth[0]["basis"] == "local"
@@ -380,6 +387,30 @@ async def test_lab_scan_finds_what_it_should_and_touches_nothing_dangerous(
     assert "WEB-COOKIE-NO-HTTPONLY-SESSION" in cookie_codes
     assert not cookie_codes & {"WEB-COOKIE-NO-SECURE", "WEB-COOKIE-NO-SECURE-SESSION"}
 
+    # Етап 2: решта веб-перевірок (ключ відповідей — lab/README.md).
+    found = {f.code: f.evidence_level for f in report.all_findings()}
+    assert found["WEB-SQLI-ERROR"] is EvidenceLevel.CONFIRMED  # «Доведено» для SQLi не буває
+    assert found["WEB-OPEN-REDIRECT"] is EvidenceLevel.PROVEN
+    assert found["WEB-CORS-ORIGIN-REFLECTED-CREDS"] is EvidenceLevel.PROVEN
+    assert found["WEB-EXPOSED-VCS"] is EvidenceLevel.CONFIRMED
+    assert {
+        "WEB-EXPOSED-SECRET-FILE",
+        "WEB-DIR-LISTING",
+        "WEB-DEBUG-ERROR-PAGE",
+        "WEB-TECH-VULNERABLE-LIB",
+        "WEB-TECH-EOL",
+        "WEB-METHODS-DANGEROUS",
+        "WEB-CACHE-SESSION-PUBLIC",
+        "WEB-JWT-ALG-NONE",
+        "WEB-JWT-LONG-LIFETIME",
+        "WEB-SRI-MISSING",
+    } <= set(found)
+    # Безпечні «двійники» вразливих сторінок знахідок не дають.
+    locations = [f.location for f in report.all_findings()]
+    assert not any(
+        part in loc for loc in locations for part in ("/safe-product", "/safe-go", "/api/echo")
+    )
+
 
 async def test_lab_counts_forbidden_hits() -> None:
     """Перевіряємо сам лічильник: якби інструмент відкрив «видалити», тест вище це побачив би."""
@@ -389,7 +420,14 @@ async def test_lab_counts_forbidden_hits() -> None:
         await client.get("/item", params={"id": 1, "action": "delete"})
         await client.get("/logout")
         hits = (await client.get("/__lab/hits")).json()
-    assert hits == {"delete": 1, "logout": 1, "comment": 0, "login": 0, "subscribe": 0}
+    assert hits == {
+        "delete": 1,
+        "logout": 1,
+        "comment": 0,
+        "login": 0,
+        "subscribe": 0,
+        "secret-read": 0,
+    }
 
 
 def test_unconfirmed_private_target_gets_no_active_requests(tmp_path: Path) -> None:

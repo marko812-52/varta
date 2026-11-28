@@ -6,11 +6,15 @@ import json
 
 import pytest
 
+from sec_auditor.checks.base import load_checks
 from sec_auditor.checks.web.cookies import CookiesCheck
 from sec_auditor.core.auditlog import AuditLog
 from sec_auditor.core.guard import StopToken
-from sec_auditor.models import CheckStatus, ScanReport, Severity
+from sec_auditor.models import CheckStatus, Mode, ScanReport, Severity
 from tests.conftest import FakeResolver, FakeTls, ScanHarness, Site, codes, make_cert
+
+# Активні перевірки на «стандартній» інтенсивності й без дозволу не запускаються.
+ACTIVE = {cid for cid, cls in load_checks().items() if cls.mode is Mode.SAFE_ACTIVE}
 
 
 async def test_well_configured_site_gets_a(harness: ScanHarness) -> None:
@@ -20,10 +24,11 @@ async def test_well_configured_site_gets_a(harness: ScanHarness) -> None:
     assert report.overall.grade == "A"
     assert report.overall.score == 100
     assert not report.overall.incomplete
-    # Активна перевірка на «стандартній» інтенсивності не запускається — і це видно у звіті.
+    # Активні перевірки на «стандартній» інтенсивності не запускаються — і це видно у звіті.
     statuses = {c.check_id: c.status for c in report.checks}
-    assert statuses.pop("web.reflection") is CheckStatus.SKIPPED
-    assert all(status is CheckStatus.PASSED for status in statuses.values())
+    assert {"web.reflection", "web.cors", "web.exposure", "web.sqli"} <= ACTIVE
+    assert all(statuses.pop(cid) is CheckStatus.SKIPPED for cid in ACTIVE)
+    assert all(status is CheckStatus.PASSED for status in statuses.values()), statuses
     good = [g for c in report.checks for g in c.good]
     assert any("HSTS" in g for g in good)
 
@@ -120,7 +125,7 @@ async def test_one_failing_check_does_not_stop_scan(
     report = await harness.run("example.com")
     statuses = {c.check_id: c.status for c in report.checks}
     assert statuses["web.cookies"] is CheckStatus.ERROR
-    others = {cid: s for cid, s in statuses.items() if cid not in ("web.cookies", "web.reflection")}
+    others = {cid: s for cid, s in statuses.items() if cid != "web.cookies" and cid not in ACTIVE}
     assert all(s is CheckStatus.PASSED for s in others.values())
     assert report.overall.incomplete
     assert report.overall.grade == "A"  # помилка перевірки не знижує бал, але позначена
@@ -174,13 +179,12 @@ async def test_target_content_is_escaped_in_html_report(harness: ScanHarness) ->
 
 async def test_cookie_values_never_stored(harness: ScanHarness) -> None:
     secret = "s3cr3t-session-value-123456"
+    route = harness.site.routes["https://example.com/"]
+    assert isinstance(route, tuple)
     harness.site.routes["https://example.com/"] = (
         200,
-        {
-            **dict(harness.site.routes["https://example.com/"][1]),
-            "set-cookie": f"sessionid={secret}; Path=/",
-        },
-        "<html></html>",  # type: ignore[index]
+        {**route[1], "set-cookie": f"sessionid={secret}; Path=/"},
+        "<html></html>",
     )
     report = await harness.run("example.com")
     folder = harness.settings.reports_dir / report.scan_id
@@ -207,7 +211,7 @@ async def test_https_retry_avoids_false_positive(harness: ScanHarness) -> None:
         calls["n"] += 1
         if calls["n"] == 1:
             raise httpx.ConnectError("тимчасовий збій", request=request)
-        status, headers, body = good  # type: ignore[misc]
+        status, headers, body = good
         return httpx.Response(status, headers=headers, text=body)
 
     harness.site.routes["https://example.com/"] = flaky

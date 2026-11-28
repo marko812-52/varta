@@ -1,0 +1,381 @@
+# Шаблони знахідок пасивних веб-перевірок етапу 2: SRI, змішаний вміст, кешування,
+# фінгерпринт технологій, висячі CNAME, JWT. Плейсхолдери {{name}} — див. params у checks/web/*.py.
+
+WEB-SRI-MISSING:
+  title: Сторонні скрипти без перевірки цілісності (SRI)
+  category: web
+  severity: low
+  effort: low
+  cwe: [CWE-353, CWE-829]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  asvs: ["ASVS 4.0.3 V14.2.3"]
+  attack: ["T1195.002 Compromise Software Supply Chain"]
+  summary: "{{count}} сторонніх скриптів чи стилів підключено без атрибута integrity ({{hosts}})."
+  simple: >
+    Сайт завантажує код з чужих серверів ({{hosts}}). Якщо такий сервер зламають або підмінять
+    файл, шкідливий код одразу запрацює на вашому сайті. Атрибут integrity — це «пломба»: браузер
+    перевірить, що файл не змінився, і не виконає підмінений.
+  technical: >
+    Елементи script/link rel=stylesheet зі сторонніх доменів без атрибута integrity: {{resources}}.
+    Subresource Integrity (SRI) порівнює SHA-384-хеш завантаженого файлу з очікуваним і блокує
+    невідповідність. Для бібліотек з фіксованою версією на CDN це безкоштовний захист від
+    компрометації постачальника.
+  impact: >
+    Компрометація CDN чи стороннього сервісу дає виконання коду на всіх сторінках сайту: крадіжка
+    даних форм, сесій, підміна платіжних реквізитів (атаки на кшталт Magecart).
+  fix:
+    generic: >
+      Для кожного стороннього файлу з фіксованою версією додайте integrity="sha384-…" і
+      crossorigin="anonymous". Хеш показують самі CDN (cdnjs, jsDelivr) або його можна порахувати
+      командою нижче. Для файлів, що змінюються (аналітика, віджети), SRI неможливий — для них
+      обмежте джерела суворою Content-Security-Policy.
+    html: |
+      <script src="https://cdn.example/lib-1.2.3.min.js"
+              integrity="sha384-ХЕШ_ФАЙЛУ"
+              crossorigin="anonymous"></script>
+    shell: |
+      # Порахувати хеш для integrity:
+      curl -s https://cdn.example/lib-1.2.3.min.js | openssl dgst -sha384 -binary | openssl base64 -A
+  references:
+    - https://developer.mozilla.org/en-US/docs/Web/Security/Subresource_Integrity
+    - https://www.w3.org/TR/SRI/
+
+WEB-MIXED-FORM:
+  title: Форма на HTTPS-сторінці надсилає дані по HTTP
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:N/A:N"
+  effort: low
+  cwe: [CWE-319]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  asvs: ["ASVS 4.0.3 V9.1.1"]
+  attack: ["T1557 Adversary-in-the-Middle"]
+  summary: "{{count}} форм на захищеній сторінці надсилають введене на незашифровану адресу http://."
+  simple: >
+    Сторінка відкрита по HTTPS, і відвідувач бачить «замочок», але після натискання «Надіслати»
+    його дані підуть відкритим текстом. У публічному Wi‑Fi їх може прочитати будь-хто поруч.
+  technical: >
+    Атрибут action форм вказує на http://: {{resources}}. Сучасні браузери попереджають перед
+    надсиланням такої форми, але дані все одно йдуть без TLS, якщо користувач погодиться.
+  impact: Перехоплення введених даних (логіни, контакти, повідомлення) в мережі між відвідувачем і сервером.
+  fix:
+    generic: >
+      Змініть action форм на https:// або на відносну адресу (action="/contact"). Додайте до CSP
+      директиву form-action 'self', щоб форми не могли надсилати дані на інші адреси.
+  references:
+    - https://developer.mozilla.org/en-US/docs/Web/Security/Mixed_content
+    - https://w3c.github.io/webappsec-mixed-content/
+
+WEB-MIXED-ACTIVE:
+  title: Скрипти чи стилі на HTTPS-сторінці завантажуються по HTTP
+  category: web
+  severity: low
+  effort: low
+  cwe: [CWE-319]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  asvs: ["ASVS 4.0.3 V9.1.1"]
+  summary: "{{count}} скриптів, стилів чи фреймів підключено через незашифрований http://."
+  simple: >
+    Сучасні браузери такі файли просто блокують, тож частина сайту може «зламатися» (не працюють
+    кнопки, зникає оформлення). У старих браузерах — гірше: підмінений у мережі скрипт отримав би
+    повний контроль над сторінкою.
+  technical: >
+    Активний змішаний вміст (script, iframe, link rel=stylesheet тощо) по HTTP: {{resources}}.
+    Браузери блокують його за замовчуванням (Mixed Content Level 2), тому основний наслідок —
+    непрацездатні елементи; без блокування це було б виконання коду від мережевого нападника.
+  impact: Зламані функції сторінки; у застарілих клієнтах — підміна скриптів у мережі.
+  fix:
+    generic: >
+      Змініть адреси ресурсів на https:// (або на відносні). Тимчасово можна додати до CSP
+      upgrade-insecure-requests — браузер сам переводитиме такі запити на HTTPS.
+    nginx: add_header Content-Security-Policy "upgrade-insecure-requests" always;
+  references:
+    - https://developer.mozilla.org/en-US/docs/Web/Security/Mixed_content
+    - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Security-Policy/upgrade-insecure-requests
+
+WEB-MIXED-PASSIVE:
+  title: Зображення чи медіа на HTTPS-сторінці завантажуються по HTTP
+  category: web
+  severity: info
+  effort: low
+  cwe: [CWE-319]
+  summary: "{{count}} зображень чи медіафайлів підключено через http://."
+  simple: >
+    Браузер автоматично спробує завантажити ці файли по HTTPS, а якщо не вийде — не покаже їх.
+    Загрози майже немає, але «замочок» може зникнути, і частина картинок не відобразиться.
+  technical: >
+    Пасивний змішаний вміст: {{resources}}. Chrome і Firefox автоматично підвищують такі запити
+    до HTTPS (autoupgrade) і блокують, якщо HTTPS недоступний.
+  impact: Косметичний — зламані зображення, попередження в консолі браузера.
+  fix:
+    generic: Змініть адреси на https:// або відносні; перевірте, що файли доступні по HTTPS.
+  references:
+    - https://developer.mozilla.org/en-US/docs/Web/Security/Mixed_content
+
+WEB-CACHE-SESSION-PUBLIC:
+  title: Відповідь із сесійною cookie дозволено зберігати в спільному кеші
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:N/A:N"
+  effort: low
+  cwe: [CWE-524, CWE-525]
+  owasp: ["A04:2021 Insecure Design"]
+  asvs: ["ASVS 4.0.3 V8.2.1"]
+  summary: >
+    Сторінка {{url}} встановлює сесійну cookie ({{cookies}}) і водночас дозволяє кешувати себе
+    проміжним серверам (Cache-Control: {{cache_control}}).
+  simple: >
+    Між сайтом і відвідувачем часто стоять «посередники» — CDN, кеш провайдера чи офісу. Сайт
+    дозволив їм запам'ятати сторінку разом із cookie сесії. Тоді наступна людина може отримати
+    чужу збережену сторінку, а з нею й чужий вхід в акаунт.
+  technical: >
+    Відповідь містить Set-Cookie для сесійних cookies ({{cookies}}) і директиви, що дозволяють
+    спільне кешування ({{cache_control}}: public, s-maxage або max-age без private/no-store).
+    Спільний кеш може віддати збережену відповідь з чужим Set-Cookie іншим користувачам. Чи справді
+    проміжний кеш на шляху це робить, не перевірялося.
+  impact: Витік сесії чи персональної сторінки одного користувача іншим через CDN або проксі.
+  fix:
+    generic: >
+      Для відповідей, які встановлюють cookies або залежать від користувача, задавайте
+      Cache-Control: private, no-store (або хоча б private). Публічні статичні файли кешуйте окремо,
+      без Set-Cookie.
+    nginx: |
+      # Для динамічних сторінок із сесією:
+      add_header Cache-Control "private, no-store" always;
+    php: |
+      session_cache_limiter('nocache');  // до session_start()
+  references:
+    - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cache-Control
+    - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#web-content-caching
+
+WEB-CACHE-SESSION-UNSPECIFIED:
+  title: Відповідь із сесійною cookie без заголовка Cache-Control
+  category: web
+  severity: low
+  effort: low
+  cwe: [CWE-525]
+  asvs: ["ASVS 4.0.3 V8.2.1"]
+  summary: Сторінка {{url}} встановлює сесійну cookie ({{cookies}}), але не каже, чи можна її кешувати.
+  simple: >
+    Без явної вказівки деякі проксі й CDN самі вирішують, чи зберігати сторінку. Безпечніше прямо
+    заборонити зберігати сторінки з даними сесії.
+  technical: >
+    Немає Cache-Control у відповіді з Set-Cookie ({{cookies}}). За RFC 9111 кеші можуть
+    застосувати евристичне кешування; більшість CDN не кешують відповіді з Set-Cookie, але це
+    залежить від налаштувань.
+  impact: Ризик витоку сесії через неправильно налаштований проміжний кеш.
+  fix:
+    generic: Додайте Cache-Control "private, no-store" до відповідей, що встановлюють cookies.
+    nginx: add_header Cache-Control "private, no-store" always;
+  references:
+    - https://www.rfc-editor.org/rfc/rfc9111#name-calculating-heuristic-fresh
+    - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cache-Control
+
+WEB-TECH-VULNERABLE-LIB:
+  title: Бібліотека {{name}} {{version}} з відомими вразливостями
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N"
+  effort: medium
+  cwe: [CWE-1104, CWE-1395]
+  owasp: ["A06:2021 Vulnerable and Outdated Components"]
+  asvs: ["ASVS 4.0.3 V14.2.1"]
+  summary: На сайті використовується {{name}} {{version}}; для цієї версії відомі вразливості {{cves}}.
+  simple: >
+    Сайт підключає стару версію популярної бібліотеки. Її вразливості публічно описані, і для
+    них існують готові інструменти. Оновлення зазвичай займає кілька хвилин.
+  technical: >
+    Версію визначено за адресою файлу або банером у його заголовку. Відомі проблеми версії
+    {{version}}: {{issues}}. Більшість із них — XSS через функції, що вставляють HTML (наприклад,
+    $.html(), $(html), tooltip). Чи використовує ваш код уразливі функції, пасивно не перевірити,
+    тому впевненість середня.
+  impact: Виконання скриптів у браузері відвідувача, якщо код сайту передає в уразливі функції дані користувача.
+  fix:
+    generic: >
+      Оновіть {{name}} до актуальної версії (перевірте журнал змін на несумісності). Якщо
+      бібліотека не потрібна — приберіть її. Слідкуйте за залежностями автоматично (npm audit,
+      Dependabot, Renovate).
+    npm: |
+      npm install {{name}}@latest
+      npm audit
+  references:
+    - https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/
+    - https://osv.dev/
+
+WEB-TECH-EOL:
+  title: "{{name}} {{version}} більше не отримує оновлень безпеки"
+  category: web
+  severity: medium
+  effort: medium
+  cwe: [CWE-1104]
+  owasp: ["A06:2021 Vulnerable and Outdated Components"]
+  asvs: ["ASVS 4.0.3 V14.2.1"]
+  summary: Сервер повідомляє про {{name}} {{version}} — гілку, підтримку якої припинено ({{since}}).
+  simple: >
+    Розробники {{name}} більше не випускають виправлень для цієї версії. Нові вразливості, які
+    знаходять щомісяця, в ній уже ніколи не закриють.
+  technical: >
+    Версію взято з банера сервера (заголовки Server/X-Powered-By або мітка generator). Банер може
+    бути застарілим чи навмисно зміненим, а дистрибутиви (Debian, RHEL) іноді переносять
+    виправлення в старі версії — тому впевненість середня. Підтримку припинено: {{since}}.
+  impact: Накопичення невиправлених вразливостей; частина з них — віддалене виконання коду.
+  fix:
+    generic: >
+      Плануйте оновлення до підтримуваної гілки. Поки його немає, приховайте точну версію з
+      банерів (expose_php = Off, ServerTokens Prod, server_tokens off) — це не захист, але
+      ускладнює автоматичний пошук жертв.
+    php: |
+      ; php.ini
+      expose_php = Off
+  references:
+    - https://endoflife.date/
+    - https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/
+
+WEB-TECH-INVENTORY:
+  title: Виявлені технології
+  category: web
+  severity: info
+  effort: low
+  summary: "Сайт використовує: {{technologies}}."
+  simple: >
+    Це не вразливість, а перелік того, з чого зроблено сайт. Він допомагає стежити за оновленнями:
+    кожну з цих технологій варто тримати на актуальній версії.
+  technical: >
+    Визначено пасивно — за заголовками, міткою generator, адресами скриптів і cookies. Повне
+    зіставлення всіх версій з базою вразливостей (OSV) буде на етапі перевірки залежностей.
+  impact: Немає прямої загрози.
+  fix:
+    generic: Ведіть список компонентів сайту й оновлюйте їх; приховайте точні версії з банерів.
+  references:
+    - https://owasp.org/www-project-dependency-track/
+
+WEB-DEBUG-EXPOSED:
+  title: Увімкнено режим налагодження
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"
+  effort: low
+  cwe: [CWE-489, CWE-215]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  asvs: ["ASVS 4.0.3 V14.3.2"]
+  summary: "На сайті видно ознаки режиму налагодження: {{signs}}."
+  simple: >
+    Режим налагодження — інструмент розробника. На робочому сайті він показує стороннім внутрішню
+    будову: шляхи до файлів, налаштування, іноді й паролі до бази даних.
+  technical: >
+    Знайдено ознаки ({{signs}}). Панелі налагодження (Symfony Profiler, Laravel Debugbar, Django
+    Debug Toolbar) розкривають запити до бази, змінні середовища й маршрути. Самі панелі ми не
+    відкривали.
+  impact: Розкриття конфігурації та внутрішніх даних, що полегшує подальші атаки.
+  fix:
+    generic: Вимкніть режим налагодження на робочому сервері й приберіть пакети розробника з продакшн-збірки.
+    django: DEBUG = False  # settings.py; і задайте ALLOWED_HOSTS
+    laravel: APP_DEBUG=false  # .env
+    symfony: APP_ENV=prod  # .env.local
+  references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html
+    - https://docs.djangoproject.com/en/stable/howto/deployment/checklist/
+
+WEB-DANGLING-CNAME:
+  title: Висячий CNAME — ризик захоплення {{host}}
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:L/I:L/A:N"
+  effort: low
+  cwe: [CWE-350]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  attack: ["T1584.001 Compromise Infrastructure: Domains"]
+  summary: "{{host}} вказує (CNAME) на {{destination}}, але цієї адреси не існує ({{provider}})."
+  simple: >
+    Адреса {{host}} досі «показує» на сервіс {{provider}}, яким ви, схоже, більше не
+    користуєтесь. Будь-хто може зареєструвати там цю назву — і тоді на вашому домені
+    з'явиться чужий сайт: фішинг, шкідливі файли, крадіжка cookies вашого домену.
+  technical: >
+    DNS-запис CNAME {{host}} → {{destination}}; ціль не резолвиться (NXDOMAIN), що підтверджено
+    двома незалежними резолверами. Для багатьох хмарних сервісів це означає, що ресурс видалено, а
+    ім'я можна зайняти. Ми нічого не реєстрували й не намагалися захопити адресу.
+  impact: Розміщення чужого вмісту на вашому домені, обхід CORS/CSP, крадіжка cookies з Domain= батьківського домену.
+  fix:
+    generic: >
+      Видаліть запис CNAME для {{host}}, якщо сервіс більше не потрібен, або знову створіть ресурс у
+      {{provider}} з цією назвою. Заведіть правило: спершу видаляти DNS-запис, потім — ресурс.
+  references:
+    - https://developer.mozilla.org/en-US/docs/Web/Security/Subdomain_takeovers
+    - https://github.com/EdOverflow/can-i-take-over-xyz
+
+WEB-JWT-ALG-NONE:
+  title: Сайт видає непідписаний JWT (alg = none)
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+  effort: medium
+  cwe: [CWE-347]
+  owasp: ["A02:2021 Cryptographic Failures", "A07:2021 Identification and Authentication Failures"]
+  asvs: ["ASVS 4.0.3 V3.5.3"]
+  summary: Cookie {{name}} містить JWT з alg = none — токен нічим не підписаний.
+  simple: >
+    JWT — це «посвідчення» користувача, яке сайт видає після входу. Підпис захищає його від
+    підробки. Тут підпису немає: якщо сервер приймає такі токени, будь-хто може вписати в
+    посвідчення чуже ім'я чи роль адміністратора.
+  technical: >
+    Заголовок JWT у cookie {{name}} має "alg": "none" (RFC 7519 — «Unsecured JWT»). Чи сервер
+    ПРИЙМАЄ змінені непідписані токени, ми свідомо не перевіряли: це вже була б спроба обійти
+    автентифікацію. Тому впевненість — середня. Вміст токена не зберігався, лише назви полів.
+  impact: Підробка ідентичності та ролей, якщо сервер не відхиляє непідписані токени.
+  fix:
+    generic: >
+      Підписуйте токени (HS256 з довгим випадковим ключем або RS256/ES256) і на сервері явно задавайте
+      дозволені алгоритми при перевірці — ніколи не беріть alg із самого токена.
+    python: |
+      import jwt  # PyJWT
+      claims = jwt.decode(token, key, algorithms=["HS256"])  # список дозволених — обов'язково
+    node: |
+      jwt.verify(token, key, { algorithms: ["HS256"] });
+  references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html
+    - https://www.rfc-editor.org/rfc/rfc8725
+
+WEB-JWT-SENSITIVE-CLAIMS:
+  title: JWT містить поля з чутливими даними
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N"
+  effort: low
+  cwe: [CWE-312, CWE-359]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  asvs: ["ASVS 4.0.3 V3.5.3"]
+  summary: "У JWT з cookie {{name}} є поля, схожі на чутливі дані: {{claims}}."
+  simple: >
+    Вміст JWT не зашифрований — його може прочитати будь-хто, у кого є токен (браузерні
+    розширення, журнали серверів, скриншоти). Паролі, телефони чи номери документів там бути не повинні.
+  technical: >
+    Назви полів ({{claims}}) вказують на чутливі дані. Значень ми не читали й не зберігали — лише
+    назви. JWS кодує дані в base64url, а не шифрує; для конфіденційності потрібен JWE або
+    зберігання даних на сервері.
+  impact: Розкриття персональних даних чи секретів через перехоплені або залоговані токени.
+  fix:
+    generic: >
+      Тримайте в токені лише ідентифікатор користувача й мінімум службових полів; решту даних
+      беріть із сервера за цим ідентифікатором.
+  references:
+    - https://www.rfc-editor.org/rfc/rfc8725#name-avoid-sensitive-data-in-jw
+    - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html
+
+WEB-JWT-LONG-LIFETIME:
+  title: JWT без обмеження строку дії
+  category: web
+  severity: low
+  effort: low
+  cwe: [CWE-613]
+  owasp: ["A07:2021 Identification and Authentication Failures"]
+  asvs: ["ASVS 4.0.3 V3.3.1"]
+  summary: "JWT у cookie {{name}}: {{lifetime}}."
+  simple: >
+    Якщо токен украдуть, ним можна користуватися, доки він дійсний. Токен без строку дії (або на
+    місяці) — як ключ від дверей, що ніколи не змінюють замок.
+  technical: >
+    Поле exp відсутнє або строк дії перевищує 30 днів ({{lifetime}}). JWT зазвичай неможливо
+    відкликати до закінчення строку без окремого списку відкликаних токенів.
+  impact: Довготривалий доступ з викраденим токеном.
+  fix:
+    generic: >
+      Задавайте короткий exp (хвилини чи години) для токена доступу й використовуйте окремий
+      refresh-токен із можливістю відкликання.
+    python: |
+      payload = {"sub": user_id, "exp": datetime.now(UTC) + timedelta(minutes=30)}
+  references:
+    - https://www.rfc-editor.org/rfc/rfc7519#section-4.1.4
+    - https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html

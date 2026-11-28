@@ -47,7 +47,7 @@ if TYPE_CHECKING:
     from sec_auditor.net.http import HttpResponseData
 
 # Скільки параметрів перевіряємо (кожен — 1–2 запити). Обмеження — частина «захисту цілі».
-MAX_PARAMS = {Intensity.DEEP: 8, Intensity.MAX: 16}
+MAX_PARAMS = {Intensity.DEEP: 12, Intensity.MAX: 24}
 MAX_VALUE_LEN = 200
 
 # Посилання й форми, які МОЖУТЬ щось змінити (навіть через GET — так буває на старих сайтах),

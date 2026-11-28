@@ -90,11 +90,11 @@ class Turn(BaseModel):
 
 _T: dict[str, tuple[str, str]] = {
     "intro": (
-        "Я перевіряю безпеку сайтів, пошти й доменів і пояснюю знахідки простими словами. "
+        "Я — відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери. Зараз уже вмію перевіряти сайти, пошту й домени і пояснюю знахідки простими словами. "
         "Нічого не ламаю: дивлюся лише те, що бачить звичайний відвідувач, а активні перевірки "
         "вмикаються тільки за записаним дозволом власника.\n\n"
         "Напишіть, наприклад: «перевір мій сайт example.com» або «перевір пошту example.com швидко».",
-        "I check the security of websites, mail and domains and explain findings in plain words. "
+        "I am an open security auditor for websites, code, domains, mail and computers. Right now I can check websites, mail and domains and explain findings in plain words. "
         "I never break anything: by default I only look at what any visitor sees; active checks "
         "require the owner's written permission.\n\n"
         "Try: “check my site example.com” or “check mail for example.com quickly”.",

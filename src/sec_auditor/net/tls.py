@@ -61,10 +61,23 @@ class TlsResult:
         return f"tls:{self.trust}#{self.request_id}"
 
 
-Handshaker = Callable[[str, int, TrustStore, str | None, float], TlsResult]
+Handshaker = Callable[..., TlsResult]
+
+# Набори шифрів для перевірки «чи сервер ще приймає слабкі шифри» (лише TLS 1.2: у TLS 1.3
+# слабких шифрів немає). Ми пропонуємо серверу ТІЛЬКИ ці шифри — як старий клієнт.
+# 3DES і RC4 сучасний OpenSSL 3 узагалі не вміє, тож їх ми перевірити не можемо (це вказано у звіті).
+CIPHER_GROUPS = {
+    # Обмін ключами статичним RSA: немає forward secrecy — викрадений ключ сервера
+    # розшифрує й записаний раніше трафік.
+    "no_fs": "kRSA:!aNULL:!eNULL",
+    # Режим CBC (без AEAD): історично вразливий до padding-oracle атак (Lucky13 тощо).
+    "cbc": "AES:CAMELLIA:ARIA:!AESGCM:!AESCCM:!CHACHA20:!ARIAGCM:!aNULL:!eNULL",
+}
 
 
-def _make_context(trust: TrustStore, protocol: str | None) -> ssl.SSLContext:
+def _make_context(
+    trust: TrustStore, protocol: str | None, cipher_group: str | None = None
+) -> ssl.SSLContext:
     if trust is TrustStore.NONE:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         ctx.check_hostname = False
@@ -84,15 +97,24 @@ def _make_context(trust: TrustStore, protocol: str | None) -> ssl.SSLContext:
         # OpenSSL 3 за замовчуванням не дозволяє старі протоколи; SECLEVEL=0 знімає обмеження
         # лише для цієї тестової спроби.
         ctx.set_ciphers("ALL:@SECLEVEL=0")
+    if cipher_group is not None:
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        ctx.maximum_version = ssl.TLSVersion.TLSv1_2
+        ctx.set_ciphers(CIPHER_GROUPS[cipher_group] + ":@SECLEVEL=0")
     return ctx
 
 
 def blocking_handshake(
-    host: str, port: int, trust: TrustStore, protocol: str | None, timeout: float
+    host: str,
+    port: int,
+    trust: TrustStore,
+    protocol: str | None,
+    timeout: float,
+    cipher_group: str | None = None,
 ) -> TlsResult:
     """Одне рукостискання (блокуючий код — викликається в окремому потоці)."""
     try:
-        ctx = _make_context(trust, protocol)
+        ctx = _make_context(trust, protocol, cipher_group)
     except (ssl.SSLError, ValueError) as exc:
         return TlsResult(False, error=str(exc), error_kind="local_unsupported")
     try:
@@ -119,7 +141,7 @@ def blocking_handshake(
             error_kind="verify",
         )
     except ssl.SSLError as exc:
-        if exc.reason == "NO_PROTOCOLS_AVAILABLE":
+        if exc.reason in ("NO_PROTOCOLS_AVAILABLE", "NO_CIPHERS_AVAILABLE"):
             # Локальний OpenSSL узагалі не вміє цей протокол — це не відповідь сервера.
             return TlsResult(False, error=str(exc), error_kind="local_unsupported")
         return TlsResult(False, error=exc.reason or str(exc), error_kind="refused_protocol")
@@ -152,8 +174,10 @@ class GuardedTls:
         *,
         trust: TrustStore = TrustStore.NONE,
         protocol: str | None = None,
+        cipher_group: str | None = None,
     ) -> TlsResult:
-        label = f"TLS {protocol or 'auto'} {host}:{port} ({trust.value})"
+        mode = protocol or (f"ciphers:{cipher_group}" if cipher_group else "auto")
+        label = f"TLS {mode} {host}:{port} ({trust.value})"
         self._guard.admit(
             kind="tls",
             host=host,
@@ -164,8 +188,9 @@ class GuardedTls:
         async with self._guard.limiter.slot(host):
             self._guard.stop.check()
             started = time.perf_counter()
+            extra = {"cipher_group": cipher_group} if cipher_group else {}
             result = await asyncio.to_thread(
-                self._handshaker, host, port, trust, protocol, self._timeout
+                self._handshaker, host, port, trust, protocol, self._timeout, **extra
             )
         elapsed = time.perf_counter() - started
         # Для circuit breaker збій — лише таймаут чи неможливість з'єднатися;
@@ -175,7 +200,7 @@ class GuardedTls:
         )
         rid = self._guard.audit.record(
             "tls",
-            method=protocol or "auto",
+            method=mode,
             target=f"{host}:{port}",
             check=reason.check_id,
             why=reason.why,
