@@ -1,0 +1,623 @@
+"""Діалог розмовного режиму (спільний для веб-інтерфейсу і терміналу).
+
+Сценарій: користувач пише запит → програма переказує план → користувач підтверджує →
+скан запускається → програма підсумовує результат і відповідає на «поясни простіше»,
+«як виправити для nginx», «що першим».
+
+Етичні межі тут теж діють:
+* скан НІКОЛИ не стартує без явного підтвердження плану;
+* слова «мені дозволили» не вмикають активний режим — лише пояснюють, як оформити
+  записаний дозвіл (розділ 2 ТЗ);
+* у діалог потрапляє тільки текст користувача, а не вміст перевірених сайтів.
+"""
+
+from __future__ import annotations
+
+import time
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from sec_auditor.engine.planner import PlanError, Planner, ScanPlan, ScanRequest
+from sec_auditor.knowledge.explainer import (
+    PLATFORM_LABELS,
+    Explainer,
+    ExplainLevel,
+    TemplateExplainer,
+)
+from sec_auditor.models import Finding, Intensity, Mode, ScanReport, Severity
+from sec_auditor.nlp.parser import Intent, ParsedRequest, RequestParser, RuleBasedParser
+from sec_auditor.targets import TargetKind
+
+MAX_TARGETS = 5
+Lang = Literal["uk", "en"]
+
+
+class Action(BaseModel):
+    """Кнопка під відповіддю. `id` повертається в `Conversation.handle_action`."""
+
+    id: str
+    label: str
+    primary: bool = False
+
+
+class PlanSummary(BaseModel):
+    """Стислий план для інтерфейсу (картка «План перевірки»)."""
+
+    id: str
+    targets: list[str]
+    mode: Mode
+    intensity: Intensity
+    checks: list[str]
+    budget: int
+    max_minutes: int
+    notes: list[str]
+
+    @classmethod
+    def of(cls, plan: ScanPlan) -> PlanSummary:
+        return cls(
+            id=plan.id,
+            targets=[t.target.display for t in plan.targets],
+            mode=plan.mode,
+            intensity=plan.intensity,
+            checks=list(dict.fromkeys(c.name for t in plan.targets for c in t.checks)),
+            budget=plan.budget,
+            max_minutes=plan.max_duration_s // 60,
+            notes=plan.notes,
+        )
+
+
+class Reply(BaseModel):
+    text: str  # простий текст; **жирний** і переноси рядків інтерфейс показує без HTML
+    actions: list[Action] = Field(default_factory=list)
+    plan: PlanSummary | None = None
+    start_scan: bool = False  # план підтверджено — запустити (`Conversation.confirmed_plan`)
+    stop_scan: bool = False
+    open_screen: Literal["progress", "result", "permits", "history"] | None = None
+
+
+class Turn(BaseModel):
+    role: Literal["user", "assistant"]
+    text: str
+    ts: float
+    actions: list[Action] = Field(default_factory=list)
+    plan: PlanSummary | None = None
+
+
+# --- тексти (uk / en) -----------------------------------------------------------
+
+_T: dict[str, tuple[str, str]] = {
+    "intro": (
+        "Я перевіряю безпеку сайтів, пошти й доменів і пояснюю знахідки простими словами. "
+        "Нічого не ламаю: дивлюся лише те, що бачить звичайний відвідувач, а активні перевірки "
+        "вмикаються тільки за записаним дозволом власника.\n\n"
+        "Напишіть, наприклад: «перевір мій сайт example.com» або «перевір пошту example.com швидко».",
+        "I check the security of websites, mail and domains and explain findings in plain words. "
+        "I never break anything: by default I only look at what any visitor sees; active checks "
+        "require the owner's written permission.\n\n"
+        "Try: “check my site example.com” or “check mail for example.com quickly”.",
+    ),
+    "ask_target": (
+        "Яку адресу перевірити? Наприклад: example.com або https://shop.example.com",
+        "Which address should I check? For example: example.com or https://shop.example.com",
+    ),
+    "ask_mail": (
+        "Який домен пошти перевірити? Наприклад: example.com (те, що після @ в адресі).",
+        "Which mail domain should I check? For example: example.com (the part after @).",
+    ),
+    "confirm_q": ("Запускаю?", "Shall I start?"),
+    "started": (
+        "Запускаю. Хід перевірки видно на екрані «Хід перевірки»; зупинити можна будь-коли.",
+        "Starting. Progress is on the “Progress” screen; you can stop at any moment.",
+    ),
+    "nothing_to_confirm": (
+        "Поки немає запланованої перевірки. Напишіть, що перевірити — наприклад, «перевір example.com».",
+        "There is no planned scan yet. Tell me what to check, e.g. “check example.com”.",
+    ),
+    "cancelled": ("Добре, скасовано. Що перевірити?", "OK, cancelled. What should I check?"),
+    "busy": (
+        "Зараз уже йде перевірка. Дочекайтеся результату або натисніть «Зупинити».",
+        "A scan is already running. Wait for the result or press “Stop”.",
+    ),
+    "stopping": ("Зупиняю перевірку…", "Stopping the scan…"),
+    "not_running": ("Зараз нічого не виконується.", "Nothing is running right now."),
+    "too_many": (
+        f"За один раз можу перевірити до {MAX_TARGETS} адрес. Розділіть, будь ласка, на кілька перевірок.",
+        f"I can check up to {MAX_TARGETS} addresses at once. Please split them into several scans.",
+    ),
+    "code_later": (
+        "Перевірка коду проєкту (залежності, секрети, SAST) з'явиться в етапах 4–5. "
+        "Поки що можу перевірити сайт або пошту й домен.",
+        "Project code checks (dependencies, secrets, SAST) arrive in stages 4–5. "
+        "For now I can check a website or a mail domain.",
+    ),
+    "host_later": (
+        "Перевірка цього комп'ютера (порти, оновлення, шифрування, брандмауер) з'явиться в етапі 6. "
+        "Поки що можу перевірити сайт або пошту й домен.",
+        "Checks of this computer arrive in stage 6. For now I can check a website or a mail domain.",
+    ),
+    "image_later": (
+        "Перевірка Docker-образів з'явиться в етапі 5. Поки що можу перевірити сайт або пошту й домен.",
+        "Docker image checks arrive in stage 5. For now I can check a website or a mail domain.",
+    ),
+    "paths_ignored": (
+        "Шляхи до файлів ({paths}) поки пропускаю — перевірка коду з'явиться в етапах 4–5.",
+        "File paths ({paths}) are skipped for now — code checks arrive in stages 4–5.",
+    ),
+    "need_report": (
+        "Спершу потрібна перевірка — тоді зможу пояснити знахідки. Напишіть, що перевірити.",
+        "I need a finished scan first. Tell me what to check.",
+    ),
+    "no_problems": (
+        "У межах останньої перевірки проблем не знайдено — пояснювати нічого.",
+        "The last scan found no problems — nothing to explain.",
+    ),
+    "bad_ref": (
+        "Знахідки з номером {n} немає. Їх у звіті: {total}.",
+        "There is no finding #{n}. Total: {total}.",
+    ),
+    "no_platform": (
+        "Окремої інструкції для «{platform}» немає — ось загальна:",
+        "No specific instructions for “{platform}” — here is the general one:",
+    ),
+    "permission_claim": (
+        "Розумію. Але усна згода не зараховується: активні перевірки вмикаються лише записаним "
+        "дозволом власника — листом чи повідомленням, копію якого програма зберігає разом із SHA-256.\n\n"
+        "Майстер «Дозволи → Додати дозвіл» (і команда `audit permit add`) з'явиться в етапі 1: він "
+        "складе лист-запит українською та англійською, а власнику достатньо відповісти «Дозволяю».\n\n"
+        "Поки що можу перевірити пасивно — так, як бачить будь-який відвідувач.",
+        "Understood, but verbal consent does not count: active checks are enabled only by the owner's "
+        "written permission (an email or message stored with its SHA-256).\n\n"
+        "The “Permissions → Add permission” wizard (and `audit permit add`) arrives in stage 1: it "
+        "drafts a request letter, and the owner just replies “I allow”.\n\n"
+        "For now I can run a passive check — exactly what any visitor sees.",
+    ),
+    "permission_help": (
+        "Пасивні перевірки (як звичайний відвідувач) дозволу не потребують. Безпечні активні — лише "
+        "за записаним дозволом власника: програма складе лист-запит, власник відповідає «Дозволяю», "
+        "а ви додаєте відповідь у «Дозволи → Додати дозвіл». Дозвіл діє лише на вказані адреси, "
+        "у вказані дати й з указаною інтенсивністю. Майстер з'явиться в етапі 1.",
+        "Passive checks need no permission. Safe active checks require the owner's written permission: "
+        "the tool drafts a request letter, the owner replies “I allow”, and you add the reply under "
+        "“Permissions → Add permission”. The wizard arrives in stage 1.",
+    ),
+    "unknown": (
+        "Не зовсім зрозумів. Можна так: «перевір example.com», «перевір пошту example.com», "
+        "«поясни простіше», «як виправити для nginx», «що першим».",
+        "I didn't quite get that. Try: “check example.com”, “check mail example.com”, "
+        "“explain simpler”, “how to fix for nginx”, “what first”.",
+    ),
+    "pending_hint": ("Запустити заплановану перевірку?", "Start the planned scan?"),
+    "finished": (
+        "Повний звіт — на екрані «Результат». Можу пояснити будь-яку знахідку: «поясни 1», "
+        "«як виправити для nginx», «що першим».",
+        "The full report is on the “Result” screen. Ask me: “explain 1”, “how to fix for nginx”, "
+        "“what first”.",
+    ),
+    "priorities": ("Що виправити першим:", "What to fix first:"),
+    "impact": ("Чим загрожує", "Why it matters"),
+    "how_to_fix": ("Як виправити", "How to fix"),
+    "for_platform": ("для {platform}", "for {platform}"),
+}
+
+_LABELS: dict[str, tuple[str, str]] = {
+    "yes_scan": ("Так, перевірити", "Yes, start"),
+    "cancel": ("Скасувати", "Cancel"),
+    "passive": ("Лише пасивно", "Passive only"),
+    "quick": ("Швидко", "Quick"),
+    "deep": ("Глибше", "Deeper"),
+    "mail_only": ("Лише пошта і DNS", "Mail & DNS only"),
+    "how_permit": ("Як отримати дозвіл", "How to get permission"),
+    "open_result": ("Відкрити результат", "Open result"),
+    "what_first": ("Що першим?", "What first?"),
+    "simpler": ("Поясни простіше", "Explain simpler"),
+    "short": ("Коротко", "Short"),
+    "simple": ("Просто", "Simple"),
+    "technical": ("Технічно", "Technical"),
+    "fix": ("Як виправити", "How to fix"),
+    "explain_n": ("Поясни {n}", "Explain {n}"),
+    "fix_n": ("Виправити {n}", "Fix {n}"),
+    "ex_site": ("Перевір сайт google.com", "Check google.com"),
+    "ex_mail": ("Перевір пошту google.com", "Check mail for google.com"),
+    "stop": ("Зупинити", "Stop"),
+}
+
+
+class Conversation:
+    def __init__(
+        self,
+        planner: Planner,
+        *,
+        parser: RequestParser | None = None,
+        explainer: Explainer | None = None,
+    ) -> None:
+        self.planner = planner
+        self.parser = parser or RuleBasedParser()
+        self.explainer = explainer or TemplateExplainer()
+        self.history: list[Turn] = []
+        self.lang: Lang = "uk"
+        self.scanning = False
+        self.pending_request: ScanRequest | None = None
+        self.pending_plan: ScanPlan | None = None
+        self.confirmed_plan: ScanPlan | None = None
+        self.last_report: ScanReport | None = None
+        self._awaiting_target: ScanRequest | None = None  # «перевір мій сайт» без адреси
+        self._focus: int | None = None  # номер знахідки, про яку щойно говорили
+
+    # --- публічний API -------------------------------------------------------------
+
+    def handle(self, text: str) -> Reply:
+        parsed = self.parser.parse(text)
+        if parsed.raw:
+            self.lang = parsed.language
+        self._log("user", parsed.raw)
+        return self._respond(self._dispatch(parsed))
+
+    def handle_action(self, action_id: str, label: str | None = None) -> Reply:
+        """Натискання кнопки. Невідомі id ігноруються (відповідь «не зрозумів»)."""
+        self._log("user", label or action_id)
+        return self._respond(self._action(action_id))
+
+    def greet(self) -> Reply:
+        return self._respond(self._intro())
+
+    def propose(self, request: ScanRequest) -> Reply:
+        """Запропонувати план (напр., «Перевірити ще раз» з історії) — запуск лише після «Так»."""
+        return self._respond(self._plan_reply(request))
+
+    def take_confirmed_plan(self) -> ScanPlan | None:
+        """Забрати підтверджений план для запуску (одноразово)."""
+        plan, self.confirmed_plan = self.confirmed_plan, None
+        return plan
+
+    def scan_started(self) -> None:
+        self.scanning = True
+
+    def scan_finished(self, report: ScanReport | None, error: str | None = None) -> Reply:
+        self.scanning = False
+        if report is None:
+            return self._respond(Reply(text=error or "Перевірку не вдалося завершити."))
+        self.last_report = report
+        self._focus = None
+        lines = [self.explainer.executive_summary(report)]
+        problems = self._problems()
+        if problems:
+            lines.append("")
+            lines.append(self._t("priorities"))
+            for f in self.explainer.prioritize(problems)[:3]:
+                lines.append(f"{self._number(f)}. {f.title} — {f.summary}")
+        lines += ["", self._t("finished")]
+        actions = [Action(id="open:result", label=self._l("open_result"), primary=True)]
+        if problems:
+            actions += [
+                Action(id="priority", label=self._l("what_first")),
+                Action(id="explain:simple", label=self._l("simpler")),
+            ]
+        return self._respond(Reply(text="\n".join(lines), actions=actions, open_screen="result"))
+
+    # --- маршрутизація --------------------------------------------------------------
+
+    def _dispatch(self, p: ParsedRequest) -> Reply:
+        intent = p.intent
+        if intent is Intent.PERMISSION_CLAIM:
+            return self._permission_claim(p)
+        if intent is Intent.STOP:
+            return self._stop()
+        if intent is Intent.CONFIRM:
+            return self._confirm()
+        if intent is Intent.CANCEL:
+            return self._cancel()
+        if intent is Intent.EXPLAIN:
+            return self._explain(p.finding_ref, p.level or ExplainLevel.SIMPLE)
+        if intent is Intent.FIX:
+            return self._fix(p.finding_ref, p.platform)
+        if intent is Intent.PRIORITY:
+            return self._priorities()
+        if intent is Intent.PERMISSION_HELP:
+            return Reply(text=self._t("permission_help"))
+        if intent is Intent.SCAN:
+            return self._scan(p)
+        if intent is Intent.MODIFY:
+            return self._modify(p)
+        if intent in (Intent.GREETING, Intent.HELP):
+            return self._intro()
+        if self._awaiting_target is not None:
+            return Reply(text=self._t("ask_target"))
+        if self.pending_request is not None:
+            return Reply(text=self._t("pending_hint"), actions=self._plan_actions())
+        return Reply(text=self._t("unknown"), actions=self._examples())
+
+    def _action(self, action_id: str) -> Reply:
+        name, _, arg = action_id.partition(":")
+        if name == "confirm":
+            return self._confirm()
+        if name == "cancel":
+            return self._cancel()
+        if name == "stop":
+            return self._stop()
+        if name == "priority":
+            return self._priorities()
+        if name == "permit_help":
+            return Reply(text=self._t("permission_help"))
+        if name == "open" and arg in ("result", "progress", "permits", "history"):
+            return Reply.model_validate({"text": "", "open_screen": arg})
+        if name == "start":  # картки швидкого старту
+            return self._quick_start(arg)
+        if name == "passive" and self.pending_request is not None:
+            return self._plan_reply(self.pending_request.model_copy(update={"passive_only": True}))
+        if name == "mail_only" and self.pending_request is not None:
+            return self._plan_reply(
+                self.pending_request.model_copy(update={"kind": TargetKind.MAIL_DOMAIN})
+            )
+        if (
+            name == "intensity"
+            and self.pending_request is not None
+            and arg in Intensity.__members__.values()
+        ):
+            return self._plan_reply(
+                self.pending_request.model_copy(update={"intensity": Intensity(arg)})
+            )
+        if name == "explain" and arg in ExplainLevel.__members__.values():
+            return self._explain(None, ExplainLevel(arg))
+        if name == "explain_n" and arg.isdigit():
+            return self._explain(int(arg), ExplainLevel.SIMPLE)
+        if name == "fix":
+            return self._fix(None, arg or None)
+        if name == "fix_n" and arg.isdigit():
+            return self._fix(int(arg), None)
+        if name == "example" and arg in ("site", "mail"):
+            text = "перевір сайт google.com" if arg == "site" else "перевір пошту google.com"
+            return self._dispatch(self.parser.parse(text))
+        return Reply(text=self._t("unknown"), actions=self._examples())
+
+    # --- сценарії ------------------------------------------------------------------
+
+    def _intro(self) -> Reply:
+        return Reply(text=self._t("intro"), actions=self._examples())
+
+    def _quick_start(self, card: str) -> Reply:
+        if card == "code":
+            return Reply(text=self._t("code_later"), actions=self._examples())
+        if card == "host":
+            return Reply(text=self._t("host_later"), actions=self._examples())
+        kind = TargetKind.MAIL_DOMAIN if card == "mail" else TargetKind.WEB
+        self._awaiting_target = ScanRequest(targets=[], kind=kind)
+        return Reply(text=self._t("ask_mail" if kind is TargetKind.MAIL_DOMAIN else "ask_target"))
+
+    def _scan(self, p: ParsedRequest) -> Reply:
+        if self.scanning:
+            return Reply(text=self._t("busy"), actions=[Action(id="stop", label=self._l("stop"))])
+        if p.kind is TargetKind.HOST:
+            return Reply(text=self._t("host_later"), actions=self._examples())
+        if p.kind is TargetKind.IMAGE:
+            return Reply(text=self._t("image_later"), actions=self._examples())
+        if p.kind is TargetKind.CODE and not p.targets:
+            return Reply(text=self._t("code_later"), actions=self._examples())
+
+        base = self._awaiting_target
+        kind: TargetKind
+        if p.kind in (TargetKind.WEB, TargetKind.MAIL_DOMAIN):
+            kind = p.kind
+        else:
+            kind = base.kind if base is not None else TargetKind.WEB
+        intensity = p.intensity or (base.intensity if base is not None else Intensity.STANDARD)
+        passive = p.passive_only or (base.passive_only if base is not None else False)
+
+        if not p.targets:
+            self._awaiting_target = ScanRequest(
+                targets=[], kind=kind, intensity=intensity, passive_only=passive
+            )
+            return Reply(
+                text=self._t("ask_mail" if kind is TargetKind.MAIL_DOMAIN else "ask_target")
+            )
+        if len(p.targets) > MAX_TARGETS:
+            return Reply(text=self._t("too_many"))
+        self._awaiting_target = None
+        reply = self._plan_reply(
+            ScanRequest(targets=p.targets, kind=kind, intensity=intensity, passive_only=passive)
+        )
+        if p.paths:
+            reply.text = self._t("paths_ignored", paths=", ".join(p.paths)) + "\n\n" + reply.text
+        return reply
+
+    def _modify(self, p: ParsedRequest) -> Reply:
+        update: dict[str, object] = {}
+        if p.intensity is not None:
+            update["intensity"] = p.intensity
+        if p.passive_only:
+            update["passive_only"] = True
+        if self.pending_request is not None:
+            return self._plan_reply(self.pending_request.model_copy(update=update))
+        base = self._awaiting_target or ScanRequest(targets=[])
+        self._awaiting_target = base.model_copy(update=update)
+        return Reply(text=self._t("ask_target"))
+
+    def _plan_reply(self, request: ScanRequest) -> Reply:
+        try:
+            plan = self.planner.build(request)
+        except PlanError as exc:
+            self.pending_request = self.pending_plan = None
+            return Reply(text=str(exc), actions=self._examples())
+        self.pending_request, self.pending_plan = request, plan
+        text = plan.describe() + "\n\n" + self._t("confirm_q")
+        return Reply(text=text, actions=self._plan_actions(), plan=PlanSummary.of(plan))
+
+    def _plan_actions(self) -> list[Action]:
+        actions = [Action(id="confirm", label=self._l("yes_scan"), primary=True)]
+        req, plan = self.pending_request, self.pending_plan
+        if req is not None and plan is not None:
+            if req.intensity is not Intensity.QUICK:
+                actions.append(Action(id="intensity:quick", label=self._l("quick")))
+            if req.intensity in (Intensity.QUICK, Intensity.STANDARD):
+                actions.append(Action(id="intensity:deep", label=self._l("deep")))
+            if req.kind is TargetKind.WEB:
+                actions.append(Action(id="mail_only", label=self._l("mail_only")))
+            if plan.notes:  # напр., «активні перевірки вимкнено — немає дозволу»
+                actions.append(Action(id="permit_help", label=self._l("how_permit")))
+        actions.append(Action(id="cancel", label=self._l("cancel")))
+        return actions
+
+    def _confirm(self) -> Reply:
+        if self.scanning:
+            return Reply(text=self._t("busy"))
+        if self.pending_request is None:
+            return Reply(text=self._t("nothing_to_confirm"), actions=self._examples())
+        try:
+            # План перебудовуємо в момент підтвердження: дозволи чи межі могли змінитися.
+            plan = self.planner.build(self.pending_request)
+        except PlanError as exc:
+            self.pending_request = self.pending_plan = None
+            return Reply(text=str(exc))
+        self.confirmed_plan = plan
+        self.pending_request = self.pending_plan = None
+        return Reply(
+            text=self._t("started"),
+            start_scan=True,
+            open_screen="progress",
+            plan=PlanSummary.of(plan),
+            actions=[Action(id="stop", label=self._l("stop"))],
+        )
+
+    def _cancel(self) -> Reply:
+        self.pending_request = self.pending_plan = None
+        self._awaiting_target = None
+        return Reply(text=self._t("cancelled"), actions=self._examples())
+
+    def _stop(self) -> Reply:
+        if not self.scanning:
+            return Reply(text=self._t("not_running"))
+        return Reply(text=self._t("stopping"), stop_scan=True)
+
+    def _permission_claim(self, p: ParsedRequest) -> Reply:
+        text = self._t("permission_claim")
+        if p.targets and not self.scanning and len(p.targets) <= MAX_TARGETS:
+            # Пропонуємо САМЕ пасивний план — незалежно від того, що просили.
+            kind = p.kind if p.kind in (TargetKind.WEB, TargetKind.MAIL_DOMAIN) else TargetKind.WEB
+            plan_reply = self._plan_reply(
+                ScanRequest(
+                    targets=p.targets, kind=kind, intensity=Intensity.STANDARD, passive_only=True
+                )
+            )
+            plan_reply.text = text + "\n\n" + plan_reply.text
+            return plan_reply
+        return Reply(text=text, actions=[Action(id="permit_help", label=self._l("how_permit"))])
+
+    # --- пояснення знахідок ---------------------------------------------------------
+
+    def _problems(self) -> list[Finding]:
+        if self.last_report is None:
+            return []
+        return [f for f in self.last_report.all_findings() if f.severity is not Severity.INFO]
+
+    def _number(self, finding: Finding) -> int:
+        """Номер як у таблиці звіту (HTML і термінал нумерують у порядку `all_findings`)."""
+        findings = self.last_report.all_findings() if self.last_report else []
+        return findings.index(finding) + 1
+
+    def _pick(self, ref: int | None) -> Finding | Reply:
+        """Знахідка, про яку питають: за номером, поточна в розмові або найважливіша.
+
+        Якщо вибрати не можна — повертає готову відповідь з поясненням.
+        """
+        if self.last_report is None:
+            return Reply(text=self._t("need_report"), actions=self._examples())
+        findings = self.last_report.all_findings()
+        if ref is not None:
+            if not 1 <= ref <= len(findings):
+                return Reply(text=self._t("bad_ref", n=ref, total=len(findings)))
+            return findings[ref - 1]
+        if self._focus is not None and self._focus <= len(findings):
+            return findings[self._focus - 1]
+        problems = self._problems()
+        if not problems:
+            return Reply(text=self._t("no_problems"))
+        return self.explainer.prioritize(problems)[0]
+
+    def _explain(self, ref: int | None, level: ExplainLevel) -> Reply:
+        finding = self._pick(ref)
+        if isinstance(finding, Reply):
+            return finding
+        n = self._number(finding)
+        self._focus = n
+        text = (
+            f"**{n}. {finding.title}** ({finding.severity.label})\n"
+            f"{self.explainer.explain(finding, level)}\n\n"
+            f"**{self._t('impact')}:** {finding.impact}"
+        )
+        actions = [
+            Action(id=f"explain:{lv.value}", label=self._l(lv.value))
+            for lv in ExplainLevel
+            if lv is not level
+        ]
+        actions.append(Action(id=f"fix_n:{n}", label=self._l("fix"), primary=True))
+        return Reply(text=text, actions=actions)
+
+    def _fix(self, ref: int | None, platform: str | None) -> Reply:
+        finding = self._pick(ref)
+        if isinstance(finding, Reply):
+            return finding
+        n = self._number(finding)
+        self._focus = n
+        used, instructions = self.explainer.fix(finding, platform)
+        lines = [f"**{n}. {finding.title}** — {self._t('how_to_fix').lower()}"]
+        if platform and used != platform:
+            lines.append(self._t("no_platform", platform=PLATFORM_LABELS.get(platform, platform)))
+        elif used != "generic":
+            lines.append(self._t("for_platform", platform=PLATFORM_LABELS.get(used, used)) + ":")
+        lines.append(instructions)
+        others = [k for k in finding.remediation if k not in ("generic", used)]
+        actions = [Action(id=f"fix:{k}", label=PLATFORM_LABELS.get(k, k)) for k in others]
+        return Reply(text="\n".join(lines), actions=actions)
+
+    def _priorities(self) -> Reply:
+        if self.last_report is None:
+            return Reply(text=self._t("need_report"), actions=self._examples())
+        problems = self._problems()
+        if not problems:
+            return Reply(text=self._t("no_problems"))
+        ordered = self.explainer.prioritize(problems)[:5]
+        lines = [self._t("priorities")]
+        lines += [
+            f"{self._number(f)}. {f.title} ({f.severity.label}) — {f.summary}" for f in ordered
+        ]
+        first = self._number(ordered[0])
+        actions = [
+            Action(id=f"explain_n:{first}", label=self._l("explain_n", n=first)),
+            Action(id=f"fix_n:{first}", label=self._l("fix_n", n=first), primary=True),
+        ]
+        return Reply(text="\n".join(lines), actions=actions)
+
+    # --- службове ----------------------------------------------------------------
+
+    def _examples(self) -> list[Action]:
+        return [
+            Action(id="example:site", label=self._l("ex_site")),
+            Action(id="example:mail", label=self._l("ex_mail")),
+        ]
+
+    def _t(self, key: str, **params: object) -> str:
+        uk, en = _T[key]
+        return (en if self.lang == "en" else uk).format(**params)
+
+    def _l(self, key: str, **params: object) -> str:
+        uk, en = _LABELS[key]
+        return (en if self.lang == "en" else uk).format(**params)
+
+    def _log(
+        self, role: Literal["user", "assistant"], text: str, reply: Reply | None = None
+    ) -> None:
+        self.history.append(
+            Turn(
+                role=role,
+                text=text,
+                ts=time.time(),
+                actions=reply.actions if reply else [],
+                plan=reply.plan if reply else None,
+            )
+        )
+        del self.history[:-200]  # історія розмови обмежена — це не журнал аудиту
+
+    def _respond(self, reply: Reply) -> Reply:
+        if reply.text:
+            self._log("assistant", reply.text, reply)
+        return reply

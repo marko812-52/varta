@@ -1,0 +1,208 @@
+"""Командний рядок.
+
+    uv run audit                      → локальний веб-інтерфейс (головний спосіб роботи)
+    uv run audit scan example.com     → скан з терміналу (для скриптів і CI)
+    uv run audit chat                 → розмовний режим у терміналі
+    uv run audit scan example.com --dry-run   → показати всі заплановані запити без відправки
+
+Коди виходу стабільні (для CI): 0 — гаразд; 1 — є знахідки ≥ --fail-on; 2 — помилка запиту;
+3 — скан зупинено або неповний; 130 — перервано Ctrl+C.
+"""
+
+from __future__ import annotations
+
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from sec_auditor import __version__
+from sec_auditor.config import MAX_RATE_PER_HOST, Settings
+from sec_auditor.engine.planner import PlanError, Planner, ScanPlan, ScanRequest
+from sec_auditor.models import Category, CheckStatus, Intensity, ScanReport, Severity
+from sec_auditor.targets import TargetKind
+from sec_auditor.termui import markdownish, run_with_progress
+
+EXIT_OK = 0
+EXIT_FINDINGS = 1
+EXIT_USAGE = 2
+EXIT_INCOMPLETE = 3
+EXIT_INTERRUPTED = 130
+
+app = typer.Typer(
+    name="audit",
+    help="sec-auditor — етичний аудитор безпеки. Знаходить і пояснює вразливості, не атакує.",
+    invoke_without_command=True,
+    add_completion=False,
+    rich_markup_mode="rich",
+)
+console = Console()
+
+
+@app.callback()
+def _root(
+    ctx: typer.Context,
+    version: Annotated[bool, typer.Option("--version", help="Показати версію")] = False,
+) -> None:
+    if version:
+        console.print(f"sec-auditor {__version__}")
+        raise typer.Exit()
+    if ctx.invoked_subcommand is None:
+        ui()  # без аргументів — відкриваємо веб-інтерфейс
+
+
+@app.command()
+def ui(
+    port: Annotated[int, typer.Option(help="Порт (0 — вибрати вільний)")] = 0,
+    no_browser: Annotated[bool, typer.Option("--no-browser", help="Не відкривати браузер")] = False,
+    reports: Annotated[Path, typer.Option(help="Папка звітів")] = Path("reports"),
+) -> None:
+    """Локальний веб-інтерфейс на 127.0.0.1 (лише цей комп'ютер)."""
+    from sec_auditor.ui.server import serve
+
+    serve(Settings(reports_dir=reports), port=port, open_browser=not no_browser)
+
+
+@app.command()
+def scan(
+    targets: Annotated[
+        list[str], typer.Argument(help="Домени або адреси: example.com https://shop.example.com")
+    ],
+    intensity: Annotated[
+        Intensity, typer.Option("--intensity", "-i", help="quick | standard | deep | max")
+    ] = Intensity.STANDARD,
+    only: Annotated[str | None, typer.Option(help="Лише групи через кому: web,tls,mail")] = None,
+    mail_only: Annotated[
+        bool, typer.Option("--mail", help="Лише пошта і DNS (до сайту не звертаюсь)")
+    ] = False,
+    passive: Annotated[bool, typer.Option(help="Лише пасивні перевірки")] = False,
+    out: Annotated[Path, typer.Option("--out", "-o", help="Папка звітів")] = Path("reports"),
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Показати заплановані запити, нічого не надсилаючи")
+    ] = False,
+    fail_on: Annotated[
+        Severity | None,
+        typer.Option("--fail-on", help="Код виходу 1, якщо є знахідки цього рівня або вище"),
+    ] = None,
+    rate: Annotated[
+        float, typer.Option(help=f"Запитів на секунду на хост (не більше {MAX_RATE_PER_HOST:g})")
+    ] = MAX_RATE_PER_HOST,
+    show_info: Annotated[
+        bool, typer.Option("--show-info", help="Показати й примітки (Info)")
+    ] = False,
+) -> None:
+    """Скан сайту/домену з терміналу."""
+    try:
+        settings = Settings(reports_dir=out, rate=rate)
+    except ValueError:
+        console.print(
+            f"[red]Ліміт швидкості має бути в межах 0–{MAX_RATE_PER_HOST:g} запитів на секунду.[/]"
+        )
+        raise typer.Exit(EXIT_USAGE) from None
+    categories = _parse_categories(only)
+    request = ScanRequest(
+        targets=targets,
+        kind=TargetKind.MAIL_DOMAIN if mail_only else TargetKind.WEB,
+        intensity=intensity,
+        categories=categories,
+        passive_only=passive,
+    )
+    try:
+        plan = Planner(settings).build(request)
+    except PlanError as exc:
+        console.print(f"[red]{exc}[/]")
+        raise typer.Exit(EXIT_USAGE) from None
+
+    console.print(markdownish(plan.describe()))
+    if dry_run:
+        _print_dry_run(plan)
+        raise typer.Exit(EXIT_OK)
+
+    try:
+        report = run_with_progress(settings, plan, console)
+    except KeyboardInterrupt:
+        console.print("[red]Перервано.[/]")
+        raise typer.Exit(EXIT_INTERRUPTED) from None
+    from sec_auditor.report.terminal import print_report
+
+    console.print()
+    print_report(report, console, show_info=show_info)
+    raise typer.Exit(_exit_code(report, fail_on))
+
+
+@app.command()
+def chat(reports: Annotated[Path, typer.Option(help="Папка звітів")] = Path("reports")) -> None:
+    """Розмовний режим у терміналі: «перевір мій сайт example.com глибоко»."""
+    from sec_auditor.nlp.terminal_chat import run_chat
+
+    run_chat(Settings(reports_dir=reports), console)
+
+
+@app.command()
+def stop(reports: Annotated[Path, typer.Option(help="Папка звітів")] = Path("reports")) -> None:
+    """Зупинити всі запущені скани (створює stop-файл)."""
+    settings = Settings(reports_dir=reports)
+    settings.stop_file.parent.mkdir(parents=True, exist_ok=True)
+    settings.stop_file.write_text(
+        f"stop requested at {datetime.now(UTC).isoformat()}\n", encoding="utf-8"
+    )
+    console.print(f"Створено {settings.stop_file} — скани зупиняться на наступному запиті.")
+
+
+@app.command()
+def schema() -> None:
+    """Вивести JSON Schema звіту."""
+    from sec_auditor.report.json_out import schema_text
+
+    sys.stdout.write(schema_text() + "\n")
+
+
+# --- допоміжне ------------------------------------------------------------------
+
+
+def _parse_categories(only: str | None) -> list[Category] | None:
+    if not only:
+        return None
+    result = []
+    for item in only.split(","):
+        try:
+            result.append(Category(item.strip().lower()))
+        except ValueError:
+            console.print(f"[red]Невідома група «{item}». Доступні: web, tls, mail.[/]")
+            raise typer.Exit(EXIT_USAGE) from None
+    return result
+
+
+def _print_dry_run(plan: ScanPlan) -> None:
+    table = Table(title="Dry-run: заплановані запити (нічого не надіслано)", header_style="bold")
+    table.add_column("Перевірка")
+    table.add_column("Тип")
+    table.add_column("Запит")
+    table.add_column("Навіщо")
+    for check_id, planned in plan.planned_requests():
+        table.add_row(check_id, planned.kind.upper(), planned.what, planned.why)
+    console.print(table)
+    console.print(
+        "[grey62]Перевірки заголовків і cookies використовують уже завантажену головну сторінку — окремих запитів не роблять.[/]"
+    )
+
+
+def _exit_code(report: ScanReport, fail_on: Severity | None) -> int:
+    if fail_on is not None and any(f.severity.rank >= fail_on.rank for f in report.all_findings()):
+        return EXIT_FINDINGS
+    if report.stopped_early or any(c.status is CheckStatus.ERROR for c in report.checks):
+        return EXIT_INCOMPLETE
+    return EXIT_OK
+
+
+def main() -> None:
+    # Коли вивід перенаправлено у файл/канал, Windows може обрати однобайтове кодування —
+    # тоді українські літери й значки ламаються. Перемикаємося на UTF-8.
+    for stream in (sys.stdout, sys.stderr):
+        if not stream.isatty() and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+    app()

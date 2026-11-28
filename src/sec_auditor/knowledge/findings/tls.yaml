@@ -1,0 +1,219 @@
+# Шаблони знахідок: TLS і сертифікат.
+
+TLS-CERT-EXPIRED:
+  title: Сертифікат прострочений
+  category: tls
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:L"
+  grade_cap: F
+  effort: low
+  cwe: [CWE-324]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  asvs: ["ASVS 4.0.3 V9.1.1"]
+  attack: ["T1557 Adversary-in-the-Middle"]
+  summary: Сертифікат {{host}} перестав діяти {{not_after}} ({{days_ago}} дн. тому).
+  simple: >
+    Браузери показують відвідувачам повноекранне попередження «З'єднання не захищене». Більшість людей
+    іде з сайту, а ті, хто тисне «Все одно продовжити», звикають ігнорувати такі попередження — саме
+    цим користуються шахраї.
+  technical: >
+    notAfter = {{not_after}}; результат перевірки ланцюжка: {{verify_error}}. З'єднання з таким
+    сертифікатом не автентифікує сервер.
+  impact: Сайт фактично недоступний для більшості відвідувачів і відкритий для атак посередині.
+  fix:
+    generic: >
+      Оновіть сертифікат і налаштуйте автоматичне продовження (certbot renew за розкладом або
+      автоматичні сертифікати хостингу).
+    nginx: sudo certbot renew && sudo systemctl reload nginx
+    apache: sudo certbot renew && sudo systemctl reload apache2
+
+TLS-CERT-NOT-YET-VALID:
+  title: Сертифікат ще не почав діяти
+  category: tls
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:L"
+  grade_cap: F
+  effort: low
+  cwe: [CWE-295]
+  asvs: ["ASVS 4.0.3 V9.1.1"]
+  summary: Сертифікат діє лише з {{not_before}} — зараз він недійсний.
+  simple: >
+    Найімовірніше, сертифікат встановили передчасно або на сервері неправильний годинник. Браузери
+    вважають такий сертифікат недійсним і показують попередження.
+  technical: "notBefore = {{not_before}}; результат перевірки ланцюжка: {{verify_error}}."
+  impact: Сайт недоступний для більшості відвідувачів.
+  fix:
+    generic: Перевірте системний час сервера (NTP) і встановіть чинний сертифікат.
+
+TLS-CERT-HOSTNAME-MISMATCH:
+  title: Сертифікат виданий на інший домен
+  category: tls
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:L"
+  grade_cap: F
+  effort: low
+  cwe: [CWE-297]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  asvs: ["ASVS 4.0.3 V9.1.1"]
+  summary: "Сертифікат не покриває {{host}}; він виданий на: {{names}}."
+  simple: >
+    Це як паспорт на чуже ім'я: браузер бачить, що сертифікат належить іншому сайту, і показує
+    попередження. Часто трапляється, коли сертифікат є для www, але не для адреси без www (чи навпаки).
+  technical: "SAN/CN сертифіката: {{names}}; {{host}} не збігається з жодним. Перевірка: {{verify_error}}"
+  impact: Браузери блокують сайт; відкрито шлях для атак посередині.
+  fix:
+    generic: Перевипустіть сертифікат, вказавши всі адреси сайту (наприклад, {{host}} і www.{{host}}).
+    nginx: sudo certbot --nginx -d {{host}} -d www.{{host}}
+
+TLS-CERT-SELF-SIGNED:
+  title: Самопідписаний сертифікат
+  category: tls
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:L"
+  grade_cap: F
+  effort: low
+  cwe: [CWE-295]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  asvs: ["ASVS 4.0.3 V9.1.1"]
+  summary: Сертифікат {{host}} ніхто не засвідчив — його «видав» сам сервер.
+  simple: >
+    Браузер не може відрізнити такий сертифікат від підробки й показує попередження. Для внутрішніх
+    систем це іноді прийнятно, для публічного сайту — ні.
+  technical: "Subject = Issuer = {{issuer}}; перевірка: {{verify_error}}"
+  impact: Відвідувачі бачать попередження; захисту від атак посередині немає.
+  fix:
+    generic: Встановіть сертифікат від довіреного центру сертифікації (безкоштовно — Let's Encrypt).
+
+TLS-CERT-UNTRUSTED-CHAIN:
+  title: Ланцюжок сертифіката не перевіряється
+  category: tls
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L"
+  effort: low
+  cwe: [CWE-295]
+  asvs: ["ASVS 4.0.3 V9.1.1"]
+  summary: "Ні системне сховище, ні сховище Mozilla не змогли перевірити ланцюжок: {{verify_error}}."
+  simple: >
+    Найчастіша причина — на сервері не встановлено проміжний сертифікат. Деякі браузери «добудовують»
+    ланцюжок самі, але мобільні застосунки, поштові клієнти й інші програми — ні, і для них сайт
+    не відкривається.
+  technical: >
+    Помилка перевірки: {{verify_error}} (в обох сховищах). Сертифікат не самопідписаний (видавець:
+    {{issuer}}), тож найімовірніше сервер не надсилає проміжні сертифікати. Можливий і невідомий або
+    приватний центр сертифікації.
+  impact: Частина клієнтів (застосунки, API-інтеграції, боти) не може з'єднатися.
+  fix:
+    generic: Налаштуйте сервер надсилати повний ланцюжок (fullchain.pem, а не cert.pem).
+    nginx: ssl_certificate /etc/letsencrypt/live/{{host}}/fullchain.pem;
+    apache: SSLCertificateFile /etc/letsencrypt/live/{{host}}/fullchain.pem
+
+TLS-CERT-EXPIRING-SOON:
+  title: Сертифікат спливає за {{days_left}} дн.
+  category: tls
+  severity: low
+  effort: low
+  summary: Сертифікат {{host}} діє до {{not_after}}.
+  simple: >
+    Сертифікат ще чинний, але скоро закінчиться. Якщо його вчасно не оновити, відвідувачі побачать
+    попередження. Перевірте, що автоматичне оновлення справді працює.
+  technical: notAfter = {{not_after}} (лишилось {{days_left}} дн.). Let's Encrypt оновлює за 30 днів до кінця — якщо цього не сталося, автоматизація могла зламатися.
+  impact: Ризик раптової недоступності сайту.
+  fix:
+    generic: Оновіть сертифікат і перевірте автоматичне продовження (наприклад, certbot renew --dry-run).
+
+TLS-CERT-EXPIRING-VERY-SOON:
+  title: Сертифікат спливає вже за {{days_left}} дн.
+  category: tls
+  severity: medium
+  effort: low
+  summary: Сертифікат {{host}} діє лише до {{not_after}}.
+  simple: >
+    За кілька днів сайт почне показувати відвідувачам попередження про небезпеку. Оновіть сертифікат
+    якнайшвидше.
+  technical: notAfter = {{not_after}} (лишилось {{days_left}} дн.).
+  impact: Майже гарантована недоступність сайту найближчими днями.
+  fix:
+    generic: Негайно оновіть сертифікат і налаштуйте автоматичне продовження.
+
+TLS-CERT-WEAK-KEY:
+  title: Слабкий ключ сертифіката ({{key}})
+  category: tls
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+  effort: low
+  cwe: [CWE-326]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  asvs: ["ASVS 4.0.3 V9.1.2"]
+  summary: Ключ сертифіката коротший за сучасний мінімум.
+  simple: >
+    Захист з'єднання тримається на ключі сертифіката. Короткий ключ сьогодні вважається недостатньо
+    надійним, і частина клієнтів може його відхилити.
+  technical: "Відкритий ключ: {{key}}. Мінімум: RSA 2048 біт або ECDSA P-256."
+  impact: Теоретична можливість підробити або розшифрувати з'єднання; несумісність з клієнтами.
+  fix:
+    generic: Перевипустіть сертифікат з ключем RSA 2048+ або ECDSA P-256.
+
+TLS-CERT-WEAK-SIGNATURE:
+  title: Застарілий алгоритм підпису сертифіката ({{algorithm}})
+  category: tls
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+  effort: low
+  cwe: [CWE-328]
+  asvs: ["ASVS 4.0.3 V9.1.2"]
+  summary: Сертифікат підписано алгоритмом {{algorithm}}, для якого відомі колізії.
+  simple: >
+    Підпис сертифіката зроблено застарілим способом, який уже вміють підробляти. Сучасні браузери
+    такі сертифікати не приймають.
+  technical: "signatureHashAlgorithm = {{algorithm}}. Для SHA-1 і MD5 продемонстровано практичні колізії."
+  impact: Можлива підробка сертифіката; браузери показують помилку.
+  fix:
+    generic: Перевипустіть сертифікат з підписом SHA-256 або новішим.
+
+TLS-LEGACY-PROTOCOL:
+  title: Сервер приймає застарілі протоколи ({{protocols}})
+  category: tls
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N"
+  grade_cap: B
+  effort: low
+  cwe: [CWE-327]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  asvs: ["ASVS 4.0.3 V9.1.3"]
+  summary: "Сервер погоджується на з'єднання за протоколами: {{protocols}}."
+  simple: >
+    TLS 1.0 і 1.1 — версії захисту двадцятирічної давнини з відомими слабкостями. Сучасні браузери
+    їх уже не використовують, а стандарти (наприклад, PCI DSS для онлайн-оплат) вимагають їх вимкнути.
+  technical: >
+    Успішне рукостискання з {{protocols}}. Ці версії вразливі до downgrade-атак і використовують
+    застарілі шифри (CBC з MAC-then-encrypt, SHA-1 у PRF).
+  impact: Можливість атак на зниження версії; невідповідність стандартам.
+  fix:
+    generic: Залиште лише TLS 1.2 і TLS 1.3.
+    nginx: ssl_protocols TLSv1.2 TLSv1.3;
+    apache: SSLProtocol -all +TLSv1.2 +TLSv1.3
+    iis: Вимкніть TLS 1.0/1.1 у реєстрі SCHANNEL або через утиліту IIS Crypto.
+  references:
+    - https://datatracker.ietf.org/doc/html/rfc8996
+
+TLS-NO-TLS13:
+  title: Не підтримується TLS 1.3
+  category: tls
+  severity: info
+  effort: low
+  asvs: ["ASVS 4.0.3 V9.1.3"]
+  summary: Найновіша версія протоколу, TLS {{version}}, — максимальна, яку підтримує сервер.
+  simple: >
+    TLS 1.3 швидший і надійніший за попередні версії. Його відсутність — не дірка, але варто
+    увімкнути під час наступного оновлення сервера.
+  technical: Сервер узгодив {{version}} при запиті з підтримкою TLS 1.3.
+  impact: Немає прямої загрози.
+  fix:
+    generic: Оновіть OpenSSL/веб-сервер і ввімкніть TLS 1.3.
+    nginx: ssl_protocols TLSv1.2 TLSv1.3;
+
+TLS-NO-SCT:
+  title: Сертифікат без міток Certificate Transparency
+  category: tls
+  severity: info
+  effort: low
+  summary: У сертифікаті немає вбудованих міток SCT.
+  simple: >
+    Публічні центри сертифікації записують кожен виданий сертифікат у відкриті журнали (Certificate
+    Transparency). Відсутність міток може означати приватний чи нестандартний сертифікат.
+  technical: Розширення 1.3.6.1.4.1.11129.2.4.2 (SCT list) відсутнє. Мітки можуть надходити через TLS-розширення чи OCSP — це не перевірялося.
+  impact: Мінімальний; Chrome і Safari вимагають CT для публічних сертифікатів.
+  fix:
+    generic: Використовуйте сертифікат від публічного центру сертифікації з підтримкою CT.

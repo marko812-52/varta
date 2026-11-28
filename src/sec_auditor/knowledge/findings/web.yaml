@@ -1,0 +1,534 @@
+# Шаблони знахідок: HTTPS, заголовки безпеки, cookies.
+# Плейсхолдери {{name}} заповнює перевірка (див. params у checks/web/*.py).
+
+WEB-HTTPS-UNAVAILABLE:
+  title: Сайт не працює через HTTPS
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:N"
+  grade_cap: F
+  effort: medium
+  cwe: [CWE-319]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  asvs: ["ASVS 4.0.3 V9.1.1"]
+  attack: ["T1557 Adversary-in-the-Middle"]
+  summary: За адресою https://{{host}}/ сайт не відповідає — відвідувачі працюють із ним без шифрування.
+  simple: >
+    HTTPS — це «запечатаний конверт» для даних між браузером і сайтом. Без нього все, що вводять
+    відвідувачі (паролі, телефони, повідомлення), іде відкритим текстом: будь-хто в тій самій мережі
+    Wi‑Fi може це прочитати або підмінити сторінку.
+  technical: >
+    З'єднання з https://{{host}}/ не вдалося ({{error}}). Без TLS немає конфіденційності й цілісності
+    трафіку; браузери позначають такі сайти як «Небезпечний», а режими HTTPS-only їх блокують.
+  impact: >
+    Перехоплення паролів і персональних даних, підміна вмісту (наприклад, реквізитів для оплати),
+    втрата довіри клієнтів і позицій у пошуку.
+  fix:
+    generic: >
+      Отримайте безкоштовний сертифікат Let's Encrypt (більшість хостингів вмикають його однією кнопкою
+      в панелі керування) і налаштуйте сервер приймати з'єднання на порту 443.
+    nginx: |
+      # certbot сам допише потрібні рядки в конфіг nginx:
+      sudo certbot --nginx -d {{host}}
+    apache: |
+      sudo certbot --apache -d {{host}}
+  references:
+    - https://letsencrypt.org/getting-started/
+    - https://developer.mozilla.org/en-US/docs/Web/Security/Transport_Layer_Security
+
+WEB-HTTP-NO-REDIRECT:
+  title: HTTP не перенаправляє на HTTPS
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:L/A:N"
+  effort: low
+  cwe: [CWE-319]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  asvs: ["ASVS 4.0.3 V9.1.1"]
+  attack: ["T1557 Adversary-in-the-Middle"]
+  summary: Сайт віддає сторінки через незашифрований http:// замість перенаправлення на https://.
+  simple: >
+    Якщо людина введе адресу без «https://» або перейде за старим посиланням, вона потрапить на
+    незахищену версію сайту. Там її дані не зашифровані, а зловмисник у публічному Wi‑Fi може
+    підмінити сторінку.
+  technical: >
+    GET http://{{host}}/ повернув {{status}} без редиректу на HTTPS. Перший запит відвідувача
+    відкритий для атаки посередині (SSL stripping), доки сайт не перенаправляє на HTTPS і не має HSTS.
+  impact: Перехоплення або підміна сторінки для частини відвідувачів, особливо в публічних мережах.
+  fix:
+    generic: Налаштуйте постійний редирект (301) з http:// на https:// для всіх адрес сайту.
+    nginx: |
+      server {
+          listen 80;
+          server_name {{host}};
+          return 301 https://$host$request_uri;
+      }
+    apache: |
+      <VirtualHost *:80>
+          ServerName {{host}}
+          Redirect permanent / https://{{host}}/
+      </VirtualHost>
+    cloudflare: SSL/TLS → Edge Certificates → увімкніть «Always Use HTTPS».
+  references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html
+
+WEB-HTTP-REDIRECT-TEMPORARY:
+  title: Перенаправлення на HTTPS тимчасове (код {{status}})
+  category: web
+  severity: info
+  effort: low
+  summary: HTTP перенаправляє на HTTPS кодом {{status}} (тимчасовим), а не 301/308 (постійним).
+  simple: >
+    Перенаправлення працює, але браузери й пошукові системи його не «запам'ятовують». Краще зробити
+    його постійним — це трохи швидше й корисніше для пошуку.
+  technical: >
+    Перший крок редиректу — {{status}}. Коди 301/308 кешуються браузерами й передають вагу сторінки
+    в пошуку; 302/307 — ні.
+  impact: Безпосередньої загрози немає.
+  fix:
+    generic: Замініть тимчасовий редирект на постійний (301 або 308).
+    nginx: return 301 https://$host$request_uri;
+    apache: Redirect permanent / https://{{host}}/
+
+WEB-HTTP-REDIRECT-INSECURE-HOP:
+  title: Перенаправлення проходить через ще одну незашифровану адресу
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N"
+  effort: low
+  cwe: [CWE-319]
+  summary: Дорогою на HTTPS ланцюжок перенаправлень проходить ще через один http://-крок.
+  simple: >
+    Перш ніж потрапити на захищену версію сайту, браузер заходить ще на одну незахищену адресу.
+    Кожен такий крок — зайвий шанс для підміни.
+  technical: >
+    Ланцюжок: {{chain}}. Проміжні HTTP-кроки можна перехопити; редирект має одразу вести на
+    https:// кінцевого хоста.
+  impact: Розширює вікно для атак SSL stripping.
+  fix:
+    generic: >
+      Налаштуйте перенаправлення одразу на кінцеву HTTPS-адресу одним кроком
+      (наприклад, http://{{host}}/ → https://www.{{host}}/).
+
+WEB-REDIRECT-OUT-OF-SCOPE:
+  title: Перенаправлення за межі перевірки
+  category: web
+  severity: info
+  effort: low
+  summary: Сайт перенаправляє на {{destination}} — це поза межами цієї перевірки, туди ми не йшли.
+  simple: >
+    Ми перевіряємо лише ту адресу, яку вказали. Сайт відправив нас деінде, тож туди ми не заходили.
+    Якщо та адреса теж ваша — перевірте її окремо.
+  technical: >
+    Location: {{destination}} поза scope ({{scope}}). Редирект не виконано — правило scope діє
+    на рівні HTTP-клієнта.
+  impact: Немає. Це примітка про межі перевірки.
+  fix:
+    generic: Якщо {{destination}} належить вам, запустіть окрему перевірку для цієї адреси.
+
+WEB-HDR-HSTS-MISSING:
+  title: Не ввімкнено HSTS
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:L/A:N"
+  effort: low
+  cwe: [CWE-319]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  asvs: ["ASVS 4.0.3 V14.4.5"]
+  attack: ["T1557 Adversary-in-the-Middle"]
+  summary: Сайт не просить браузер завжди відкривати його лише через HTTPS.
+  simple: >
+    Заголовок HSTS — це інструкція браузеру: «найближчі місяці відкривай мене тільки через https».
+    Без нього кожен візит може початися з незахищеного з'єднання, яке легко перехопити в
+    публічному Wi‑Fi.
+  technical: >
+    Відповідь {{url}} не містить дійсного Strict-Transport-Security{{detail}}. Без HSTS можливий
+    SSL stripping: атакувальник посередині не дає браузеру перейти на HTTPS.
+  impact: Перехоплення сесії чи даних форм у відвідувачів, які користуються ненадійними мережами.
+  fix:
+    generic: >
+      Додайте заголовок Strict-Transport-Security з max-age щонайменше пів року (рекомендовано рік).
+      Перш ніж додавати includeSubDomains, переконайтеся, що всі піддомени працюють через HTTPS.
+    nginx: add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    apache: Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    iis: |
+      <system.webServer><httpProtocol><customHeaders>
+        <add name="Strict-Transport-Security" value="max-age=31536000; includeSubDomains" />
+      </customHeaders></httpProtocol></system.webServer>
+    cloudflare: SSL/TLS → Edge Certificates → HTTP Strict Transport Security (HSTS) → Enable.
+  references:
+    - https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security
+    - https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Strict_Transport_Security_Cheat_Sheet.html
+
+WEB-HDR-HSTS-SHORT:
+  title: HSTS діє занадто коротко ({{max_age_human}})
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N"
+  effort: low
+  cwe: [CWE-319]
+  asvs: ["ASVS 4.0.3 V14.4.5"]
+  summary: HSTS увімкнено, але браузер «пам'ятає» його лише {{max_age_human}}.
+  simple: >
+    Інструкція «відкривай мене лише через https» діє зовсім недовго. Людина, яка повернеться на сайт
+    за кілька тижнів, знову буде вразливою на першому кроці.
+  technical: >
+    Strict-Transport-Security: max-age={{max_age}} — менше рекомендованих 15552000 (180 днів).
+    Для preload-списку браузерів потрібно щонайменше 31536000.
+  impact: Захист HSTS часто не діє на момент повторного візиту.
+  fix:
+    generic: Збільшіть max-age до 31536000 (1 рік).
+    nginx: add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    apache: Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+WEB-HDR-HSTS-NO-SUBDOMAINS:
+  title: HSTS не поширюється на піддомени
+  category: web
+  severity: info
+  effort: medium
+  asvs: ["ASVS 4.0.3 V14.4.5"]
+  summary: У заголовку HSTS немає includeSubDomains.
+  simple: >
+    Головний сайт захищений, але піддомени (наприклад, shop. чи mail.) — ні. Якщо всі вони працюють
+    через HTTPS, варто поширити захист і на них.
+  technical: >
+    Strict-Transport-Security без includeSubDomains. Піддомени лишаються вразливими до SSL stripping,
+    а cookie з Domain={{host}} можна підмінити через незахищений піддомен.
+  impact: Невеликий — стосується лише піддоменів без HTTPS.
+  fix:
+    generic: Перевірте, що всі піддомени працюють через HTTPS, і додайте includeSubDomains.
+
+WEB-HDR-CSP-MISSING:
+  title: Немає політики безпеки вмісту (CSP)
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N"
+  effort: high
+  cwe: [CWE-693]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  asvs: ["ASVS 4.0.3 V14.4.3"]
+  summary: Сайт не обмежує, звідки браузер може завантажувати скрипти й інші ресурси.
+  simple: >
+    CSP — це список «дозволених джерел» для скриптів. Якщо на сайті знайдеться дірка типу XSS,
+    CSP часто не дасть зловмиснику виконати свій код. Без неї в сайту немає цієї «другої лінії оборони».
+  technical: >
+    Відповідь {{url}} не містить Content-Security-Policy. CSP — це додатковий захист (defense in depth)
+    від XSS і вбудовування стороннього коду; сама по собі її відсутність ще не вразливість.
+  impact: Будь-яка XSS стає повноцінною атакою — крадіжка сесій, підміна вмісту, фішинг від імені сайту.
+  fix:
+    generic: >
+      Почніть із заголовка Content-Security-Policy-Report-Only, щоб побачити, що зламається,
+      і лише потім увімкніть політику. Стартовий варіант:
+      default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'
+    nginx: add_header Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'" always;
+    apache: Header always set Content-Security-Policy "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+  references:
+    - https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP
+    - https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html
+
+WEB-HDR-CSP-NO-SCRIPT-CONTROL:
+  title: CSP не обмежує скрипти
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N"
+  effort: high
+  cwe: [CWE-693]
+  asvs: ["ASVS 4.0.3 V14.4.3"]
+  summary: Політика CSP є, але в ній немає ні script-src, ні default-src.
+  simple: >
+    Політика безпеки вмісту налаштована лише частково: вона нічого не каже про скрипти,
+    тож від XSS не захищає.
+  technical: "Отримана політика: {{policy}}. Без script-src/default-src скрипти дозволено з будь-якого джерела."
+  impact: CSP не працює як захист від XSS.
+  fix:
+    generic: "Додайте до наявної політики щонайменше: default-src 'self'; object-src 'none'; base-uri 'self'"
+
+WEB-HDR-CSP-REPORT-ONLY:
+  title: CSP працює лише в режимі спостереження
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N"
+  effort: medium
+  cwe: [CWE-693]
+  asvs: ["ASVS 4.0.3 V14.4.3"]
+  summary: Є Content-Security-Policy-Report-Only, але немає робочої CSP — браузер нічого не блокує.
+  simple: >
+    Політику безпеки написали, але ввімкнули лише «тестовий режим»: браузер повідомляє про порушення,
+    але не зупиняє їх. Схоже, перехід на робочий режим так і не завершили.
+  technical: "Content-Security-Policy-Report-Only: {{policy}}; заголовка Content-Security-Policy немає."
+  impact: Захисту від XSS фактично немає.
+  fix:
+    generic: >
+      Перегляньте звіти про порушення, виправте легітимні випадки й перейменуйте заголовок на
+      Content-Security-Policy.
+
+WEB-HDR-CSP-UNSAFE-INLINE:
+  title: CSP дозволяє вбудовані скрипти ('unsafe-inline')
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N"
+  effort: high
+  cwe: [CWE-693]
+  asvs: ["ASVS 4.0.3 V14.4.3"]
+  summary: Політика дозволяє виконувати скрипти, вставлені прямо в HTML.
+  simple: >
+    Саме так зазвичай працюють XSS-атаки — зловмисник вставляє свій скрипт у сторінку. Якщо CSP це
+    дозволяє, її захист від таких атак майже зникає.
+  technical: "script-src/default-src містить 'unsafe-inline' без nonce/hash: {{policy}}"
+  impact: CSP не зупинить більшість XSS-атак.
+  fix:
+    generic: >
+      Перенесіть вбудовані скрипти в окремі .js-файли або використовуйте nonce-/sha256-джерела,
+      після чого приберіть 'unsafe-inline'.
+
+WEB-HDR-CSP-UNSAFE-EVAL:
+  title: CSP дозволяє eval() ('unsafe-eval')
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N"
+  effort: medium
+  cwe: [CWE-95]
+  asvs: ["ASVS 4.0.3 V14.4.3"]
+  summary: Політика дозволяє перетворювати рядки на код через eval() і подібні функції.
+  simple: >
+    Деякі атаки підсовують сайту «текст», який потім виконується як програма. 'unsafe-eval' дозволяє
+    саме це.
+  technical: "script-src містить 'unsafe-eval': {{policy}}"
+  impact: Полегшує експлуатацію DOM-XSS і обхід CSP.
+  fix:
+    generic: Приберіть використання eval()/new Function() у коді (часто це стара версія бібліотеки), потім — 'unsafe-eval'.
+
+WEB-HDR-CSP-WEAK-SOURCE:
+  title: CSP дозволяє скрипти з надто широкого кола джерел
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N"
+  effort: medium
+  cwe: [CWE-693]
+  asvs: ["ASVS 4.0.3 V14.4.3"]
+  summary: "У script-src є широкі джерела: {{sources}}."
+  simple: >
+    Політика дозволяє завантажувати скрипти «звідусіль» (або з будь-якого https-сайту). Зловмиснику
+    достатньо розмістити свій скрипт на будь-якому хостингу.
+  technical: "Широкі джерела в script-src: {{sources}}. Політика: {{policy}}"
+  impact: CSP легко обійти.
+  fix:
+    generic: Замініть широкі джерела конкретними доменами або перейдіть на nonce + 'strict-dynamic'.
+
+WEB-HDR-CLICKJACKING:
+  title: Немає захисту від clickjacking
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:L/A:N"
+  effort: low
+  cwe: [CWE-1021]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  asvs: ["ASVS 4.0.3 V14.4.7"]
+  summary: Сторінку можна непомітно вбудувати в чужий сайт.
+  simple: >
+    Чужий сайт може вбудувати вашу сторінку в прозоре вікно й змусити людину натиснути кнопку на
+    вашому сайті («Підтвердити», «Видалити»), думаючи, що вона клікає щось інше.
+  technical: >
+    На {{url}} немає ні X-Frame-Options, ні CSP frame-ancestors{{detail}} — сторінку можна вбудувати в
+    <iframe> на будь-якому домені.
+  impact: Користувачі можуть виконати дії на сайті, не розуміючи цього.
+  fix:
+    generic: "Додайте X-Frame-Options: SAMEORIGIN (або в CSP: frame-ancestors 'self')."
+    nginx: add_header X-Frame-Options "SAMEORIGIN" always;
+    apache: Header always set X-Frame-Options "SAMEORIGIN"
+  references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html
+
+WEB-HDR-XCTO-MISSING:
+  title: "Немає X-Content-Type-Options: nosniff"
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:N/I:L/A:N"
+  effort: low
+  cwe: [CWE-693]
+  asvs: ["ASVS 4.0.3 V14.4.4"]
+  summary: Браузер може «вгадувати» тип файлів замість того, щоб довіряти серверу.
+  simple: >
+    Без цього заголовка браузер у деяких випадках може виконати як скрипт файл, який на сайті
+    вважався текстом чи картинкою (наприклад, завантажений користувачем).
+  technical: "На {{url}} X-Content-Type-Options відсутній або не дорівнює nosniff (отримано: {{value}})."
+  impact: Полегшує атаки через завантажені файли (MIME sniffing).
+  fix:
+    generic: "Додайте X-Content-Type-Options: nosniff до всіх відповідей."
+    nginx: add_header X-Content-Type-Options "nosniff" always;
+    apache: Header always set X-Content-Type-Options "nosniff"
+
+WEB-HDR-REFERRER-MISSING:
+  title: Не задано Referrer-Policy
+  category: web
+  severity: info
+  effort: low
+  asvs: ["ASVS 4.0.3 V14.4.6"]
+  summary: Сайт не задає явної політики передачі адреси сторінки іншим сайтам.
+  simple: >
+    Сучасні браузери й так обрізають адресу сторінки при переходах на інші сайти, тож ризик невеликий.
+    Явна політика гарантує таку поведінку в усіх браузерах.
+  technical: Referrer-Policy відсутній; діє типова поведінка браузера (зазвичай strict-origin-when-cross-origin).
+  impact: Мінімальний.
+  fix:
+    generic: "Додайте Referrer-Policy: strict-origin-when-cross-origin."
+    nginx: add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    apache: Header always set Referrer-Policy "strict-origin-when-cross-origin"
+
+WEB-HDR-REFERRER-UNSAFE:
+  title: Referrer-Policy передає повні адреси ({{value}})
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N"
+  effort: low
+  cwe: [CWE-200]
+  asvs: ["ASVS 4.0.3 V14.4.6"]
+  summary: Сайт дозволяє передавати повну адресу сторінки стороннім сайтам.
+  simple: >
+    Коли відвідувач переходить з вашого сайту на інший, той бачить повну адресу сторінки. Якщо в адресі
+    є токени, номери замовлень чи пошукові запити — вони «витікають».
+  technical: "Referrer-Policy: {{value}} — повний URL (з path і query) передається на інші сайти."
+  impact: Витік токенів і персональних даних з адрес сторінок.
+  fix:
+    generic: "Встановіть Referrer-Policy: strict-origin-when-cross-origin (або no-referrer)."
+
+WEB-HDR-PERMISSIONS-POLICY-MISSING:
+  title: Не задано Permissions-Policy
+  category: web
+  severity: info
+  effort: low
+  summary: Сайт не обмежує доступ сторінки до камери, мікрофона, геолокації тощо.
+  simple: >
+    Цей заголовок дозволяє заборонити сторінці (і вбудованим у неї чужим скриптам) просити доступ до
+    камери, мікрофона чи геолокації. Без нього діють типові правила браузера.
+  technical: Permissions-Policy відсутній; можливості браузера не обмежено політикою сайту.
+  impact: Мінімальний.
+  fix:
+    generic: "Додайте, наприклад: Permissions-Policy: camera=(), microphone=(), geolocation=()"
+    nginx: add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+
+WEB-HDR-XXSS-DEPRECATED:
+  title: Застарілий заголовок X-XSS-Protection
+  category: web
+  severity: info
+  effort: low
+  summary: "Сайт надсилає X-XSS-Protection: {{value}}."
+  simple: >
+    Цей заголовок давно не підтримується сучасними браузерами, а в старих міг навіть шкодити.
+    Його краще прибрати (або встановити значення 0) і покладатися на CSP.
+  technical: "X-XSS-Protection: {{value}}. XSS Auditor видалено з Chrome і Edge; у старих браузерах він мав власні вразливості."
+  impact: Мінімальний.
+  fix:
+    generic: "Приберіть заголовок або встановіть X-XSS-Protection: 0."
+
+WEB-HDR-VERSION-DISCLOSURE:
+  title: Сервер повідомляє версії програм
+  category: web
+  severity: info
+  effort: low
+  cwe: [CWE-200]
+  asvs: ["ASVS 4.0.3 V14.3.3"]
+  summary: "Заголовки відповіді розкривають програмне забезпечення і його версії: {{values}}."
+  simple: >
+    Сайт сам повідомляє, на якому ПЗ працює і якої версії. Саме по собі це не дірка, але так
+    зловмиснику легше підібрати відому атаку саме під вашу версію.
+  technical: >
+    {{values}}. Розкриття версій спрощує розвідку; справжня небезпека — у вразливій версії,
+    яку варто звірити з базами CVE.
+  impact: Полегшує підготовку атаки.
+  fix:
+    generic: Приховайте версії в заголовках Server і X-Powered-By та регулярно оновлюйте ПЗ.
+    nginx: server_tokens off;
+    apache: |
+      ServerTokens Prod
+      ServerSignature Off
+    php: expose_php = Off   ; у php.ini
+
+WEB-HDR-INCONSISTENT:
+  title: Заголовок {{header}} є не в усіх відповідях
+  category: web
+  severity: info
+  effort: medium
+  summary: Заголовок {{header}} з'являється в одних відповідях сайту і відсутній в інших.
+  simple: >
+    Сайт відповідає по-різному на однакові запити. Схоже, кілька серверів налаштовані неоднаково —
+    частина відвідувачів отримує слабший захист.
+  technical: >
+    {{header}} присутній у {{present}} з {{total}} відповідей. Ймовірна причина — різні вузли за
+    балансувальником або кеш CDN зі старими налаштуваннями.
+  impact: Захист працює не для всіх відвідувачів.
+  fix:
+    generic: Звірте конфігурацію всіх серверів за балансувальником і очистіть кеш CDN.
+
+WEB-COOKIE-NO-SECURE-SESSION:
+  title: Cookie сесії «{{name}}» без прапорця Secure
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:N/A:N"
+  effort: low
+  cwe: [CWE-614]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  asvs: ["ASVS 4.0.3 V3.4.1"]
+  summary: Схожа на сесійну cookie може передаватися через незашифроване з'єднання.
+  simple: >
+    Cookie сесії — це «перепустка» користувача. Без прапорця Secure браузер може надіслати її через
+    незашифроване з'єднання, і тоді її можна перехопити та увійти в акаунт без пароля.
+  technical: >
+    Set-Cookie {{name}} на {{url}} без атрибута Secure (значення має {{value_length}} символів і не
+    зберігається). Назва вказує на сесійний або автентифікаційний ідентифікатор.
+  impact: Перехоплення сесії користувача.
+  fix:
+    generic: Додайте атрибути Secure, HttpOnly і SameSite=Lax до cookie сесії.
+    nginx: proxy_cookie_flags {{name}} secure httponly samesite=lax;   # nginx ≥ 1.19.3
+    php: |
+      session.cookie_secure = 1
+      session.cookie_httponly = 1
+      session.cookie_samesite = "Lax"
+
+WEB-COOKIE-NO-SECURE:
+  title: Cookie «{{name}}» без прапорця Secure
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N"
+  effort: low
+  cwe: [CWE-614]
+  asvs: ["ASVS 4.0.3 V3.4.1"]
+  summary: Cookie може передаватися через незашифроване з'єднання.
+  simple: >
+    Ця cookie не схожа на «перепустку» користувача, але без Secure її вміст може «витекти» через
+    незахищене з'єднання.
+  technical: Set-Cookie {{name}} на {{url}} без атрибута Secure ({{value_length}} символів, значення не зберігається).
+  impact: Незначний витік даних cookie.
+  fix:
+    generic: Додайте атрибут Secure до cookie, які встановлюються на HTTPS-сайті.
+
+WEB-COOKIE-NO-HTTPONLY-SESSION:
+  title: Cookie сесії «{{name}}» доступна JavaScript (немає HttpOnly)
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:N/A:N"
+  effort: low
+  cwe: [CWE-1004]
+  asvs: ["ASVS 4.0.3 V3.4.2"]
+  summary: Скрипти на сторінці можуть прочитати схожу на сесійну cookie.
+  simple: >
+    Без HttpOnly будь-який скрипт на сторінці може прочитати «перепустку» користувача. Якщо на сайті
+    знайдеться XSS, зловмисник одразу вкраде сесію.
+  technical: Set-Cookie {{name}} на {{url}} без атрибута HttpOnly — document.cookie дає до неї доступ.
+  impact: XSS перетворюється на викрадення акаунтів.
+  fix:
+    generic: Додайте атрибут HttpOnly до cookie сесії (JavaScript їй не потрібен).
+
+WEB-COOKIE-NO-SAMESITE-SESSION:
+  title: Cookie сесії «{{name}}» без атрибута SameSite
+  category: web
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:N/I:L/A:N"
+  effort: low
+  cwe: [CWE-1275]
+  asvs: ["ASVS 4.0.3 V3.4.3"]
+  summary: Для сесійної cookie не задано, чи можна надсилати її із запитами з інших сайтів.
+  simple: >
+    SameSite не дає чужим сайтам виконувати дії від імені вашого користувача (атака CSRF). Більшість
+    браузерів уже типово ставлять Lax, але не всі — краще задати явно.
+  technical: Set-Cookie {{name}} без SameSite; поведінка залежить від браузера (Chromium типово Lax, частина інших — ні).
+  impact: Підвищений ризик CSRF у частини користувачів.
+  fix:
+    generic: Додайте SameSite=Lax (або Strict, якщо сайт не потребує входу за посиланнями з інших сайтів).
+
+WEB-COOKIE-SAMESITE-NONE-INSECURE:
+  title: Cookie «{{name}}» має SameSite=None без Secure
+  category: web
+  severity: low
+  effort: low
+  cwe: [CWE-1275]
+  summary: Сучасні браузери відкидають cookie з SameSite=None без Secure.
+  simple: >
+    Така cookie просто не збережеться в сучасних браузерах, тож функція, яка на неї покладається
+    (вхід, кошик, вбудований віджет), може тихо не працювати.
+  technical: Set-Cookie {{name}}; SameSite=None без Secure — відхиляється Chromium з 2020 року.
+  impact: Збої функціональності; для старих браузерів — ризик CSRF.
+  fix:
+    generic: Додайте Secure або змініть SameSite на Lax.

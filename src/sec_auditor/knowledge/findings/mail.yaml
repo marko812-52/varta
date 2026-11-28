@@ -1,0 +1,209 @@
+# Шаблони знахідок: пошта і DNS (SPF, DMARC).
+
+MAIL-SPF-MISSING:
+  title: Немає SPF-запису для {{domain}}
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:N/I:L/A:N"
+  effort: low
+  cwe: [CWE-290]
+  attack: ["T1566 Phishing"]
+  summary: Домен не вказує, які сервери мають право надсилати листи від його імені.
+  simple: >
+    SPF — це публічний список «дозволених відправників» вашої пошти. Без нього поштові сервіси не
+    відрізнять ваш справжній лист від підробленого, і шахраям легше розсилати листи нібито від вас.
+  technical: "TXT-записи {{domain}} не містять v=spf1. {{mx_note}}"
+  impact: Підробка листів від імені компанії (фішинг клієнтам, фальшиві рахунки).
+  fix:
+    generic: >
+      Додайте TXT-запис для {{domain}}. Google Workspace: v=spf1 include:_spf.google.com -all;
+      Microsoft 365: v=spf1 include:spf.protection.outlook.com -all. Якщо домен узагалі не надсилає
+      пошту: v=spf1 -all.
+    dns: |
+      {{domain}}.  IN  TXT  "v=spf1 include:_spf.google.com -all"
+  references:
+    - https://datatracker.ietf.org/doc/html/rfc7208
+
+MAIL-SPF-MULTIPLE:
+  title: Кілька SPF-записів — SPF не працює
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:N/I:L/A:N"
+  effort: low
+  cwe: [CWE-290]
+  attack: ["T1566 Phishing"]
+  summary: Для {{domain}} знайдено {{count}} SPF-записи; за стандартом має бути рівно один.
+  simple: >
+    Коли SPF-записів кілька, поштові сервери вважають налаштування помилковим і ігнорують їх. Тобто
+    захисту від підробки фактично немає.
+  technical: "Знайдено {{count}} записи v=spf1 → результат PermError (RFC 7208, розділ 4.5). Записи: {{records}}"
+  impact: Як і без SPF — підроблені листи не відсіюються.
+  fix:
+    generic: Об'єднайте всі механізми в один TXT-запис v=spf1 ... -all і видаліть зайві.
+
+MAIL-SPF-PASS-ALL:
+  title: SPF дозволяє надсилати пошту будь-кому (+all)
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N"
+  effort: low
+  cwe: [CWE-290]
+  attack: ["T1566 Phishing"]
+  summary: "SPF-запис закінчується на +all: будь-який сервер світу — «дозволений відправник»."
+  simple: >
+    Це гірше, ніж відсутність SPF: запис прямо каже поштовим сервісам «довіряйте всім». Підроблені
+    листи від вашого імені проходять перевірку і рідше потрапляють у спам.
+  technical: "SPF {{domain}}: {{record}}. Механізм +all дає pass для будь-якої IP-адреси."
+  impact: Підроблені листи отримують кращу доставку, ніж без SPF.
+  fix:
+    generic: Замініть +all на -all (або ~all на час перевірки) і перелічіть лише свої сервери.
+
+MAIL-SPF-WEAK-ALL:
+  title: SPF не забороняє сторонніх відправників ({{qualifier}})
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:N/I:L/A:N"
+  effort: low
+  cwe: [CWE-290]
+  attack: ["T1566 Phishing"]
+  summary: SPF-запис не каже, що робити з листами від чужих серверів.
+  simple: >
+    Список дозволених відправників є, але для всіх інших стоїть «нейтрально». Поштові сервіси не
+    отримують сигналу, що підроблений лист — підроблений.
+  technical: "SPF {{domain}}: {{record}}. {{qualifier}} → результат neutral для сторонніх IP."
+  impact: SPF майже не захищає від підробки.
+  fix:
+    generic: Завершіть запис на -all (або ~all разом із DMARC p=reject).
+
+MAIL-SPF-SOFTFAIL:
+  title: SPF у режимі «м'якої відмови» (~all)
+  category: mail
+  severity: info
+  effort: low
+  summary: Листи від чужих серверів позначаються як підозрілі, але не відхиляються.
+  simple: >
+    Це поширений і загалом прийнятний варіант, якщо налаштовано DMARC з політикою quarantine чи reject.
+    Найсуворіший варіант — -all.
+  technical: "SPF {{domain}}: {{record}}. ~all → softfail; остаточне рішення лишається за DMARC."
+  impact: Мінімальний за наявності суворого DMARC.
+  fix:
+    generic: Коли переконаєтесь, що всі легітимні відправники в списку, замініть ~all на -all.
+
+MAIL-SPF-TOO-MANY-LOOKUPS:
+  title: SPF перевищує ліміт DNS-запитів ({{lookups}} з 10)
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:N/I:L/A:N"
+  effort: medium
+  cwe: [CWE-290]
+  summary: Перевірка SPF потребує більше 10 DNS-запитів — стандарт це забороняє.
+  simple: >
+    У SPF-записі забагато вкладених посилань на інші сервіси. Поштові сервери зупиняють перевірку на
+    десятому кроці й вважають SPF помилковим — захист не працює.
+  technical: "Механізми include/a/mx/ptr/exists/redirect разом дають {{lookups}} DNS-запитів (RFC 7208 §4.6.4: ліміт 10) → PermError."
+  impact: SPF ігнорується, підроблені листи не відсіюються.
+  fix:
+    generic: Приберіть невикористовувані include, замініть a/mx на ip4:/ip6:, або скористайтеся «сплющуванням» SPF.
+
+MAIL-SPF-PTR:
+  title: SPF використовує застарілий механізм ptr
+  category: mail
+  severity: info
+  effort: low
+  summary: У SPF-записі є механізм ptr, який стандарт радить не використовувати.
+  simple: Механізм ptr повільний і ненадійний; частина поштових сервісів його ігнорує.
+  technical: "SPF {{domain}}: {{record}}. RFC 7208 §5.5: ptr SHOULD NOT be used."
+  impact: Мінімальний; можливі помилки перевірки.
+  fix:
+    generic: "Замініть ptr на явні ip4:/ip6: або include:."
+
+MAIL-DMARC-MISSING:
+  title: Немає DMARC-політики для {{domain}}
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N"
+  effort: low
+  cwe: [CWE-290]
+  attack: ["T1566 Phishing"]
+  summary: Поштові сервіси не знають, що робити з листами, які видають себе за {{domain}}.
+  simple: >
+    DMARC каже поштовим сервісам, як поводитися з підробленими листами «від вас»: відхиляти, класти
+    в спам чи пропускати. Без DMARC навіть за наявності SPF підроблені листи часто доходять до клієнтів,
+    бо SPF не перевіряє адресу «Від кого», яку бачить людина.
+  technical: "TXT _dmarc.{{domain}} не містить v=DMARC1. {{fallback_note}}"
+  impact: Фішинг від імені компанії, фальшиві рахунки, атаки на клієнтів і партнерів.
+  fix:
+    generic: >
+      Почніть з політики спостереження й звітів, а через 2–4 тижні посильте до quarantine, потім reject.
+    dns: |
+      _dmarc.{{domain}}.  IN  TXT  "v=DMARC1; p=none; rua=mailto:dmarc@{{domain}}"
+      ; через кілька тижнів:  "v=DMARC1; p=reject; rua=mailto:dmarc@{{domain}}"
+  references:
+    - https://datatracker.ietf.org/doc/html/rfc7489
+    - https://www.cisa.gov/sites/default/files/publications/fact-sheet-email-security.pdf
+
+MAIL-DMARC-NONE:
+  title: DMARC лише спостерігає (p=none)
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N"
+  effort: low
+  cwe: [CWE-290]
+  attack: ["T1566 Phishing"]
+  summary: DMARC для {{domain}} налаштовано в режимі «нічого не робити» — підроблені листи доходять.
+  simple: >
+    Режим p=none корисний на перших тижнях, щоб зібрати звіти. Але якщо його не посилити, підроблені
+    листи від вашого імені й далі доставляються, як справжні.
+  technical: "_dmarc.{{domain}}: {{record}}. p=none — лише моніторинг, без застосування політики."
+  impact: Підробка листів від імені компанії не блокується.
+  fix:
+    generic: Проаналізуйте звіти rua, додайте всіх легітимних відправників у SPF/DKIM і змініть p=none на quarantine, а потім на reject.
+    dns: |
+      _dmarc.{{domain}}.  IN  TXT  "v=DMARC1; p=reject; rua=mailto:dmarc@{{domain}}"
+
+MAIL-DMARC-INVALID:
+  title: DMARC-запис некоректний
+  category: mail
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N"
+  effort: low
+  cwe: [CWE-290]
+  attack: ["T1566 Phishing"]
+  summary: "Запис _dmarc.{{domain}} не можна застосувати: {{problem}}."
+  simple: Поштові сервіси ігнорують DMARC-запис з помилкою — фактично, його немає.
+  technical: "_dmarc.{{domain}}: {{record}}. Проблема: {{problem}}."
+  impact: Як і без DMARC.
+  fix:
+    generic: "Залиште один запис формату: v=DMARC1; p=quarantine; rua=mailto:dmarc@{{domain}}"
+
+MAIL-DMARC-PARTIAL:
+  title: DMARC застосовується лише до {{pct}}% листів
+  category: mail
+  severity: low
+  effort: low
+  summary: Політика DMARC діє не на всі листи (pct={{pct}}).
+  simple: Частина підроблених листів обходить політику — це перехідний режим, його варто завершити.
+  technical: "_dmarc.{{domain}}: {{record}}. pct={{pct}} — політика застосовується вибірково."
+  impact: Частина підроблених листів доставляється.
+  fix:
+    generic: Приберіть pct (за замовчуванням 100) після перехідного періоду.
+
+MAIL-DMARC-WEAK-SUBDOMAIN:
+  title: DMARC не захищає піддомени (sp=none)
+  category: mail
+  severity: low
+  effort: low
+  summary: Для піддоменів {{domain}} DMARC вимкнено.
+  simple: >
+    Шахраї можуть надсилати листи від імені будь-якого вигаданого піддомену, наприклад
+    billing.{{domain}}, — і вони не блокуватимуться.
+  technical: "_dmarc.{{domain}}: {{record}}. sp=none послаблює політику p={{policy}} для піддоменів."
+  impact: Фішинг з правдоподібних піддоменів.
+  fix:
+    generic: Приберіть sp=none (тоді для піддоменів діятиме основна політика) або встановіть sp=reject.
+
+MAIL-DMARC-NO-RUA:
+  title: DMARC без звітів (rua)
+  category: mail
+  severity: info
+  effort: low
+  summary: DMARC не просить поштові сервіси надсилати звіти.
+  simple: >
+    Звіти DMARC показують, хто надсилає листи від вашого імені — і легітимні сервіси, і шахраї.
+    Без них ви не дізнаєтеся про спроби підробки.
+  technical: "_dmarc.{{domain}}: {{record}} — без тегу rua."
+  impact: Немає видимості атак на ваш домен.
+  fix:
+    generic: Додайте rua=mailto:адреса-для-звітів (є й безкоштовні сервіси-аналізатори DMARC-звітів).

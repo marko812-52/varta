@@ -1,0 +1,256 @@
+"""Контекст перевірок.
+
+* `ScanContext` — спільний для всіх перевірок однієї цілі: мережеві клієнти, кеш.
+  Кеш важливий для «ввічливості»: головну сторінку завантажуємо ОДИН раз, а заголовки,
+  cookies і HTTPS-перевірка беруть її звідси.
+* `CheckContext` — обгортка для однієї перевірки. Через неї перевірка робить запити
+  (режим перевірки підставляється автоматично) і повідомляє знахідки.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any, TypeVar
+
+from sec_auditor.checks.base import Check
+from sec_auditor.core.errors import ForbiddenAction
+from sec_auditor.core.scope import Scope
+from sec_auditor.engine.events import EventLog
+from sec_auditor.knowledge.catalog import Catalog
+from sec_auditor.models import Confidence, Evidence, EvidenceLevel, Finding, Intensity, Mode
+from sec_auditor.net.base import NetworkGuard, RequestReason
+from sec_auditor.net.dns import DnsAnswer, GuardedDns
+from sec_auditor.net.http import GuardedHttpClient, HttpExchange, HttpResponseData
+from sec_auditor.net.tls import GuardedTls, TlsResult, TrustStore
+from sec_auditor.targets import Target
+
+T = TypeVar("T")
+
+
+@dataclass
+class RootFetch:
+    """Результат завантаження кореня сайту (`/`) через http:// або https://."""
+
+    url: str
+    exchange: HttpExchange
+
+    @property
+    def ok(self) -> bool:
+        return bool(self.exchange.responses)
+
+
+class ScanContext:
+    def __init__(
+        self,
+        target: Target,
+        scope: Scope,
+        *,
+        http: GuardedHttpClient,
+        dns: GuardedDns,
+        tls: GuardedTls,
+        guard: NetworkGuard,
+        catalog: Catalog,
+        intensity: Intensity,
+        events: EventLog,
+    ) -> None:
+        self.target = target
+        self.scope = scope
+        self.http = http
+        self.dns = dns
+        self.tls = tls
+        self.guard = guard
+        self.catalog = catalog
+        self.intensity = intensity
+        self.events = events
+        self._cache: dict[str, Any] = {}
+        self._locks: dict[str, asyncio.Lock] = {}
+
+    async def cached(self, key: str, factory: Callable[[], Awaitable[T]]) -> T:
+        """Обчислює значення один раз; паралельні перевірки чекають на той самий результат."""
+        lock = self._locks.setdefault(key, asyncio.Lock())
+        async with lock:
+            if key not in self._cache:
+                self._cache[key] = await factory()
+            value: T = self._cache[key]
+            return value
+
+
+class CheckContext:
+    def __init__(self, scan: ScanContext, check: Check) -> None:
+        self.scan = scan
+        self.check = check
+        self.findings: list[Finding] = []
+        self.good: list[str] = []
+        self.limits: list[str] = []
+
+    # --- зручні властивості ---------------------------------------------------
+
+    @property
+    def target(self) -> Target:
+        return self.scan.target
+
+    @property
+    def host(self) -> str:
+        host = self.scan.target.host
+        if host is None:
+            raise ValueError("ціль без мережевої адреси")
+        return host
+
+    @property
+    def intensity(self) -> Intensity:
+        return self.scan.intensity
+
+    def _reason(self, why: str) -> RequestReason:
+        # Режим береться з КЛАСУ перевірки — сама перевірка не може його «підмінити».
+        return RequestReason(check_id=self.check.id, why=why, mode=self.check.mode)
+
+    # --- мережа ---------------------------------------------------------------
+
+    async def http_get(
+        self,
+        url: str,
+        why: str,
+        *,
+        method: str = "GET",
+        follow_redirects: bool = True,
+        verify: bool = True,
+    ) -> HttpExchange:
+        return await self.scan.http.fetch(
+            url, self._reason(why), method=method, follow_redirects=follow_redirects, verify=verify
+        )
+
+    async def dns(
+        self,
+        name: str,
+        rdtype: str,
+        why: str,
+        *,
+        public_metadata: bool = False,
+        via: str = "primary",
+    ) -> DnsAnswer:
+        return await self.scan.dns.query(
+            name, rdtype, self._reason(why), public_metadata=public_metadata, via=via
+        )
+
+    @property
+    def has_secondary_dns(self) -> bool:
+        return self.scan.dns.has_secondary
+
+    async def tls(
+        self, why: str, *, trust: TrustStore = TrustStore.NONE, protocol: str | None = None
+    ) -> TlsResult:
+        port = self.target.port or 443
+        return await self.scan.tls.handshake(
+            self.host, port, self._reason(why), trust=trust, protocol=protocol
+        )
+
+    # --- спільні завантаження (кешуються на рівні ScanContext) ---------------
+
+    async def https_root(self) -> RootFetch:
+        """GET https://host/ (з редиректами в межах scope). Сертифікат — див. TLS-перевірку."""
+
+        async def load() -> RootFetch:
+            url = self.target.base_url("https")
+            reason = RequestReason("shared", "отримати головну сторінку через HTTPS для аналізу")
+            exchange = await self.scan.http.fetch(url, reason, verify=True)
+            if (
+                exchange.error is not None
+                and exchange.error.kind == "tls"
+                and not exchange.responses
+            ):
+                # Сертифікат зламаний — все одно аналізуємо заголовки (як браузер після «Продовжити»).
+                exchange = await self.scan.http.fetch(url, reason, verify=False)
+            return RootFetch(url, exchange)
+
+        return await self.scan.cached("root:https", load)
+
+    async def http_root(self) -> RootFetch:
+        """GET http://host/ — щоб побачити, чи є перенаправлення на HTTPS."""
+
+        async def load() -> RootFetch:
+            url = self.target.base_url("http")
+            reason = RequestReason("shared", "перевірити, чи HTTP перенаправляє на HTTPS")
+            exchange = await self.scan.http.fetch(url, reason, verify=True)
+            if exchange.error is not None and exchange.error.kind == "tls" and exchange.responses:
+                # Редирект на HTTPS є, але сертифікат зламаний — пройдемо останній крок без перевірки.
+                last = exchange.responses[-1].headers.get("location")
+                if last:
+                    exchange = await self.scan.http.fetch(url, reason, verify=False)
+            return RootFetch(url, exchange)
+
+        return await self.scan.cached("root:http", load)
+
+    async def page_observations(self) -> list[HttpResponseData]:
+        """Фінальні HTTPS-відповіді головної сторінки з НЕЗАЛЕЖНИХ запитів.
+
+        Зазвичай їх дві: прямий https:// і кінець ланцюжка редиректів з http://.
+        Дві однакові відповіді на різні запити = «Підтверджено».
+        """
+        observations: list[HttpResponseData] = []
+        for root in (await self.https_root(), await self.http_root()):
+            final = root.exchange.final
+            if final is not None and final.scheme == "https" and final.status < 400:
+                observations.append(final)
+        if not observations:
+            # Сайт відповідає помилкою (403 від WAF тощо) — аналізуємо, що є, але обережно.
+            https = (await self.https_root()).exchange.final
+            if https is not None and https.scheme == "https":
+                observations.append(https)
+        return observations
+
+    # --- результати -----------------------------------------------------------
+
+    def step(self, message: str) -> None:
+        """Поточний крок людською мовою (видно на екрані «Хід перевірки»)."""
+        self.scan.events.emit("step", message, check_id=self.check.id)
+
+    def ok(self, message: str) -> None:
+        """Позитивний факт для розділу «Що вже добре»."""
+        self.good.append(message)
+
+    def limit(self, message: str) -> None:
+        """Обмеження перевірки для розділу «Що не вдалося перевірити»."""
+        self.limits.append(message)
+
+    def add(
+        self,
+        code: str,
+        *,
+        location: str,
+        evidence: list[Evidence],
+        params: dict[str, Any] | None = None,
+        confidence: Confidence = Confidence.HIGH,
+        level: EvidenceLevel | None = None,
+    ) -> Finding:
+        """Створює знахідку з шаблону каталогу.
+
+        Рівень доказу за замовчуванням: «Підтверджено», якщо є ≥2 незалежні спостереження,
+        інакше «Виявлено». «Доведено» пасивній перевірці заборонено.
+        """
+        if code not in self.check.codes:
+            raise ValueError(f"{self.check.id}: код {code} не оголошено в Check.codes")
+        if level is None:
+            sources = {e.source for e in evidence}
+            level = EvidenceLevel.CONFIRMED if len(sources) >= 2 else EvidenceLevel.DETECTED
+        if level is EvidenceLevel.PROVEN and self.check.mode is Mode.PASSIVE:
+            raise ForbiddenAction("Пасивна перевірка не може мати рівень доказу «Доведено»")
+        params = params or {}
+        # Ключ відбитка: розрізняє, напр., дві cookies чи два заголовки на одній сторінці.
+        key = str(params.get("name") or params.get("header") or params.get("destination") or "")
+        finding = self.scan.catalog.build(
+            code,
+            check_id=self.check.id,
+            location=location,
+            evidence=evidence,
+            params=params,
+            confidence=confidence,
+            level=level,
+            key=key,
+        )
+        self.findings.append(finding)
+        self.scan.events.emit(
+            "finding", finding.title, check_id=self.check.id, severity=finding.severity.value
+        )
+        return finding

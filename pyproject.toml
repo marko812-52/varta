@@ -1,0 +1,84 @@
+[project]
+name = "sec-auditor"
+version = "0.1.0"
+description = "Етичний аудитор безпеки: сайти, пошта, код і локальні системи. Знаходить і пояснює вразливості, не атакує."
+readme = "README.md"
+license = "MIT"
+authors = [
+    { name = "Marko Vorok", email = "vorokmarko@gmail.com" }
+]
+requires-python = ">=3.12"
+keywords = ["security", "audit", "vulnerability-assessment", "tls", "headers", "dmarc"]
+dependencies = [
+    "certifi>=2026.11.20",
+    "cryptography>=50.0.2",
+    "dnspython>=2.9.2",
+    "fastapi>=0.165.0",
+    "httpx>=0.29.0",
+    "jinja2>=3.1.6",
+    "pyyaml>=6.0.4",
+    "rich>=15.0.0",
+    "typer>=0.29.3",
+    "uvicorn>=0.54.0",
+]
+
+[project.scripts]
+# `uv run audit` — головна команда (без аргументів відкриває веб-інтерфейс)
+audit = "sec_auditor.cli:main"
+
+# Сторонні пакети можуть додавати свої перевірки через цю групу entry points:
+# [project.entry-points."sec_auditor.checks"]
+# my_check = "my_package.checks:MyCheck"
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+    "types-pyyaml>=6.0.12.20261122",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "network: тести, що ходять у справжню мережу (за замовчуванням вимкнені)",
+]
+addopts = "-m 'not network'"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = [
+    "RUF001", "RUF002", "RUF003",  # кирилиця в рядках і коментарях — це нормально
+    "S311",                        # random не для криптографії — ми його так і не використовуємо
+    "E501",                        # довжину рядків коду тримає форматер; довгі тексти-пояснення — норма
+    "SIM108",                      # if/else інколи читається краще за тернарний оператор (формули CVSS)
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S108"]
+"lab/**" = ["S104", "S105"]
+
+[tool.mypy]
+python_version = "3.12"
+disallow_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+ignore_missing_imports = true
+plugins = ["pydantic.mypy"]
+exclude = ["lab/"]
+
+[tool.coverage.run]
+source = ["sec_auditor"]
+branch = true
