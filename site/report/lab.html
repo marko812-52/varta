@@ -1,0 +1,1149 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-raH+eNqdvtuzpDE5D8DwsL+NCxUkCiQQf2d4x5XyIQQ=&#39;; script-src &#39;sha256-hOcRpMawrScrScgRemd93zB7mi8pY5KHq4vSVgeyBT8=&#39;; img-src data:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta name="referrer" content="no-referrer">
+<title>Звіт безпеки — 127.0.0.1:8088</title>
+<style>:root{--bg:#f6f7f9;--panel:#fff;--ink:#1b1f24;--muted:#5b6470;--line:#e2e5e9;--accent:#2f5bea;--code:#f1f3f5;--crit:#b42318;--high:#d9480f;--med:#b7791f;--low:#2b6cb0;--info:#6b7280;--ga:#1a7f37;--gb:#4d8f1f;--gc:#b7791f;--gd:#d9480f;--ge:#c2410c;--gf:#b42318;--gna:#6b7280}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1216;--panel:#161a20;--ink:#e6e8eb;--muted:#9aa3ad;--line:#262c34;--accent:#7c9cff;--code:#1d232b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:32px 20px 64px}
+/* Довгі адреси (напр. «Докладніше: https://cheatsheetseries…») без пробілів і дефісів інакше
+   не переносяться й роблять сторінку ширшою за екран телефона. anywhere — розрив лише за потреби. */
+a{color:var(--accent);overflow-wrap:anywhere}
+h1{font-size:28px;margin:4px 0 6px;word-break:break-word}
+h2{font-size:20px;margin:0 0 12px}
+h3{font-size:17px;margin:8px 0 2px}
+h4{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:16px 0 4px}
+p{margin:6px 0}
+.muted{color:var(--muted)}
+.hero{display:grid;grid-template-columns:1fr auto;gap:24px;align-items:center;margin-bottom:8px}
+.brand{font-size:13px;color:var(--muted);letter-spacing:.03em}
+.meta{color:var(--muted);font-size:14px}
+.grade{width:124px;height:124px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.12)}
+.grade .letter{font-size:58px;font-weight:700;line-height:1}
+.grade .score{font-size:14px;opacity:.95}
+.g-a{background:var(--ga)}.g-b{background:var(--gb)}.g-c{background:var(--gc)}.g-d{background:var(--gd)}.g-e{background:var(--ge)}.g-f{background:var(--gf)}.g-na{background:var(--gna)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 24px;margin:16px 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.chip{border:1px solid var(--line);border-radius:999px;padding:2px 10px;font-size:13px;color:var(--muted)}
+.count{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 12px}
+.count b{font-size:20px}
+.sev{display:inline-block;border-radius:6px;padding:1px 8px;font-size:12px;font-weight:600;color:#fff;white-space:nowrap}
+.sev-critical{background:var(--crit)}.sev-high{background:var(--high)}.sev-medium{background:var(--med)}.sev-low{background:var(--low)}.sev-info{background:var(--info)}
+.cats{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.cat{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 12px}
+.cat .mini{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700}
+.note{border-left:3px solid var(--med);padding:4px 12px;margin:8px 0;color:var(--muted)}
+/* Таблиця знахідок гортається вбік у власному блоці, а не вся сторінка: на вузькому екрані
+   колонки не стискаються до нечитабельних, а решта звіту лишається в ширину екрана. */
+.table-scroll{overflow-x:auto}
+.table-scroll table{min-width:560px}
+.table-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+td.num{white-space:nowrap}
+.loc{color:var(--muted);font-size:13px;word-break:break-all}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 4px}
+.toolbar span{color:var(--muted);font-size:13px;margin-right:4px}
+.toolbar button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:3px 12px;cursor:pointer}
+.toolbar button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.finding{border-left:5px solid var(--info)}
+.finding.b-critical{border-left-color:var(--crit)}.finding.b-high{border-left-color:var(--high)}.finding.b-medium{border-left-color:var(--med)}.finding.b-low{border-left-color:var(--low)}
+.fhead{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.explain{display:none}
+body.lvl-short .explain.short,body.lvl-simple .explain.simple,body.lvl-technical .explain.technical{display:block}
+body.hide-info .sev-row-info,body.hide-info .finding.b-info{display:none}
+ul.evidence{margin:4px 0;padding-left:18px}
+ul.evidence li{margin:3px 0;word-break:break-word}
+pre{background:var(--code);padding:10px 12px;border-radius:8px;overflow:auto;font:13px/1.45 ui-monospace,Consolas,monospace;white-space:pre-wrap;word-break:break-word}
+code{font:12.5px ui-monospace,Consolas,monospace;background:var(--code);padding:1px 5px;border-radius:4px}
+details{margin:6px 0}
+details summary{cursor:pointer;color:var(--accent)}
+ol.prio li{margin:6px 0}
+ul.plain{padding-left:18px}
+dl.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;font-size:14px}
+dl.kv dt{color:var(--muted)}
+dl.kv dd{margin:0;word-break:break-all}
+footer{color:var(--muted);font-size:13px;margin-top:28px}
+@media (max-width:640px){.hero{grid-template-columns:1fr}.grade{width:96px;height:96px}.grade .letter{font-size:44px}.card{padding:16px}}
+@media print{body{background:#fff;color:#000;font-size:12px}.wrap{max-width:none;padding:0}.toolbar{display:none}.card{break-inside:avoid;border-color:#ccc}.explain{display:none!important}.explain.simple{display:block!important}body.hide-info .finding.b-info{display:block}a{color:inherit;text-decoration:none}.grade{box-shadow:none}.table-scroll{overflow:visible}.table-scroll table{min-width:0}}
+ul.perm{margin:0;padding-left:18px;word-break:normal}ul.perm li{margin:2px 0}
+</style>
+</head>
+<body class="lvl-simple">
+<div class="wrap">
+
+<header class="hero">
+  <div>
+    <div class="brand">sec-auditor 0.1.0 · звіт перевірки безпеки</div>
+    <h1>127.0.0.1:8088</h1>
+    <div class="meta">
+      2026-11-28 16:54 UTC ·
+      режим: безпечний активний · інтенсивність: глибоко ·
+      13.8 с · запитів: 64 з 300
+    </div>
+  </div>
+  <div class="grade g-f" role="img" aria-label="Оцінка F">
+    <span class="letter">F</span>
+<span class="score">0/100</span>  </div>
+</header>
+
+<section class="card">
+  <h2>Підсумок</h2>
+  <p>127.0.0.1:8088: оцінка F (0/100). Знайдено 1 критичну проблему, 4 проблеми високого рівня, 13 проблем середнього рівня, 6 дрібних зауважень. Почати варто з пункту «SQL-ін&#39;єкція в параметрі «id» (/product)».</p>
+  <div class="chips">
+    <div class="count"><span class="sev sev-critical">Critical</span><b>1</b></div>
+    <div class="count"><span class="sev sev-high">High</span><b>4</b></div>
+    <div class="count"><span class="sev sev-medium">Medium</span><b>13</b></div>
+    <div class="count"><span class="sev sev-low">Low</span><b>6</b></div>
+    <div class="count"><span class="sev sev-info">Info</span><b>4</b></div>
+  </div>
+  <div class="cats">
+    <div class="cat"><span class="mini g-f">F</span>
+      Вебсайт
+<span class="muted">0/100</span></div>
+    <div class="cat"><span class="mini g-na">—</span>
+      TLS і сертифікат
+</div>
+    <div class="cat"><span class="mini g-na">—</span>
+      Пошта і DNS
+</div>
+  </div>
+<div class="note">Обмеження оцінки: є критична знахідка → F</div></section>
+
+<section class="card">
+  <h2>Що виправити першим</h2>
+  <ol class="prio">
+    <li><span class="sev sev-critical">Critical</span> <a href="#f-d8785a8e1bfded16">SQL-ін&#39;єкція в параметрі «id» (/product)</a> — <span class="muted">Значення параметра «id» потрапляє в SQL-запит без екранування (SQLite).</span></li>
+    <li><span class="sev sev-high">High</span> <a href="#f-9c3821af3c70f0b5">Відкрито файл, що зазвичай містить секрети (/.env)</a> — <span class="muted">Файл /.env доступний усім: файл змінних середовища (паролі, ключі API).</span></li>
+    <li><span class="sev sev-high">High</span> <a href="#f-b50c80f49fdb0da1">Відкрито службові файли системи контролю версій (/.git/HEAD)</a> — <span class="muted">Файл /.git/HEAD доступний усім: репозиторій Git — можна завантажити весь код.</span></li>
+    <li><span class="sev sev-high">High</span> <a href="#f-981ba83802852537">Сайт видає непідписаний JWT (alg = none)</a> — <span class="muted">Cookie lab_token містить JWT з alg = none — токен нічим не підписаний.</span></li>
+    <li><span class="sev sev-high">High</span> <a href="#f-74a9b1b7b997c8f1">CORS дозволяє будь-якому сайту читати відповіді від імені користувача (/api/account)</a> — <span class="muted">/api/account повертає будь-який Origin в Access-Control-Allow-Origin разом з Access-Control-Allow-Credentials: true.</span></li>
+  </ol>
+</section>
+
+<section class="card">
+  <h2>Знахідки (28)</h2>
+  <div class="toolbar" aria-label="Налаштування відображення">
+    <span>Пояснення:</span>
+    <button type="button" data-level="short" aria-pressed="false">коротко</button>
+    <button type="button" data-level="simple" aria-pressed="true">просто</button>
+    <button type="button" data-level="technical" aria-pressed="false">технічно</button>
+    <span>&nbsp;</span>
+    <button type="button" id="toggle-info" aria-pressed="true">примітки (Info)</button>
+  </div>
+  <div class="table-scroll" role="region" aria-label="Таблиця знахідок" tabindex="0">
+  <table>
+    <thead><tr><th>#</th><th>Рівень</th><th>CVSS</th><th>Знахідка</th><th>Доказ</th></tr></thead>
+    <tbody>
+      <tr class="sev-row-critical">
+        <td class="num">1</td>
+        <td><span class="sev sev-critical">Critical</span></td>
+        <td class="num">9.8</td>
+        <td><a href="#f-d8785a8e1bfded16">SQL-ін&#39;єкція в параметрі «id» (/product)</a><div class="loc">/product (параметр «id»)</div></td>
+        <td>Підтверджено</td>
+      </tr>
+      <tr class="sev-row-high">
+        <td class="num">2</td>
+        <td><span class="sev sev-high">High</span></td>
+        <td class="num">7.5</td>
+        <td><a href="#f-9c3821af3c70f0b5">Відкрито файл, що зазвичай містить секрети (/.env)</a><div class="loc">http://127.0.0.1:8088/.env</div></td>
+        <td>Підтверджено</td>
+      </tr>
+      <tr class="sev-row-high">
+        <td class="num">3</td>
+        <td><span class="sev sev-high">High</span></td>
+        <td class="num">7.5</td>
+        <td><a href="#f-b50c80f49fdb0da1">Відкрито службові файли системи контролю версій (/.git/HEAD)</a><div class="loc">http://127.0.0.1:8088/.git/HEAD</div></td>
+        <td>Підтверджено</td>
+      </tr>
+      <tr class="sev-row-high">
+        <td class="num">4</td>
+        <td><span class="sev sev-high">High</span></td>
+        <td class="num">7.4</td>
+        <td><a href="#f-981ba83802852537">Сайт видає непідписаний JWT (alg = none)</a><div class="loc">http://127.0.0.1:8088/ (cookie lab_token)</div></td>
+        <td>Виявлено</td>
+      </tr>
+      <tr class="sev-row-high">
+        <td class="num">5</td>
+        <td><span class="sev sev-high">High</span></td>
+        <td class="num">7.1</td>
+        <td><a href="#f-74a9b1b7b997c8f1">CORS дозволяє будь-якому сайту читати відповіді від імені користувача (/api/account)</a><div class="loc">http://127.0.0.1:8088/api/account</div></td>
+        <td>Доведено</td>
+      </tr>
+      <tr class="sev-row-medium">
+        <td class="num">6</td>
+        <td><span class="sev sev-medium">Medium</span></td>
+        <td class="num">6.8</td>
+        <td><a href="#f-06f4d4d2bf0576b1">Сайт не працює через HTTPS</a><div class="loc">https://127.0.0.1:8088/</div></td>
+        <td>Підтверджено</td>
+      </tr>
+      <tr class="sev-row-medium">
+        <td class="num">7</td>
+        <td><span class="sev sev-medium">Medium</span></td>
+        <td class="num">6.1</td>
+        <td><a href="#f-66a0242f9ba6648f">Відкрите перенаправлення в параметрі «url» (/go)</a><div class="loc">/go (параметр «url»)</div></td>
+        <td>Доведено</td>
+      </tr>
+      <tr class="sev-row-medium">
+        <td class="num">8</td>
+        <td><span class="sev sev-medium">Medium</span></td>
+        <td class="num">6.1</td>
+        <td><a href="#f-54730a9e780d9eed">Бібліотека jQuery 1.12.4 з відомими вразливостями</a><div class="loc">http://127.0.0.1:8088/</div></td>
+        <td>Виявлено</td>
+      </tr>
+      <tr class="sev-row-medium">
+        <td class="num">9</td>
+        <td><span class="sev sev-medium">Medium</span></td>
+        <td class="num">6.1</td>
+        <td><a href="#f-04c04f688586a807">Відбитий XSS у параметрі «q» (/search)</a><div class="loc">/search (параметр «q»)</div></td>
+        <td>Доведено</td>
+      </tr>
+      <tr class="sev-row-medium">
+        <td class="num">10</td>
+        <td><span class="sev sev-medium">Medium</span></td>
+        <td class="num">6.1</td>
+        <td><a href="#f-972492e2363cdba0">Відбитий XSS у параметрі «name» (/greet)</a><div class="loc">/greet (параметр «name»)</div></td>
+        <td>Підтверджено</td>
+      </tr>
+      <tr class="sev-row-medium">
+        <td class="num">11</td>
+        <td><span class="sev sev-medium">Medium</span></td>
+        <td class="num">6.1</td>
+        <td><a href="#f-935766d2e352f1aa">Відбитий XSS у параметрі «term» (/find)</a><div class="loc">/find (параметр «term»)</div></td>
+        <td>Підтверджено</td>
+      </tr>
+      <tr class="sev-row-medium">
+        <td class="num">12</td>
+        <td><span class="sev sev-medium">Medium</span></td>
+        <td class="num">5.3</td>
+        <td><a href="#f-60aa27a8a6b0b427">Відповідь із сесійною cookie дозволено зберігати в спільному кеші</a><div class="loc">http://127.0.0.1:8088/</div></td>
+        <td>Виявлено</td>
+      </tr>
+      <tr class="sev-row-medium">
+        <td class="num">13</td>
+        <td><span class="sev sev-medium">Medium</span></td>
+        <td class="num">5.3</td>
+        <td><a href="#f-67412987ba7ffe3a">Cookie сесії «session» доступна JavaScript (немає HttpOnly)</a><div class="loc">http://127.0.0.1:8088/</div></td>
+        <td>Виявлено</td>
+      </tr>
+      <tr class="sev-row-medium">
+        <td class="num">14</td>
+        <td><span class="sev sev-medium">Medium</span></td>
+        <td class="num">5.3</td>
+        <td><a href="#f-936e269b1865b3b8">Сторінка помилки розкриває налагоджувальну інформацію (Django (DEBUG = True))</a><div class="loc">http://127.0.0.1:8088/sa9301cc5ca8.html</div></td>
+        <td>Виявлено</td>
+      </tr>
+      <tr class="sev-row-medium">
+        <td class="num">15</td>
+        <td><span class="sev sev-medium">Medium</span></td>
+        <td class="num">5.3</td>
+        <td><a href="#f-20a189589bd78b2d">Увімкнено перелік файлів у теці /static/</a><div class="loc">http://127.0.0.1:8088/static/</div></td>
+        <td>Виявлено</td>
+      </tr>
+      <tr class="sev-row-medium">
+        <td class="num">16</td>
+        <td><span class="sev sev-medium">Medium</span></td>
+        <td class="num">4.3</td>
+        <td><a href="#f-df7eb84e910eb7ed">Немає захисту від clickjacking</a><div class="loc">http://127.0.0.1:8088/</div></td>
+        <td>Виявлено</td>
+      </tr>
+      <tr class="sev-row-medium">
+        <td class="num">17</td>
+        <td><span class="sev sev-medium">Medium</span></td>
+        <td class="num">4.2</td>
+        <td><a href="#f-74230966d0c4541a">HTTP не перенаправляє на HTTPS</a><div class="loc">http://127.0.0.1:8088/</div></td>
+        <td>Підтверджено</td>
+      </tr>
+      <tr class="sev-row-medium">
+        <td class="num">18</td>
+        <td><span class="sev sev-medium">Medium</span></td>
+        <td class="num">—</td>
+        <td><a href="#f-7f3632c4dd8b3465">PHP 5.6.40 більше не отримує оновлень безпеки</a><div class="loc">http://127.0.0.1:8088/</div></td>
+        <td>Виявлено</td>
+      </tr>
+      <tr class="sev-row-low">
+        <td class="num">19</td>
+        <td><span class="sev sev-low">Low</span></td>
+        <td class="num">3.1</td>
+        <td><a href="#f-18c357bf72df9ee5">Cookie сесії «session» без атрибута SameSite</a><div class="loc">http://127.0.0.1:8088/</div></td>
+        <td>Виявлено</td>
+      </tr>
+      <tr class="sev-row-low">
+        <td class="num">20</td>
+        <td><span class="sev sev-low">Low</span></td>
+        <td class="num">3.1</td>
+        <td><a href="#f-91338009e2df7bb3">Немає політики безпеки вмісту (CSP)</a><div class="loc">http://127.0.0.1:8088/</div></td>
+        <td>Виявлено</td>
+      </tr>
+      <tr class="sev-row-low">
+        <td class="num">21</td>
+        <td><span class="sev sev-low">Low</span></td>
+        <td class="num">3.1</td>
+        <td><a href="#f-2dc35447060d9f0a">Немає X-Content-Type-Options: nosniff</a><div class="loc">http://127.0.0.1:8088/</div></td>
+        <td>Виявлено</td>
+      </tr>
+      <tr class="sev-row-low">
+        <td class="num">22</td>
+        <td><span class="sev sev-low">Low</span></td>
+        <td class="num">—</td>
+        <td><a href="#f-030de0e2e943b3f2">JWT без обмеження строку дії</a><div class="loc">http://127.0.0.1:8088/ (cookie lab_token)</div></td>
+        <td>Виявлено</td>
+      </tr>
+      <tr class="sev-row-low">
+        <td class="num">23</td>
+        <td><span class="sev sev-low">Low</span></td>
+        <td class="num">—</td>
+        <td><a href="#f-7449e3ca67e94854">Сервер оголошує методи, що змінюють дані: PUT, DELETE, TRACE</a><div class="loc">http://127.0.0.1:8088/</div></td>
+        <td>Виявлено</td>
+      </tr>
+      <tr class="sev-row-low">
+        <td class="num">24</td>
+        <td><span class="sev sev-low">Low</span></td>
+        <td class="num">—</td>
+        <td><a href="#f-01ebcda41808a36e">Сторонні скрипти без перевірки цілісності (SRI)</a><div class="loc">http://127.0.0.1:8088/</div></td>
+        <td>Виявлено</td>
+      </tr>
+      <tr class="sev-row-info">
+        <td class="num">25</td>
+        <td><span class="sev sev-info">Info</span></td>
+        <td class="num">—</td>
+        <td><a href="#f-77953205a2337f66">Не задано Permissions-Policy</a><div class="loc">http://127.0.0.1:8088/</div></td>
+        <td>Виявлено</td>
+      </tr>
+      <tr class="sev-row-info">
+        <td class="num">26</td>
+        <td><span class="sev sev-info">Info</span></td>
+        <td class="num">—</td>
+        <td><a href="#f-3931d13c3ca7bcf4">Не задано Referrer-Policy</a><div class="loc">http://127.0.0.1:8088/</div></td>
+        <td>Виявлено</td>
+      </tr>
+      <tr class="sev-row-info">
+        <td class="num">27</td>
+        <td><span class="sev sev-info">Info</span></td>
+        <td class="num">—</td>
+        <td><a href="#f-049c7e627342e449">Сервер повідомляє версії програм</a><div class="loc">http://127.0.0.1:8088/</div></td>
+        <td>Виявлено</td>
+      </tr>
+      <tr class="sev-row-info">
+        <td class="num">28</td>
+        <td><span class="sev sev-info">Info</span></td>
+        <td class="num">—</td>
+        <td><a href="#f-05e363ae73f341d4">Виявлені технології</a><div class="loc">http://127.0.0.1:8088/</div></td>
+        <td>Виявлено</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<article class="card finding b-critical" id="f-d8785a8e1bfded16">
+  <div class="fhead">
+    <span class="sev sev-critical">Critical</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H">CVSS 9.8</span>    <span class="chip">Підтверджено</span>
+    <span class="chip">впевненість: висока</span>
+    <span class="chip">WEB-SQLI-ERROR</span>
+  </div>
+  <h3>1. SQL-ін&#39;єкція в параметрі «id» (/product)</h3>
+  <div class="loc">/product (параметр «id»)</div>
+  <p class="explain short">Значення параметра «id» потрапляє в SQL-запит без екранування (SQLite).</p>
+  <p class="explain simple">Сайт вставляє те, що прийшло в адресі, прямо в запит до бази даних. Через таку «дірку» зловмисник може прочитати всю базу (клієнтів, замовлення, паролі), змінити чи видалити її. Це одна з найнебезпечніших вразливостей вебу. Ми перевірили її максимально безпечно — лише лапками, без жодного читання даних.</p>
+  <p class="explain technical">Безпечний доказ: значення з однією лапкою (&#39;) викликало повідомлення про синтаксичну помилку SQLite; те саме значення з двома лапками (&#39;&#39;) — коректний рядок у SQL — помилки не дало. Різниця на незалежних запитах означає, що лапка змінює синтаксис запиту. Відтворення: http://127.0.0.1:8088/product?id=1%27. Ми свідомо не йшли далі «Підтверджено»: UNION, затримки чи читання таблиць означали б керування чужою базою даних.</p>
+  <h4>Чим загрожує</h4>
+  <p>Читання, зміна чи видалення всієї бази даних; часто — обхід входу й виконання команд на сервері.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#15</code> /product (параметр «id»)=1&#39; → HTTP 500, повідомлення про помилку SQLite</li><li><code>http#21</code> /product (параметр «id»)=1&#39;&#39; → HTTP 200, помилки немає</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Використовуйте параметризовані запити (prepared statements) або ORM — ніколи не склеюйте SQL з введенням користувача. Вимкніть показ помилок бази відвідувачам. Обліковий запис бази для сайту — з мінімальними правами.</p>
+  <details><summary>PHP</summary><pre>$stmt = $pdo-&gt;prepare(&#39;SELECT * FROM products WHERE id = ?&#39;);
+$stmt-&gt;execute([$_GET[&#39;id&#39;]]);</pre></details>
+  <details><summary>python</summary><pre>cur.execute(&#34;SELECT * FROM products WHERE id = ?&#34;, (product_id,))  # не f-рядок!</pre></details>
+  <div class="chips">
+<span class="chip">CWE-89</span><span class="chip">OWASP A03:2021 Injection</span><span class="chip">ASVS 4.0.3 V5.3.4</span><span class="chip">ATT&amp;CK T1190 Exploit Public-Facing Application</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H</code></div>  <div class="muted">Докладніше: <a href="https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html" rel="noopener noreferrer">https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html</a>, <a href="https://owasp.org/www-community/attacks/SQL_Injection" rel="noopener noreferrer">https://owasp.org/www-community/attacks/SQL_Injection</a></div>
+</article>
+<article class="card finding b-high" id="f-9c3821af3c70f0b5">
+  <div class="fhead">
+    <span class="sev sev-high">High</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N">CVSS 7.5</span>    <span class="chip">Підтверджено</span>
+    <span class="chip">впевненість: середня</span>
+    <span class="chip">WEB-EXPOSED-SECRET-FILE</span>
+  </div>
+  <h3>2. Відкрито файл, що зазвичай містить секрети (/.env)</h3>
+  <div class="loc">http://127.0.0.1:8088/.env</div>
+  <p class="explain short">Файл /.env доступний усім: файл змінних середовища (паролі, ключі API).</p>
+  <p class="explain simple">Такі файли зазвичай містять паролі до бази даних, ключі платіжних систем і пошти. Будь-хто, хто знає назву файлу (а її знають усі сканери), може його завантажити.</p>
+  <p class="explain technical">HEAD /.env → 200 з не-HTML вмістом, контрольна сусідня адреса → 404. Вміст ми НЕ завантажували й не перевіряли знайдені значення — правила аудиту забороняють читати чужі секрети. Рівень «Підтверджено»: файл існує, але що саме в ньому, невідомо.</p>
+  <h4>Чим загрожує</h4>
+  <p>Повний доступ до бази даних, пошти, платіжних і хмарних акаунтів, якщо файл містить робочі ключі.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#29</code> HEAD /.env → HTTP 200, text/plain; charset=utf-8, 64 байт</li><li><code>http#33</code> HEAD /.env-sa848c46c3d4 → HTTP 404 (контроль)</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Негайно приберіть файл з веб-теки (або забороніть доступ) і вважайте всі ключі з нього скомпрометованими: замініть паролі й ключі API. Тримайте .env та налаштування поза коренем сайту.</p>
+  <details><summary>nginx</summary><pre>location ~ /\.(env|htpasswd|aws|npmrc|vscode) { deny all; return 404; }
+location ~ \.(bak|old|orig|swp)$|~$ { deny all; return 404; }</pre></details>
+  <details><summary>Apache</summary><pre>&lt;FilesMatch &#34;^\.(env|htpasswd)|\.(bak|old|orig|swp)$|~$&#34;&gt;
+    Require all denied
+&lt;/FilesMatch&gt;</pre></details>
+  <div class="chips">
+<span class="chip">CWE-538</span><span class="chip">CWE-200</span><span class="chip">OWASP A05:2021 Security Misconfiguration</span><span class="chip">ASVS 4.0.3 V14.3.3</span><span class="chip">ATT&amp;CK T1552.001 Unsecured Credentials: Credentials In Files</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N</code></div>  <div class="muted">Докладніше: <a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html" rel="noopener noreferrer">https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html</a></div>
+</article>
+<article class="card finding b-high" id="f-b50c80f49fdb0da1">
+  <div class="fhead">
+    <span class="sev sev-high">High</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N">CVSS 7.5</span>    <span class="chip">Підтверджено</span>
+    <span class="chip">впевненість: середня</span>
+    <span class="chip">WEB-EXPOSED-VCS</span>
+  </div>
+  <h3>3. Відкрито службові файли системи контролю версій (/.git/HEAD)</h3>
+  <div class="loc">http://127.0.0.1:8088/.git/HEAD</div>
+  <p class="explain short">Файл /.git/HEAD доступний усім: репозиторій Git — можна завантажити весь код.</p>
+  <p class="explain simple">На сервері лежить службова папка, з якої можна скачати весь вихідний код сайту разом з історією змін. У коді часто є паролі до бази даних, ключі API та інші секрети.</p>
+  <p class="explain technical">HEAD /.git/HEAD → 200 з не-HTML вмістом, а контрольна неіснуюча адреса поруч → 404, отже файл справді існує. Вміст ми НЕ завантажували (лише HEAD). Інструменти на кшталт git-dumper відновлюють репозиторій з таких файлів повністю.</p>
+  <h4>Чим загрожує</h4>
+  <p>Витік вихідного коду, секретів з історії комітів, внутрішньої структури застосунку.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#13</code> HEAD /.git/HEAD → HTTP 200, text/plain; charset=utf-8, 21 байт</li><li><code>http#18</code> HEAD /.git/HEAD-sa9ae86cda9a → HTTP 404 (контроль)</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Забороніть доступ до прихованих службових папок на рівні веб-сервера й не викладайте .git на сервер (розгортайте збіркою, а не git pull у кореневій теці). Якщо папка вже була відкрита — вважайте секрети з репозиторію скомпрометованими й замініть їх.</p>
+  <details><summary>nginx</summary><pre>location ~ /\.(git|svn|hg)(/|$) { deny all; return 404; }</pre></details>
+  <details><summary>Apache</summary><pre>RedirectMatch 404 /\.(git|svn|hg)(/|$)</pre></details>
+  <div class="chips">
+<span class="chip">CWE-527</span><span class="chip">CWE-538</span><span class="chip">OWASP A05:2021 Security Misconfiguration</span><span class="chip">ASVS 4.0.3 V14.3.3</span><span class="chip">ATT&amp;CK T1213 Data from Information Repositories</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N</code></div>  <div class="muted">Докладніше: <a href="https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/04-Review_Old_Backup_and_Unreferenced_Files_for_Sensitive_Information" rel="noopener noreferrer">https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/04-Review_Old_Backup_and_Unreferenced_Files_for_Sensitive_Information</a></div>
+</article>
+<article class="card finding b-high" id="f-981ba83802852537">
+  <div class="fhead">
+    <span class="sev sev-high">High</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N">CVSS 7.4</span>    <span class="chip">Виявлено</span>
+    <span class="chip">впевненість: середня</span>
+    <span class="chip">WEB-JWT-ALG-NONE</span>
+  </div>
+  <h3>4. Сайт видає непідписаний JWT (alg = none)</h3>
+  <div class="loc">http://127.0.0.1:8088/ (cookie lab_token)</div>
+  <p class="explain short">Cookie lab_token містить JWT з alg = none — токен нічим не підписаний.</p>
+  <p class="explain simple">JWT — це «посвідчення» користувача, яке сайт видає після входу. Підпис захищає його від підробки. Тут підпису немає: якщо сервер приймає такі токени, будь-хто може вписати в посвідчення чуже ім&#39;я чи роль адміністратора.</p>
+  <p class="explain technical">Заголовок JWT у cookie lab_token має &#34;alg&#34;: &#34;none&#34; (RFC 7519 — «Unsecured JWT»). Чи сервер ПРИЙМАЄ змінені непідписані токени, ми свідомо не перевіряли: це вже була б спроба обійти автентифікацію. Тому впевненість — середня. Вміст токена не зберігався, лише назви полів.</p>
+  <h4>Чим загрожує</h4>
+  <p>Підробка ідентичності та ролей, якщо сервер не відхиляє непідписані токени.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#5</code> cookie lab_token: JWT, alg=none, поля: role, sub</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Підписуйте токени (HS256 з довгим випадковим ключем або RS256/ES256) і на сервері явно задавайте дозволені алгоритми при перевірці — ніколи не беріть alg із самого токена.</p>
+  <details><summary>python</summary><pre>import jwt  # PyJWT
+claims = jwt.decode(token, key, algorithms=[&#34;HS256&#34;])  # список дозволених — обов&#39;язково</pre></details>
+  <details><summary>node</summary><pre>jwt.verify(token, key, { algorithms: [&#34;HS256&#34;] });</pre></details>
+  <div class="chips">
+<span class="chip">CWE-347</span><span class="chip">OWASP A02:2021 Cryptographic Failures</span><span class="chip">OWASP A07:2021 Identification and Authentication Failures</span><span class="chip">ASVS 4.0.3 V3.5.3</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N</code></div>  <div class="muted">Докладніше: <a href="https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html" rel="noopener noreferrer">https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html</a>, <a href="https://www.rfc-editor.org/rfc/rfc8725" rel="noopener noreferrer">https://www.rfc-editor.org/rfc/rfc8725</a></div>
+</article>
+<article class="card finding b-high" id="f-74a9b1b7b997c8f1">
+  <div class="fhead">
+    <span class="sev sev-high">High</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:L/A:N">CVSS 7.1</span>    <span class="chip">Доведено</span>
+    <span class="chip">впевненість: висока</span>
+    <span class="chip">WEB-CORS-ORIGIN-REFLECTED-CREDS</span>
+  </div>
+  <h3>5. CORS дозволяє будь-якому сайту читати відповіді від імені користувача (/api/account)</h3>
+  <div class="loc">http://127.0.0.1:8088/api/account</div>
+  <p class="explain short">/api/account повертає будь-який Origin в Access-Control-Allow-Origin разом з Access-Control-Allow-Credentials: true.</p>
+  <p class="explain simple">Браузер не дає одному сайту читати дані іншого — це основа безпеки вебу. Ваш сайт сам вимикає цей захист для будь-кого: якщо ваш клієнт відкриє шкідливу сторінку, та непомітно прочитає з /api/account його дані, ніби це він сам зайшов у кабінет.</p>
+  <p class="explain technical">Безпечний доказ: запит з вигаданим Origin https://sabfe898e8b8.invalid (зона .invalid, RFC 2606) отримав саме цей Origin в Access-Control-Allow-Origin і Allow-Credentials: true. Отже, сервер віддзеркалює довільне джерело, і браузер дозволить сторінці з будь-якого домену читати відповіді з cookies користувача. Cookies ми не надсилали й чужих відповідей не читали.</p>
+  <h4>Чим загрожує</h4>
+  <p>Крадіжка персональних даних, токенів CSRF і вмісту кабінету користувача через шкідливу сторінку.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#32</code> Origin: https://sabfe898e8b8.invalid → Access-Control-Allow-Origin: https://sabfe898e8b8.invalid; Access-Control-Allow-Credentials: true</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Перевіряйте Origin за точним списком дозволених доменів (не за частиною рядка й не регулярним виразом без якорів). Якщо чужим сайтам не потрібен доступ — не надсилайте заголовки CORS взагалі. Allow-Credentials: true вмикайте лише для доменів зі списку.</p>
+  <details><summary>nginx</summary><pre>map $http_origin $cors_origin {
+    default &#34;&#34;;
+    &#34;https://app.example.com&#34; $http_origin;
+}
+add_header Access-Control-Allow-Origin $cors_origin always;
+add_header Vary Origin always;</pre></details>
+  <details><summary>python</summary><pre># FastAPI / Starlette — лише явний список:
+app.add_middleware(CORSMiddleware, allow_origins=[&#34;https://app.example.com&#34;],
+                   allow_credentials=True)</pre></details>
+  <div class="chips">
+<span class="chip">CWE-942</span><span class="chip">CWE-346</span><span class="chip">OWASP A05:2021 Security Misconfiguration</span><span class="chip">OWASP A01:2021 Broken Access Control</span><span class="chip">ASVS 4.0.3 V14.5.3</span><span class="chip">ATT&amp;CK T1189 Drive-by Compromise</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:L/A:N</code></div>  <div class="muted">Докладніше: <a href="https://portswigger.net/web-security/cors" rel="noopener noreferrer">https://portswigger.net/web-security/cors</a>, <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS" rel="noopener noreferrer">https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#cross-origin-resource-sharing" rel="noopener noreferrer">https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#cross-origin-resource-sharing</a></div>
+</article>
+<article class="card finding b-medium" id="f-06f4d4d2bf0576b1">
+  <div class="fhead">
+    <span class="sev sev-medium">Medium</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:N">CVSS 6.8</span>    <span class="chip">Підтверджено</span>
+    <span class="chip">впевненість: висока</span>
+    <span class="chip">WEB-HTTPS-UNAVAILABLE</span>
+  </div>
+  <h3>6. Сайт не працює через HTTPS</h3>
+  <div class="loc">https://127.0.0.1:8088/</div>
+  <p class="explain short">За адресою https://127.0.0.1:8088/ сайт не відповідає — відвідувачі працюють із ним без шифрування.</p>
+  <p class="explain simple">HTTPS — це «запечатаний конверт» для даних між браузером і сайтом. Без нього все, що вводять відвідувачі (паролі, телефони, повідомлення), іде відкритим текстом: будь-хто в тій самій мережі Wi‑Fi може це прочитати або підмінити сторінку.</p>
+  <p class="explain technical">З&#39;єднання з https://127.0.0.1:8088/ не вдалося (помилка TLS: WRONG_VERSION_NUMBER). Без TLS немає конфіденційності й цілісності трафіку; браузери позначають такі сайти як «Небезпечний», а режими HTTPS-only їх блокують.</p>
+  <h4>Чим загрожує</h4>
+  <p>Перехоплення паролів і персональних даних, підміна вмісту (наприклад, реквізитів для оплати), втрата довіри клієнтів і позицій у пошуку.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#4</code> GET https://127.0.0.1:8088/: помилка TLS: WRONG_VERSION_NUMBER</li><li><code>http#20</code> GET https://127.0.0.1:8088/: помилка TLS: WRONG_VERSION_NUMBER</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Отримайте безкоштовний сертифікат Let&#39;s Encrypt (більшість хостингів вмикають його однією кнопкою в панелі керування) і налаштуйте сервер приймати з&#39;єднання на порту 443.</p>
+  <details><summary>nginx</summary><pre># certbot сам допише потрібні рядки в конфіг nginx:
+sudo certbot --nginx -d 127.0.0.1:8088</pre></details>
+  <details><summary>Apache</summary><pre>sudo certbot --apache -d 127.0.0.1:8088</pre></details>
+  <div class="chips">
+<span class="chip">CWE-319</span><span class="chip">OWASP A02:2021 Cryptographic Failures</span><span class="chip">ASVS 4.0.3 V9.1.1</span><span class="chip">ATT&amp;CK T1557 Adversary-in-the-Middle</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:N</code></div>  <div class="muted">Докладніше: <a href="https://letsencrypt.org/getting-started/" rel="noopener noreferrer">https://letsencrypt.org/getting-started/</a>, <a href="https://developer.mozilla.org/en-US/docs/Web/Security/Transport_Layer_Security" rel="noopener noreferrer">https://developer.mozilla.org/en-US/docs/Web/Security/Transport_Layer_Security</a></div>
+</article>
+<article class="card finding b-medium" id="f-66a0242f9ba6648f">
+  <div class="fhead">
+    <span class="sev sev-medium">Medium</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N">CVSS 6.1</span>    <span class="chip">Доведено</span>
+    <span class="chip">впевненість: висока</span>
+    <span class="chip">WEB-OPEN-REDIRECT</span>
+  </div>
+  <h3>7. Відкрите перенаправлення в параметрі «url» (/go)</h3>
+  <div class="loc">/go (параметр «url»)</div>
+  <p class="explain short">Сторінка /go перенаправляє на будь-яку адресу з параметра «url».</p>
+  <p class="explain simple">Зловмисник може розіслати посилання, яке починається з вашого справжнього домену, але веде на фішинговий сайт. Людина бачить знайому адресу, довіряє — і вводить пароль на чужій сторінці.</p>
+  <p class="explain technical">Безпечний доказ: у параметр url підставлено домен у зоні .invalid (RFC 2606, гарантовано не існує); сервер відповів редиректом з Location на цей домен. За редиректом ми не переходили. Відтворення: http://127.0.0.1:8088/go?url=https%3A%2F%2Fsa2dd297ba29.invalid%2F. Open redirect також використовують для крадіжки OAuth-кодів через redirect_uri і обходу фільтрів посилань.</p>
+  <h4>Чим загрожує</h4>
+  <p>Фішинг від імені вашого домену, крадіжка токенів OAuth, обхід перевірок URL.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#7</code> GET /go (параметр «url»)=https://sa2dd297ba29.invalid/ → HTTP 302, Location: https://sa2dd297ba29.invalid/</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Перенаправляйте лише на відносні шляхи вашого сайту (починаються з одного «/», не з «//») або на адреси з білого списку. Ще краще — передавати не URL, а ідентифікатор сторінки.</p>
+  <details><summary>python</summary><pre>from urllib.parse import urlsplit
+def safe_next(url: str) -&gt; str:
+    parts = urlsplit(url)
+    if parts.scheme or parts.netloc or not url.startswith(&#34;/&#34;) or url.startswith(&#34;//&#34;):
+        return &#34;/&#34;
+    return url</pre></details>
+  <details><summary>PHP</summary><pre>$next = $_GET[&#39;url&#39;] ?? &#39;/&#39;;
+if (!preg_match(&#39;#^/(?!/)#&#39;, $next)) { $next = &#39;/&#39;; }
+header(&#39;Location: &#39; . $next);</pre></details>
+  <div class="chips">
+<span class="chip">CWE-601</span><span class="chip">OWASP A01:2021 Broken Access Control</span><span class="chip">ASVS 4.0.3 V5.1.5</span><span class="chip">ATT&amp;CK T1566.002 Phishing: Spearphishing Link</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N</code></div>  <div class="muted">Докладніше: <a href="https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html" rel="noopener noreferrer">https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html</a>, <a href="https://cwe.mitre.org/data/definitions/601.html" rel="noopener noreferrer">https://cwe.mitre.org/data/definitions/601.html</a></div>
+</article>
+<article class="card finding b-medium" id="f-54730a9e780d9eed">
+  <div class="fhead">
+    <span class="sev sev-medium">Medium</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N">CVSS 6.1</span>    <span class="chip">Виявлено</span>
+    <span class="chip">впевненість: середня</span>
+    <span class="chip">WEB-TECH-VULNERABLE-LIB</span>
+  </div>
+  <h3>8. Бібліотека jQuery 1.12.4 з відомими вразливостями</h3>
+  <div class="loc">http://127.0.0.1:8088/</div>
+  <p class="explain short">На сайті використовується jQuery 1.12.4; для цієї версії відомі вразливості CVE-2015-9251, CVE-2019-11358, CVE-2020-11022, CVE-2020-11023.</p>
+  <p class="explain simple">Сайт підключає стару версію популярної бібліотеки. Її вразливості публічно описані, і для них існують готові інструменти. Оновлення зазвичай займає кілька хвилин.</p>
+  <p class="explain technical">Версію визначено за адресою файлу або банером у його заголовку. Відомі проблеми версії 1.12.4: XSS у відповідях крос-доменних AJAX (CVE-2015-9251); prototype pollution у $.extend (CVE-2019-11358); XSS у .html()/htmlPrefilter (CVE-2020-11022, CVE-2020-11023). Більшість із них — XSS через функції, що вставляють HTML (наприклад, $.html(), $(html), tooltip). Чи використовує ваш код уразливі функції, пасивно не перевірити, тому впевненість середня.</p>
+  <h4>Чим загрожує</h4>
+  <p>Виконання скриптів у браузері відвідувача, якщо код сайту передає в уразливі функції дані користувача.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#5</code> jQuery 1.12.4 — адреса http://127.0.0.1:8088/static/jquery-1.12.4.min.js</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Оновіть jQuery до актуальної версії (перевірте журнал змін на несумісності). Якщо бібліотека не потрібна — приберіть її. Слідкуйте за залежностями автоматично (npm audit, Dependabot, Renovate).</p>
+  <details><summary>npm</summary><pre>npm install jQuery@latest
+npm audit</pre></details>
+  <div class="chips">
+<span class="chip">CWE-1104</span><span class="chip">CWE-1395</span><span class="chip">OWASP A06:2021 Vulnerable and Outdated Components</span><span class="chip">ASVS 4.0.3 V14.2.1</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N</code></div>  <div class="muted">Докладніше: <a href="https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/" rel="noopener noreferrer">https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/</a>, <a href="https://osv.dev/" rel="noopener noreferrer">https://osv.dev/</a></div>
+</article>
+<article class="card finding b-medium" id="f-04c04f688586a807">
+  <div class="fhead">
+    <span class="sev sev-medium">Medium</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N">CVSS 6.1</span>    <span class="chip">Доведено</span>
+    <span class="chip">впевненість: висока</span>
+    <span class="chip">WEB-XSS-REFLECTED</span>
+  </div>
+  <h3>9. Відбитий XSS у параметрі «q» (/search)</h3>
+  <div class="loc">/search (параметр «q»)</div>
+  <p class="explain short">Текст із параметра «q» потрапляє в сторінку без екранування — у неї можна вставити чужий код.</p>
+  <p class="explain simple">Сторінка /search показує те, що прийшло в адресі, «як є». Зловмисник може надіслати людині посилання, де замість пошукового запиту — шкідливий скрипт, і браузер виконає його від імені вашого сайту: вкраде сесію, підмінить форму оплати чи покаже фальшиве повідомлення. Ми перевірили це безпечно — нешкідливим порожнім тегом, без жодних скриптів.</p>
+  <p class="explain technical">Значення параметра q (посилання) відображається у відповіді без HTML-екранування, контекст: html. Безпечний доказ: інертний тег з унікальним маркером повернувся у відповіді без змін — відтворення: http://127.0.0.1:8088/search?q=%3Csa-3ba70e24ce%3E. Для контексту «html» це означає, що браузер створить елемент (рівень «Доведено»); для інших контекстів (title, textarea, script, атрибут) спецсимволи не екрануються, але для експлуатації потрібен інший прийом — ми його не пробували («Підтверджено»).</p>
+  <h4>Чим загрожує</h4>
+  <p>Виконання JavaScript у браузері відвідувача від імені сайту: викрадення сесії (якщо cookie без HttpOnly), дії від імені користувача, фішинг на справжньому домені.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#22</code> GET /search (параметр «q»)=sa13bf017e2a — маркер повернувся у відповіді</li><li><code>http#27</code> GET /search (параметр «q»)=&lt;sa-3ba70e24ce&gt; — тег повернувся без екранування у звичайному HTML (браузер створить елемент)</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Екрануйте весь вивід відповідно до контексту: у HTML замінюйте &lt; &gt; &amp; &#34; &#39; на сутності. Використовуйте шаблонізатор з автоекрануванням (Jinja2 autoescape, Django, Twig, React) і не вимикайте його (|safe, {!! !!}, dangerouslySetInnerHTML). Додатковий захист — сувора Content-Security-Policy без &#39;unsafe-inline&#39;.</p>
+  <details><summary>PHP</summary><pre>&lt;?= htmlspecialchars($_GET[&#39;q&#39;] ?? &#39;&#39;, ENT_QUOTES | ENT_HTML5, &#39;UTF-8&#39;) ?&gt;</pre></details>
+  <details><summary>python</summary><pre># У шаблонах Jinja2 з autoescape=True змінні екрануються автоматично.
+from markupsafe import escape
+return f&#34;&lt;p&gt;Ви шукали: {escape(q)}&lt;/p&gt;&#34;</pre></details>
+  <div class="chips">
+<span class="chip">CWE-79</span><span class="chip">OWASP A03:2021 Injection</span><span class="chip">ASVS 4.0.3 V5.3.3</span><span class="chip">ATT&amp;CK T1189 Drive-by Compromise</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N</code></div>  <div class="muted">Докладніше: <a href="https://owasp.org/www-community/attacks/xss/" rel="noopener noreferrer">https://owasp.org/www-community/attacks/xss/</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html" rel="noopener noreferrer">https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html</a></div>
+</article>
+<article class="card finding b-medium" id="f-972492e2363cdba0">
+  <div class="fhead">
+    <span class="sev sev-medium">Medium</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N">CVSS 6.1</span>    <span class="chip">Підтверджено</span>
+    <span class="chip">впевненість: середня</span>
+    <span class="chip">WEB-XSS-REFLECTED</span>
+  </div>
+  <h3>10. Відбитий XSS у параметрі «name» (/greet)</h3>
+  <div class="loc">/greet (параметр «name»)</div>
+  <p class="explain short">Текст із параметра «name» потрапляє в сторінку без екранування — у неї можна вставити чужий код.</p>
+  <p class="explain simple">Сторінка /greet показує те, що прийшло в адресі, «як є». Зловмисник може надіслати людині посилання, де замість пошукового запиту — шкідливий скрипт, і браузер виконає його від імені вашого сайту: вкраде сесію, підмінить форму оплати чи покаже фальшиве повідомлення. Ми перевірили це безпечно — нешкідливим порожнім тегом, без жодних скриптів.</p>
+  <p class="explain technical">Значення параметра name (посилання) відображається у відповіді без HTML-екранування, контекст: title. Безпечний доказ: інертний тег з унікальним маркером повернувся у відповіді без змін — відтворення: http://127.0.0.1:8088/greet?name=%3Csa-b8644fd10d%3E. Для контексту «html» це означає, що браузер створить елемент (рівень «Доведено»); для інших контекстів (title, textarea, script, атрибут) спецсимволи не екрануються, але для експлуатації потрібен інший прийом — ми його не пробували («Підтверджено»).</p>
+  <h4>Чим загрожує</h4>
+  <p>Виконання JavaScript у браузері відвідувача від імені сайту: викрадення сесії (якщо cookie без HttpOnly), дії від імені користувача, фішинг на справжньому домені.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#31</code> GET /greet (параметр «name»)=sa8205e0b03e — маркер повернувся у відповіді</li><li><code>http#35</code> GET /greet (параметр «name»)=&lt;sa-b8644fd10d&gt; — тег повернувся без екранування усередині «title»</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Екрануйте весь вивід відповідно до контексту: у HTML замінюйте &lt; &gt; &amp; &#34; &#39; на сутності. Використовуйте шаблонізатор з автоекрануванням (Jinja2 autoescape, Django, Twig, React) і не вимикайте його (|safe, {!! !!}, dangerouslySetInnerHTML). Додатковий захист — сувора Content-Security-Policy без &#39;unsafe-inline&#39;.</p>
+  <details><summary>PHP</summary><pre>&lt;?= htmlspecialchars($_GET[&#39;name&#39;] ?? &#39;&#39;, ENT_QUOTES | ENT_HTML5, &#39;UTF-8&#39;) ?&gt;</pre></details>
+  <details><summary>python</summary><pre># У шаблонах Jinja2 з autoescape=True змінні екрануються автоматично.
+from markupsafe import escape
+return f&#34;&lt;p&gt;Ви шукали: {escape(q)}&lt;/p&gt;&#34;</pre></details>
+  <div class="chips">
+<span class="chip">CWE-79</span><span class="chip">OWASP A03:2021 Injection</span><span class="chip">ASVS 4.0.3 V5.3.3</span><span class="chip">ATT&amp;CK T1189 Drive-by Compromise</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N</code></div>  <div class="muted">Докладніше: <a href="https://owasp.org/www-community/attacks/xss/" rel="noopener noreferrer">https://owasp.org/www-community/attacks/xss/</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html" rel="noopener noreferrer">https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html</a></div>
+</article>
+<article class="card finding b-medium" id="f-935766d2e352f1aa">
+  <div class="fhead">
+    <span class="sev sev-medium">Medium</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N">CVSS 6.1</span>    <span class="chip">Підтверджено</span>
+    <span class="chip">впевненість: середня</span>
+    <span class="chip">WEB-XSS-REFLECTED</span>
+  </div>
+  <h3>11. Відбитий XSS у параметрі «term» (/find)</h3>
+  <div class="loc">/find (параметр «term»)</div>
+  <p class="explain short">Текст із параметра «term» потрапляє в сторінку без екранування — у неї можна вставити чужий код.</p>
+  <p class="explain simple">Сторінка /find показує те, що прийшло в адресі, «як є». Зловмисник може надіслати людині посилання, де замість пошукового запиту — шкідливий скрипт, і браузер виконає його від імені вашого сайту: вкраде сесію, підмінить форму оплати чи покаже фальшиве повідомлення. Ми перевірили це безпечно — нешкідливим порожнім тегом, без жодних скриптів.</p>
+  <p class="explain technical">Значення параметра term (GET-форма) відображається у відповіді без HTML-екранування, контекст: attribute. Безпечний доказ: інертний тег з унікальним маркером повернувся у відповіді без змін — відтворення: http://127.0.0.1:8088/find?term=%3Csa-c6e25b3e80%3E. Для контексту «html» це означає, що браузер створить елемент (рівень «Доведено»); для інших контекстів (title, textarea, script, атрибут) спецсимволи не екрануються, але для експлуатації потрібен інший прийом — ми його не пробували («Підтверджено»).</p>
+  <h4>Чим загрожує</h4>
+  <p>Виконання JavaScript у браузері відвідувача від імені сайту: викрадення сесії (якщо cookie без HttpOnly), дії від імені користувача, фішинг на справжньому домені.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#56</code> GET /find (параметр «term»)=sa80e3846396 — маркер повернувся у відповіді</li><li><code>http#59</code> GET /find (параметр «term»)=&lt;sa-c6e25b3e80&gt; — тег повернувся без екранування усередині «attribute»</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Екрануйте весь вивід відповідно до контексту: у HTML замінюйте &lt; &gt; &amp; &#34; &#39; на сутності. Використовуйте шаблонізатор з автоекрануванням (Jinja2 autoescape, Django, Twig, React) і не вимикайте його (|safe, {!! !!}, dangerouslySetInnerHTML). Додатковий захист — сувора Content-Security-Policy без &#39;unsafe-inline&#39;.</p>
+  <details><summary>PHP</summary><pre>&lt;?= htmlspecialchars($_GET[&#39;term&#39;] ?? &#39;&#39;, ENT_QUOTES | ENT_HTML5, &#39;UTF-8&#39;) ?&gt;</pre></details>
+  <details><summary>python</summary><pre># У шаблонах Jinja2 з autoescape=True змінні екрануються автоматично.
+from markupsafe import escape
+return f&#34;&lt;p&gt;Ви шукали: {escape(q)}&lt;/p&gt;&#34;</pre></details>
+  <div class="chips">
+<span class="chip">CWE-79</span><span class="chip">OWASP A03:2021 Injection</span><span class="chip">ASVS 4.0.3 V5.3.3</span><span class="chip">ATT&amp;CK T1189 Drive-by Compromise</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N</code></div>  <div class="muted">Докладніше: <a href="https://owasp.org/www-community/attacks/xss/" rel="noopener noreferrer">https://owasp.org/www-community/attacks/xss/</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html" rel="noopener noreferrer">https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html</a></div>
+</article>
+<article class="card finding b-medium" id="f-60aa27a8a6b0b427">
+  <div class="fhead">
+    <span class="sev sev-medium">Medium</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:N/A:N">CVSS 5.3</span>    <span class="chip">Виявлено</span>
+    <span class="chip">впевненість: висока</span>
+    <span class="chip">WEB-CACHE-SESSION-PUBLIC</span>
+  </div>
+  <h3>12. Відповідь із сесійною cookie дозволено зберігати в спільному кеші</h3>
+  <div class="loc">http://127.0.0.1:8088/</div>
+  <p class="explain short">Сторінка http://127.0.0.1:8088/ встановлює сесійну cookie (session, lab_token) і водночас дозволяє кешувати себе проміжним серверам (Cache-Control: public, max-age=600).</p>
+  <p class="explain simple">Між сайтом і відвідувачем часто стоять «посередники» — CDN, кеш провайдера чи офісу. Сайт дозволив їм запам&#39;ятати сторінку разом із cookie сесії. Тоді наступна людина може отримати чужу збережену сторінку, а з нею й чужий вхід в акаунт.</p>
+  <p class="explain technical">Відповідь містить Set-Cookie для сесійних cookies (session, lab_token) і директиви, що дозволяють спільне кешування (public, max-age=600: public, s-maxage або max-age без private/no-store). Спільний кеш може віддати збережену відповідь з чужим Set-Cookie іншим користувачам. Чи справді проміжний кеш на шляху це робить, не перевірялося.</p>
+  <h4>Чим загрожує</h4>
+  <p>Витік сесії чи персональної сторінки одного користувача іншим через CDN або проксі.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#5</code> Set-Cookie session, lab_token; Cache-Control: public, max-age=600</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Для відповідей, які встановлюють cookies або залежать від користувача, задавайте Cache-Control: private, no-store (або хоча б private). Публічні статичні файли кешуйте окремо, без Set-Cookie.</p>
+  <details><summary>nginx</summary><pre># Для динамічних сторінок із сесією:
+add_header Cache-Control &#34;private, no-store&#34; always;</pre></details>
+  <details><summary>PHP</summary><pre>session_cache_limiter(&#39;nocache&#39;);  // до session_start()</pre></details>
+  <div class="chips">
+<span class="chip">CWE-524</span><span class="chip">CWE-525</span><span class="chip">OWASP A04:2021 Insecure Design</span><span class="chip">ASVS 4.0.3 V8.2.1</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:N/A:N</code></div>  <div class="muted">Докладніше: <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cache-Control" rel="noopener noreferrer">https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cache-Control</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#web-content-caching" rel="noopener noreferrer">https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#web-content-caching</a></div>
+</article>
+<article class="card finding b-medium" id="f-67412987ba7ffe3a">
+  <div class="fhead">
+    <span class="sev sev-medium">Medium</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:N/A:N">CVSS 5.3</span>    <span class="chip">Виявлено</span>
+    <span class="chip">впевненість: середня</span>
+    <span class="chip">WEB-COOKIE-NO-HTTPONLY-SESSION</span>
+  </div>
+  <h3>13. Cookie сесії «session» доступна JavaScript (немає HttpOnly)</h3>
+  <div class="loc">http://127.0.0.1:8088/</div>
+  <p class="explain short">Скрипти на сторінці можуть прочитати схожу на сесійну cookie.</p>
+  <p class="explain simple">Без HttpOnly будь-який скрипт на сторінці може прочитати «перепустку» користувача. Якщо на сайті знайдеться XSS, зловмисник одразу вкраде сесію.</p>
+  <p class="explain technical">Set-Cookie session на http://127.0.0.1:8088/ без атрибута HttpOnly — document.cookie дає до неї доступ.</p>
+  <h4>Чим загрожує</h4>
+  <p>XSS перетворюється на викрадення акаунтів.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#5</code> http://127.0.0.1:8088/: Set-Cookie session=&lt;16 символів, значення не зберігається&gt;; без атрибутів</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Додайте атрибут HttpOnly до cookie сесії (JavaScript їй не потрібен).</p>
+  <div class="chips">
+<span class="chip">CWE-1004</span><span class="chip">ASVS 4.0.3 V3.4.2</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:N/A:N</code></div></article>
+<article class="card finding b-medium" id="f-936e269b1865b3b8">
+  <div class="fhead">
+    <span class="sev sev-medium">Medium</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N">CVSS 5.3</span>    <span class="chip">Виявлено</span>
+    <span class="chip">впевненість: висока</span>
+    <span class="chip">WEB-DEBUG-ERROR-PAGE</span>
+  </div>
+  <h3>14. Сторінка помилки розкриває налагоджувальну інформацію (Django (DEBUG = True))</h3>
+  <div class="loc">http://127.0.0.1:8088/sa9301cc5ca8.html</div>
+  <p class="explain short">На запит неіснуючої сторінки сайт показує налагоджувальну сторінку Django (DEBUG = True).</p>
+  <p class="explain simple">Замість простого «Сторінку не знайдено» сайт показує внутрішню технічну сторінку: маршрути, шляхи до файлів, іноді налаштування й фрагменти коду. Це робоча підказка для нападника.</p>
+  <p class="explain technical">GET випадкової неіснуючої адреси повернув сторінку з ознаками Django (DEBUG = True) (трасування стеку, список маршрутів чи налаштувань). Режим налагодження на робочому сервері часто розкриває й змінні середовища.</p>
+  <h4>Чим загрожує</h4>
+  <p>Розкриття внутрішньої будови й конфігурації застосунку.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#6</code> GET /sa9301cc5ca8.html → HTTP 404: сторінка налагодження Django (DEBUG = True)</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Вимкніть режим налагодження й налаштуйте власні сторінки помилок 404 і 500 без технічних подробиць.</p>
+  <details><summary>django</summary><pre>DEBUG = False</pre></details>
+  <details><summary>laravel</summary><pre>APP_DEBUG=false</pre></details>
+  <details><summary>flask</summary><pre>app.run(debug=False)</pre></details>
+  <div class="chips">
+<span class="chip">CWE-209</span><span class="chip">CWE-489</span><span class="chip">OWASP A05:2021 Security Misconfiguration</span><span class="chip">ASVS 4.0.3 V7.4.1</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N</code></div>  <div class="muted">Докладніше: <a href="https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html" rel="noopener noreferrer">https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html</a></div>
+</article>
+<article class="card finding b-medium" id="f-20a189589bd78b2d">
+  <div class="fhead">
+    <span class="sev sev-medium">Medium</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N">CVSS 5.3</span>    <span class="chip">Виявлено</span>
+    <span class="chip">впевненість: висока</span>
+    <span class="chip">WEB-DIR-LISTING</span>
+  </div>
+  <h3>15. Увімкнено перелік файлів у теці /static/</h3>
+  <div class="loc">http://127.0.0.1:8088/static/</div>
+  <p class="explain short">Адреса /static/ показує перелік усіх файлів у теці.</p>
+  <p class="explain simple">Будь-хто бачить, які файли лежать у цій теці, — зокрема ті, на які немає посилань на сайті (чернетки, копії, вивантаження).</p>
+  <p class="explain technical">GET /static/ повернув автоматичну сторінку «Index of». Перелік файлів ми не зберігали й не відкривали — лише впізнали заголовок сторінки (прочитано перші 4 КБ).</p>
+  <h4>Чим загрожує</h4>
+  <p>Пошук прихованих файлів і резервних копій без підбору назв.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#66</code> GET /static/ → сторінка «Index of /static/» (перелік файлів не зберігаю)</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Вимкніть автоматичний перелік файлів на веб-сервері.</p>
+  <details><summary>nginx</summary><pre>autoindex off;</pre></details>
+  <details><summary>Apache</summary><pre>Options -Indexes</pre></details>
+  <div class="chips">
+<span class="chip">CWE-548</span><span class="chip">OWASP A05:2021 Security Misconfiguration</span><span class="chip">ASVS 4.0.3 V14.3.3</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N</code></div>  <div class="muted">Докладніше: <a href="https://cwe.mitre.org/data/definitions/548.html" rel="noopener noreferrer">https://cwe.mitre.org/data/definitions/548.html</a></div>
+</article>
+<article class="card finding b-medium" id="f-df7eb84e910eb7ed">
+  <div class="fhead">
+    <span class="sev sev-medium">Medium</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:L/A:N">CVSS 4.3</span>    <span class="chip">Виявлено</span>
+    <span class="chip">впевненість: висока</span>
+    <span class="chip">WEB-HDR-CLICKJACKING</span>
+  </div>
+  <h3>16. Немає захисту від clickjacking</h3>
+  <div class="loc">http://127.0.0.1:8088/</div>
+  <p class="explain short">Сторінку можна непомітно вбудувати в чужий сайт.</p>
+  <p class="explain simple">Чужий сайт може вбудувати вашу сторінку в прозоре вікно й змусити людину натиснути кнопку на вашому сайті («Підтвердити», «Видалити»), думаючи, що вона клікає щось інше.</p>
+  <p class="explain technical">На http://127.0.0.1:8088/ немає ні X-Frame-Options, ні CSP frame-ancestors — сторінку можна вбудувати в &lt;iframe&gt; на будь-якому домені.</p>
+  <h4>Чим загрожує</h4>
+  <p>Користувачі можуть виконати дії на сайті, не розуміючи цього.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#5</code> http://127.0.0.1:8088/ → немає X-Frame-Options і frame-ancestors</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Додайте X-Frame-Options: SAMEORIGIN (або в CSP: frame-ancestors &#39;self&#39;).</p>
+  <details><summary>nginx</summary><pre>add_header X-Frame-Options &#34;SAMEORIGIN&#34; always;</pre></details>
+  <details><summary>Apache</summary><pre>Header always set X-Frame-Options &#34;SAMEORIGIN&#34;</pre></details>
+  <div class="chips">
+<span class="chip">CWE-1021</span><span class="chip">OWASP A05:2021 Security Misconfiguration</span><span class="chip">ASVS 4.0.3 V14.4.7</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:L/A:N</code></div>  <div class="muted">Докладніше: <a href="https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html" rel="noopener noreferrer">https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html</a></div>
+</article>
+<article class="card finding b-medium" id="f-74230966d0c4541a">
+  <div class="fhead">
+    <span class="sev sev-medium">Medium</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:L/A:N">CVSS 4.2</span>    <span class="chip">Підтверджено</span>
+    <span class="chip">впевненість: висока</span>
+    <span class="chip">WEB-HTTP-NO-REDIRECT</span>
+  </div>
+  <h3>17. HTTP не перенаправляє на HTTPS</h3>
+  <div class="loc">http://127.0.0.1:8088/</div>
+  <p class="explain short">Сайт віддає сторінки через незашифрований http:// замість перенаправлення на https://.</p>
+  <p class="explain simple">Якщо людина введе адресу без «https://» або перейде за старим посиланням, вона потрапить на незахищену версію сайту. Там її дані не зашифровані, а зловмисник у публічному Wi‑Fi може підмінити сторінку.</p>
+  <p class="explain technical">GET http://127.0.0.1:8088/ повернув 200 без редиректу на HTTPS. Перший запит відвідувача відкритий для атаки посередині (SSL stripping), доки сайт не перенаправляє на HTTPS і не має HSTS.</p>
+  <h4>Чим загрожує</h4>
+  <p>Перехоплення або підміна сторінки для частини відвідувачів, особливо в публічних мережах.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#5</code> GET http://127.0.0.1:8088/ → 200 без редиректу на HTTPS</li><li><code>http#25</code> повторно: GET http://127.0.0.1:8088/ → 200</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Налаштуйте постійний редирект (301) з http:// на https:// для всіх адрес сайту.</p>
+  <details><summary>nginx</summary><pre>server {
+    listen 80;
+    server_name 127.0.0.1:8088;
+    return 301 https://$host$request_uri;
+}</pre></details>
+  <details><summary>Apache</summary><pre>&lt;VirtualHost *:80&gt;
+    ServerName 127.0.0.1:8088
+    Redirect permanent / https://127.0.0.1:8088/
+&lt;/VirtualHost&gt;</pre></details>
+  <details><summary>Cloudflare</summary><pre>SSL/TLS → Edge Certificates → увімкніть «Always Use HTTPS».</pre></details>
+  <div class="chips">
+<span class="chip">CWE-319</span><span class="chip">OWASP A02:2021 Cryptographic Failures</span><span class="chip">ASVS 4.0.3 V9.1.1</span><span class="chip">ATT&amp;CK T1557 Adversary-in-the-Middle</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:L/A:N</code></div>  <div class="muted">Докладніше: <a href="https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html" rel="noopener noreferrer">https://cheatsheetseries.owasp.org/cheatsheets/Transport_Layer_Security_Cheat_Sheet.html</a></div>
+</article>
+<article class="card finding b-medium" id="f-7f3632c4dd8b3465">
+  <div class="fhead">
+    <span class="sev sev-medium">Medium</span>
+    <span class="chip">Виявлено</span>
+    <span class="chip">впевненість: середня</span>
+    <span class="chip">WEB-TECH-EOL</span>
+  </div>
+  <h3>18. PHP 5.6.40 більше не отримує оновлень безпеки</h3>
+  <div class="loc">http://127.0.0.1:8088/</div>
+  <p class="explain short">Сервер повідомляє про PHP 5.6.40 — гілку, підтримку якої припинено (PHP 8.1 — з 31.12.2025, старіші — раніше).</p>
+  <p class="explain simple">Розробники PHP більше не випускають виправлень для цієї версії. Нові вразливості, які знаходять щомісяця, в ній уже ніколи не закриють.</p>
+  <p class="explain technical">Версію взято з банера сервера (заголовки Server/X-Powered-By або мітка generator). Банер може бути застарілим чи навмисно зміненим, а дистрибутиви (Debian, RHEL) іноді переносять виправлення в старі версії — тому впевненість середня. Підтримку припинено: PHP 8.1 — з 31.12.2025, старіші — раніше.</p>
+  <h4>Чим загрожує</h4>
+  <p>Накопичення невиправлених вразливостей; частина з них — віддалене виконання коду.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#5</code> PHP 5.6.40 — заголовок x-powered-by</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Плануйте оновлення до підтримуваної гілки. Поки його немає, приховайте точну версію з банерів (expose_php = Off, ServerTokens Prod, server_tokens off) — це не захист, але ускладнює автоматичний пошук жертв.</p>
+  <details><summary>PHP</summary><pre>; php.ini
+expose_php = Off</pre></details>
+  <div class="chips">
+<span class="chip">CWE-1104</span><span class="chip">OWASP A06:2021 Vulnerable and Outdated Components</span><span class="chip">ASVS 4.0.3 V14.2.1</span>  </div>
+  <div class="muted">Докладніше: <a href="https://endoflife.date/" rel="noopener noreferrer">https://endoflife.date/</a>, <a href="https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/" rel="noopener noreferrer">https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/</a></div>
+</article>
+<article class="card finding b-low" id="f-18c357bf72df9ee5">
+  <div class="fhead">
+    <span class="sev sev-low">Low</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:N/I:L/A:N">CVSS 3.1</span>    <span class="chip">Виявлено</span>
+    <span class="chip">впевненість: середня</span>
+    <span class="chip">WEB-COOKIE-NO-SAMESITE-SESSION</span>
+  </div>
+  <h3>19. Cookie сесії «session» без атрибута SameSite</h3>
+  <div class="loc">http://127.0.0.1:8088/</div>
+  <p class="explain short">Для сесійної cookie не задано, чи можна надсилати її із запитами з інших сайтів.</p>
+  <p class="explain simple">SameSite не дає чужим сайтам виконувати дії від імені вашого користувача (атака CSRF). Більшість браузерів уже типово ставлять Lax, але не всі — краще задати явно.</p>
+  <p class="explain technical">Set-Cookie session без SameSite; поведінка залежить від браузера (Chromium типово Lax, частина інших — ні).</p>
+  <h4>Чим загрожує</h4>
+  <p>Підвищений ризик CSRF у частини користувачів.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#5</code> http://127.0.0.1:8088/: Set-Cookie session=&lt;16 символів, значення не зберігається&gt;; без атрибутів</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Додайте SameSite=Lax (або Strict, якщо сайт не потребує входу за посиланнями з інших сайтів).</p>
+  <div class="chips">
+<span class="chip">CWE-1275</span><span class="chip">ASVS 4.0.3 V3.4.3</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:N/I:L/A:N</code></div></article>
+<article class="card finding b-low" id="f-91338009e2df7bb3">
+  <div class="fhead">
+    <span class="sev sev-low">Low</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N">CVSS 3.1</span>    <span class="chip">Виявлено</span>
+    <span class="chip">впевненість: висока</span>
+    <span class="chip">WEB-HDR-CSP-MISSING</span>
+  </div>
+  <h3>20. Немає політики безпеки вмісту (CSP)</h3>
+  <div class="loc">http://127.0.0.1:8088/</div>
+  <p class="explain short">Сайт не обмежує, звідки браузер може завантажувати скрипти й інші ресурси.</p>
+  <p class="explain simple">CSP — це список «дозволених джерел» для скриптів. Якщо на сайті знайдеться дірка типу XSS, CSP часто не дасть зловмиснику виконати свій код. Без неї в сайту немає цієї «другої лінії оборони».</p>
+  <p class="explain technical">Відповідь http://127.0.0.1:8088/ не містить Content-Security-Policy. CSP — це додатковий захист (defense in depth) від XSS і вбудовування стороннього коду; сама по собі її відсутність ще не вразливість.</p>
+  <h4>Чим загрожує</h4>
+  <p>Будь-яка XSS стає повноцінною атакою — крадіжка сесій, підміна вмісту, фішинг від імені сайту.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#5</code> http://127.0.0.1:8088/ → заголовка немає</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Почніть із заголовка Content-Security-Policy-Report-Only, щоб побачити, що зламається, і лише потім увімкніть політику. Стартовий варіант: default-src &#39;self&#39;; object-src &#39;none&#39;; base-uri &#39;self&#39;; frame-ancestors &#39;self&#39;</p>
+  <details><summary>nginx</summary><pre>add_header Content-Security-Policy &#34;default-src &#39;self&#39;; object-src &#39;none&#39;; base-uri &#39;self&#39;; frame-ancestors &#39;self&#39;&#34; always;</pre></details>
+  <details><summary>Apache</summary><pre>Header always set Content-Security-Policy &#34;default-src &#39;self&#39;; object-src &#39;none&#39;; base-uri &#39;self&#39;; frame-ancestors &#39;self&#39;&#34;</pre></details>
+  <div class="chips">
+<span class="chip">CWE-693</span><span class="chip">OWASP A05:2021 Security Misconfiguration</span><span class="chip">ASVS 4.0.3 V14.4.3</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N</code></div>  <div class="muted">Докладніше: <a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP" rel="noopener noreferrer">https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html" rel="noopener noreferrer">https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html</a></div>
+</article>
+<article class="card finding b-low" id="f-2dc35447060d9f0a">
+  <div class="fhead">
+    <span class="sev sev-low">Low</span>
+<span class="chip" title="CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:N/I:L/A:N">CVSS 3.1</span>    <span class="chip">Виявлено</span>
+    <span class="chip">впевненість: висока</span>
+    <span class="chip">WEB-HDR-XCTO-MISSING</span>
+  </div>
+  <h3>21. Немає X-Content-Type-Options: nosniff</h3>
+  <div class="loc">http://127.0.0.1:8088/</div>
+  <p class="explain short">Браузер може «вгадувати» тип файлів замість того, щоб довіряти серверу.</p>
+  <p class="explain simple">Без цього заголовка браузер у деяких випадках може виконати як скрипт файл, який на сайті вважався текстом чи картинкою (наприклад, завантажений користувачем).</p>
+  <p class="explain technical">На http://127.0.0.1:8088/ X-Content-Type-Options відсутній або не дорівнює nosniff (отримано: відсутній).</p>
+  <h4>Чим загрожує</h4>
+  <p>Полегшує атаки через завантажені файли (MIME sniffing).</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#5</code> http://127.0.0.1:8088/ → значення: відсутнє</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Додайте X-Content-Type-Options: nosniff до всіх відповідей.</p>
+  <details><summary>nginx</summary><pre>add_header X-Content-Type-Options &#34;nosniff&#34; always;</pre></details>
+  <details><summary>Apache</summary><pre>Header always set X-Content-Type-Options &#34;nosniff&#34;</pre></details>
+  <div class="chips">
+<span class="chip">CWE-693</span><span class="chip">ASVS 4.0.3 V14.4.4</span>  </div>
+<div class="muted"><code>CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:N/I:L/A:N</code></div></article>
+<article class="card finding b-low" id="f-030de0e2e943b3f2">
+  <div class="fhead">
+    <span class="sev sev-low">Low</span>
+    <span class="chip">Виявлено</span>
+    <span class="chip">впевненість: висока</span>
+    <span class="chip">WEB-JWT-LONG-LIFETIME</span>
+  </div>
+  <h3>22. JWT без обмеження строку дії</h3>
+  <div class="loc">http://127.0.0.1:8088/ (cookie lab_token)</div>
+  <p class="explain short">JWT у cookie lab_token: без строку дії (немає exp).</p>
+  <p class="explain simple">Якщо токен украдуть, ним можна користуватися, доки він дійсний. Токен без строку дії (або на місяці) — як ключ від дверей, що ніколи не змінюють замок.</p>
+  <p class="explain technical">Поле exp відсутнє або строк дії перевищує 30 днів (без строку дії (немає exp)). JWT зазвичай неможливо відкликати до закінчення строку без окремого списку відкликаних токенів.</p>
+  <h4>Чим загрожує</h4>
+  <p>Довготривалий доступ з викраденим токеном.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#5</code> cookie lab_token: JWT, alg=none, поля: role, sub</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Задавайте короткий exp (хвилини чи години) для токена доступу й використовуйте окремий refresh-токен із можливістю відкликання.</p>
+  <details><summary>python</summary><pre>payload = {&#34;sub&#34;: user_id, &#34;exp&#34;: datetime.now(UTC) + timedelta(minutes=30)}</pre></details>
+  <div class="chips">
+<span class="chip">CWE-613</span><span class="chip">OWASP A07:2021 Identification and Authentication Failures</span><span class="chip">ASVS 4.0.3 V3.3.1</span>  </div>
+  <div class="muted">Докладніше: <a href="https://www.rfc-editor.org/rfc/rfc7519#section-4.1.4" rel="noopener noreferrer">https://www.rfc-editor.org/rfc/rfc7519#section-4.1.4</a>, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html" rel="noopener noreferrer">https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html</a></div>
+</article>
+<article class="card finding b-low" id="f-7449e3ca67e94854">
+  <div class="fhead">
+    <span class="sev sev-low">Low</span>
+    <span class="chip">Виявлено</span>
+    <span class="chip">впевненість: низька</span>
+    <span class="chip">WEB-METHODS-DANGEROUS</span>
+  </div>
+  <h3>23. Сервер оголошує методи, що змінюють дані: PUT, DELETE, TRACE</h3>
+  <div class="loc">http://127.0.0.1:8088/</div>
+  <p class="explain short">У відповідь на OPTIONS сервер перелічує методи PUT, DELETE, TRACE (Allow: GET, HEAD, OPTIONS, PUT, DELETE, TRACE).</p>
+  <p class="explain simple">Сервер повідомляє, що приймає не лише звичайні запити на читання, а й команди «завантажити» чи «видалити» файл. Найчастіше це просто зайвий рядок у налаштуваннях, але якщо такі методи справді працюють без входу — сторонній може змінити вміст сайту.</p>
+  <p class="explain technical">Заголовок Allow: GET, HEAD, OPTIONS, PUT, DELETE, TRACE. Ми надіслали лише OPTIONS; самі методи (PUT, DELETE, TRACE) не надсилалися — це заборонено правилами аудиту, тому чи вони виконуються, невідомо (впевненість низька). TRACE дозволяє атаку Cross-Site Tracing у старих клієнтах; PUT/DELETE/WebDAV — зміну файлів, якщо немає автентифікації.</p>
+  <h4>Чим загрожує</h4>
+  <p>Від нуля (метод оголошено, але відхиляється) до зміни чи видалення файлів сайту.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#8</code> OPTIONS → Allow: GET, HEAD, OPTIONS, PUT, DELETE, TRACE</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Дозвольте лише потрібні методи (зазвичай GET, HEAD, POST) і вимкніть TRACE та WebDAV, якщо вони не використовуються.</p>
+  <details><summary>nginx</summary><pre>if ($request_method !~ ^(GET|HEAD|POST)$) { return 405; }</pre></details>
+  <details><summary>Apache</summary><pre>TraceEnable off
+&lt;LimitExcept GET HEAD POST&gt;
+    Require all denied
+&lt;/LimitExcept&gt;</pre></details>
+  <div class="chips">
+<span class="chip">CWE-650</span><span class="chip">CWE-16</span><span class="chip">OWASP A05:2021 Security Misconfiguration</span><span class="chip">ASVS 4.0.3 V14.5.1</span>  </div>
+  <div class="muted">Докладніше: <a href="https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/06-Test_HTTP_Methods" rel="noopener noreferrer">https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/06-Test_HTTP_Methods</a></div>
+</article>
+<article class="card finding b-low" id="f-01ebcda41808a36e">
+  <div class="fhead">
+    <span class="sev sev-low">Low</span>
+    <span class="chip">Виявлено</span>
+    <span class="chip">впевненість: висока</span>
+    <span class="chip">WEB-SRI-MISSING</span>
+  </div>
+  <h3>24. Сторонні скрипти без перевірки цілісності (SRI)</h3>
+  <div class="loc">http://127.0.0.1:8088/</div>
+  <p class="explain short">1 сторонніх скриптів чи стилів підключено без атрибута integrity (cdn.example.invalid).</p>
+  <p class="explain simple">Сайт завантажує код з чужих серверів (cdn.example.invalid). Якщо такий сервер зламають або підмінять файл, шкідливий код одразу запрацює на вашому сайті. Атрибут integrity — це «пломба»: браузер перевірить, що файл не змінився, і не виконає підмінений.</p>
+  <p class="explain technical">Елементи script/link rel=stylesheet зі сторонніх доменів без атрибута integrity: https://cdn.example.invalid/analytics.js. Subresource Integrity (SRI) порівнює SHA-384-хеш завантаженого файлу з очікуваним і блокує невідповідність. Для бібліотек з фіксованою версією на CDN це безкоштовний захист від компрометації постачальника.</p>
+  <h4>Чим загрожує</h4>
+  <p>Компрометація CDN чи стороннього сервісу дає виконання коду на всіх сторінках сайту: крадіжка даних форм, сесій, підміна платіжних реквізитів (атаки на кшталт Magecart).</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#5</code> 1 сторонніх скриптів/стилів без integrity</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Для кожного стороннього файлу з фіксованою версією додайте integrity=&#34;sha384-…&#34; і crossorigin=&#34;anonymous&#34;. Хеш показують самі CDN (cdnjs, jsDelivr) або його можна порахувати командою нижче. Для файлів, що змінюються (аналітика, віджети), SRI неможливий — для них обмежте джерела суворою Content-Security-Policy.</p>
+  <details><summary>html</summary><pre>&lt;script src=&#34;https://cdn.example/lib-1.2.3.min.js&#34;
+        integrity=&#34;sha384-ХЕШ_ФАЙЛУ&#34;
+        crossorigin=&#34;anonymous&#34;&gt;&lt;/script&gt;</pre></details>
+  <details><summary>shell</summary><pre># Порахувати хеш для integrity:
+curl -s https://cdn.example/lib-1.2.3.min.js | openssl dgst -sha384 -binary | openssl base64 -A</pre></details>
+  <div class="chips">
+<span class="chip">CWE-353</span><span class="chip">CWE-829</span><span class="chip">OWASP A08:2021 Software and Data Integrity Failures</span><span class="chip">ASVS 4.0.3 V14.2.3</span><span class="chip">ATT&amp;CK T1195.002 Compromise Software Supply Chain</span>  </div>
+  <div class="muted">Докладніше: <a href="https://developer.mozilla.org/en-US/docs/Web/Security/Subresource_Integrity" rel="noopener noreferrer">https://developer.mozilla.org/en-US/docs/Web/Security/Subresource_Integrity</a>, <a href="https://www.w3.org/TR/SRI/" rel="noopener noreferrer">https://www.w3.org/TR/SRI/</a></div>
+</article>
+<article class="card finding b-info" id="f-77953205a2337f66">
+  <div class="fhead">
+    <span class="sev sev-info">Info</span>
+    <span class="chip">Виявлено</span>
+    <span class="chip">впевненість: висока</span>
+    <span class="chip">WEB-HDR-PERMISSIONS-POLICY-MISSING</span>
+  </div>
+  <h3>25. Не задано Permissions-Policy</h3>
+  <div class="loc">http://127.0.0.1:8088/</div>
+  <p class="explain short">Сайт не обмежує доступ сторінки до камери, мікрофона, геолокації тощо.</p>
+  <p class="explain simple">Цей заголовок дозволяє заборонити сторінці (і вбудованим у неї чужим скриптам) просити доступ до камери, мікрофона чи геолокації. Без нього діють типові правила браузера.</p>
+  <p class="explain technical">Permissions-Policy відсутній; можливості браузера не обмежено політикою сайту.</p>
+  <h4>Чим загрожує</h4>
+  <p>Мінімальний.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#5</code> http://127.0.0.1:8088/ → заголовка немає</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Додайте, наприклад: Permissions-Policy: camera=(), microphone=(), geolocation=()</p>
+  <details><summary>nginx</summary><pre>add_header Permissions-Policy &#34;camera=(), microphone=(), geolocation=()&#34; always;</pre></details>
+</article>
+<article class="card finding b-info" id="f-3931d13c3ca7bcf4">
+  <div class="fhead">
+    <span class="sev sev-info">Info</span>
+    <span class="chip">Виявлено</span>
+    <span class="chip">впевненість: висока</span>
+    <span class="chip">WEB-HDR-REFERRER-MISSING</span>
+  </div>
+  <h3>26. Не задано Referrer-Policy</h3>
+  <div class="loc">http://127.0.0.1:8088/</div>
+  <p class="explain short">Сайт не задає явної політики передачі адреси сторінки іншим сайтам.</p>
+  <p class="explain simple">Сучасні браузери й так обрізають адресу сторінки при переходах на інші сайти, тож ризик невеликий. Явна політика гарантує таку поведінку в усіх браузерах.</p>
+  <p class="explain technical">Referrer-Policy відсутній; діє типова поведінка браузера (зазвичай strict-origin-when-cross-origin).</p>
+  <h4>Чим загрожує</h4>
+  <p>Мінімальний.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#5</code> http://127.0.0.1:8088/ → заголовка немає</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Додайте Referrer-Policy: strict-origin-when-cross-origin.</p>
+  <details><summary>nginx</summary><pre>add_header Referrer-Policy &#34;strict-origin-when-cross-origin&#34; always;</pre></details>
+  <details><summary>Apache</summary><pre>Header always set Referrer-Policy &#34;strict-origin-when-cross-origin&#34;</pre></details>
+  <div class="chips">
+<span class="chip">ASVS 4.0.3 V14.4.6</span>  </div>
+</article>
+<article class="card finding b-info" id="f-049c7e627342e449">
+  <div class="fhead">
+    <span class="sev sev-info">Info</span>
+    <span class="chip">Виявлено</span>
+    <span class="chip">впевненість: висока</span>
+    <span class="chip">WEB-HDR-VERSION-DISCLOSURE</span>
+  </div>
+  <h3>27. Сервер повідомляє версії програм</h3>
+  <div class="loc">http://127.0.0.1:8088/</div>
+  <p class="explain short">Заголовки відповіді розкривають програмне забезпечення і його версії: Server: uvicorn, LabServer/1.0; x-powered-by: PHP/5.6.40.</p>
+  <p class="explain simple">Сайт сам повідомляє, на якому ПЗ працює і якої версії. Саме по собі це не дірка, але так зловмиснику легше підібрати відому атаку саме під вашу версію.</p>
+  <p class="explain technical">Server: uvicorn, LabServer/1.0; x-powered-by: PHP/5.6.40. Розкриття версій спрощує розвідку; справжня небезпека — у вразливій версії, яку варто звірити з базами CVE.</p>
+  <h4>Чим загрожує</h4>
+  <p>Полегшує підготовку атаки.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#5</code> http://127.0.0.1:8088/ → Server: uvicorn, LabServer/1.0; x-powered-by: PHP/5.6.40</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Приховайте версії в заголовках Server і X-Powered-By та регулярно оновлюйте ПЗ.</p>
+  <details><summary>nginx</summary><pre>server_tokens off;</pre></details>
+  <details><summary>Apache</summary><pre>ServerTokens Prod
+ServerSignature Off</pre></details>
+  <details><summary>PHP</summary><pre>expose_php = Off   ; у php.ini</pre></details>
+  <div class="chips">
+<span class="chip">CWE-200</span><span class="chip">ASVS 4.0.3 V14.3.3</span>  </div>
+</article>
+<article class="card finding b-info" id="f-05e363ae73f341d4">
+  <div class="fhead">
+    <span class="sev sev-info">Info</span>
+    <span class="chip">Виявлено</span>
+    <span class="chip">впевненість: висока</span>
+    <span class="chip">WEB-TECH-INVENTORY</span>
+  </div>
+  <h3>28. Виявлені технології</h3>
+  <div class="loc">http://127.0.0.1:8088/</div>
+  <p class="explain short">Сайт використовує: PHP 5.6.40, jQuery 1.12.4.</p>
+  <p class="explain simple">Це не вразливість, а перелік того, з чого зроблено сайт. Він допомагає стежити за оновленнями: кожну з цих технологій варто тримати на актуальній версії.</p>
+  <p class="explain technical">Визначено пасивно — за заголовками, міткою generator, адресами скриптів і cookies. Повне зіставлення всіх версій з базою вразливостей (OSV) буде на етапі перевірки залежностей.</p>
+  <h4>Чим загрожує</h4>
+  <p>Немає прямої загрози.</p>
+  <h4>Доказ</h4>
+  <ul class="evidence">
+<li><code>http#5</code> PHP 5.6.40 (заголовок x-powered-by); jQuery 1.12.4 (адреса http://127.0.0.1:8088/static/jquery-1.12.4.min.js)</li>  </ul>
+  <h4>Як виправити</h4>
+  <p>Ведіть список компонентів сайту й оновлюйте їх; приховайте точні версії з банерів.</p>
+  <div class="muted">Докладніше: <a href="https://owasp.org/www-project-dependency-track/" rel="noopener noreferrer">https://owasp.org/www-project-dependency-track/</a></div>
+</article>
+
+<section class="card">
+  <h2>Що вже добре</h2>
+  <ul class="plain"><li>Cookies без зауважень: lab_token <span class="muted">— Cookies</span></li><li>/safe-search (параметр «q»): введений текст повертається, але спецсимволи екрануються <span class="muted">— Відбитий XSS (безпечний маркер)</span></li><li>/safe-go (параметр «url»): на чужу адресу не перенаправляє <span class="muted">— Open redirect (безпечний маркер)</span></li></ul>
+</section>
+
+<section class="card">
+  <h2>Що не вдалося перевірити</h2>
+  <ul class="plain"><li><b>DMARC — політика проти підробки листів</b>: Поштові записи перевіряються для доменів, а не для IP-адрес чи localhost</li><li><b>SPF — дозволені відправники пошти</b>: Поштові записи перевіряються для доменів, а не для IP-адрес чи localhost</li><li><b>Змішаний вміст (HTTP на HTTPS-сторінці)</b>: Сторінка працює не через HTTPS — змішаного вмісту тут не буває</li><li><b>Висячі CNAME (subdomain takeover)</b>: Ціль — IP-адреса або localhost, CNAME-записів у неї немає</li><li><b>TLS і сертифікат</b>: Ціль вказано як http:// — TLS для неї не перевіряється</li><li><b>Cookies</b>: Сайт працює лише по HTTP — прапорець Secure для cookies не оцінюється</li><li><b>SRI для сторонніх скриптів і стилів</b>: Сторінка завантажує ресурси з адрес поза межами перевірки (лише згадую): cdn.example.invalid</li><li><b>Кешування сторінок із сесією</b>: Сторінки після входу не перевірялися — кешування там важливіше</li><li><b>Технології, застарілі версії й налагодження</b>: Зіставлення з CVE — за вбудованою таблицею популярних бібліотек; повна база вразливостей (OSV) з&#39;явиться в етапі 5</li><li><b>HTTP-методи</b>: Чи справді ці методи працюють, не перевірялось: їх надсилання заборонено</li><li><b>Відбитий XSS (безпечний маркер)</b>: Пропущено посилань і форм, що можуть змінювати дані (видалення, вихід, оплата, форми з паролем чи CSRF-токеном): 4</li><li><b>JWT-токени в cookies</b>: Токени, які видаються лише після входу, не перевірялися</li></ul>
+</section>
+
+<section class="card">
+  <h2>Як ми перевіряли</h2>
+  <p>
+    Безпечний активний режим за записаним дозволом власника: лише неруйнівні запити й безпечні докази,
+    без читання чи зміни даних.
+    Ліміт — 5.0 запитів на секунду і 4 одночасні з'єднання на хост.
+  </p>
+  <p>
+    Бал: 100 мінус штрафи (Critical −40, High −20, Medium −8, сумарно ≤ 40, Low −3, сумарно ≤ 15).
+    A ≥ 90, B ≥ 80, C ≥ 70, D ≥ 60, E ≥ 50, F &lt; 50. Жорсткі обмеження: Critical → F; High → не вище C;
+    немає HTTPS чи недійсний сертифікат → F; TLS 1.0/1.1 → не вище B. Серйозність окремих знахідок — CVSS 3.1.
+  </p>
+  <p>
+    Рівні доказу: <b>Виявлено</b> — є ознака; <b>Підтверджено</b> — два незалежні спостереження;
+    <b>Доведено</b> — мінімальний безпечний доказ (лише в активному режимі).
+  </p>
+</section>
+
+<section class="card">
+  <h2>Відтворюваність</h2>
+  <dl class="kv">
+    <dt>Інструмент</dt><dd>sec-auditor 0.1.0 (Python 3.12.10)</dd>
+    <dt>Ідентифікатор скану</dt><dd>20261128-165458-127.0.0.1_8088</dd>
+    <dt>Межі (scope)</dt><dd>127.0.0.1</dd>
+    <dt>Бюджет запитів</dt><dd>64 використано з 300</dd>
+    <dt>User-Agent</dt><dd>sec-auditor/0.1.0 (security assessment)</dd>
+    <dt>SHA-256 аудит-логу</dt><dd><code>f4268c3e7b28324a8ec81b8606d2ac570933cec7d9d747d478e8c247211c75e6</code></dd>
+    <dt>Голова ланцюжка</dt><dd><code>51766280dc69205b23b8cf3ed01f2c8fd96da760269f2f6b183b01b608dbcede</code></dd>
+    <dt>Дозволи</dt><dd><ul class="perm"><li>127.0.0.1: не потрібен — цей комп&#39;ютер</li>    </ul>
+    <p class="muted">Програма не може перевірити справжність листа-дозволу; відповідальність за нього несе виконавець перевірки.</p>
+</dd>
+  </dl>
+</section>
+
+<footer>
+  Звіт описує стан на момент перевірки. Пасивна перевірка — це погляд ззовні, вона не замінює повного
+  тестування на проникнення. sec-auditor лише знаходить і пояснює проблеми: нічого не експлуатує,
+  не підбирає паролі й не змінює дані. Використовуйте лише для власних систем або з дозволу власника.
+</footer>
+</div>
+<script>(function () {
+  "use strict";
+  var body = document.body;
+  function setLevel(level) {
+    body.classList.remove("lvl-short", "lvl-simple", "lvl-technical");
+    body.classList.add("lvl-" + level);
+    document.querySelectorAll("[data-level]").forEach(function (b) {
+      b.setAttribute("aria-pressed", b.getAttribute("data-level") === level ? "true" : "false");
+    });
+  }
+  document.querySelectorAll("[data-level]").forEach(function (b) {
+    b.addEventListener("click", function () { setLevel(b.getAttribute("data-level")); });
+  });
+  var info = document.getElementById("toggle-info");
+  if (info) {
+    info.addEventListener("click", function () {
+      var hidden = body.classList.toggle("hide-info");
+      info.setAttribute("aria-pressed", hidden ? "false" : "true");
+    });
+  }
+  // Перед друком (або збереженням у PDF) розгортаємо всі інструкції з виправлення.
+  window.addEventListener("beforeprint", function () {
+    document.querySelectorAll("details").forEach(function (d) { d.open = true; });
+  });
+})();
+</script>
+</body>
+</html>

@@ -301,6 +301,31 @@ input:not([type="checkbox"]):not([type="range"]):not([type="file"]), .wizard tex
 .permit dl.kv { margin: 8px 0 0; }
 .pill-bad { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
 
+/* --- доступ з телефона --- */
+.small { font-size: 0.84rem; }
+.remote-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.remote-head > button { flex: none; }
+.remote-steps { padding-left: 20px; margin: 12px 0; }
+.remote-steps li { margin-bottom: 10px; }
+.remote-steps code { word-break: break-all; }
+.pair-code { display: inline-block; font-family: var(--mono); font-size: 1.5rem; font-weight: 700; letter-spacing: 0.08em; padding: 2px 10px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); }
+.pair-check { font-family: var(--mono); font-weight: 700; font-size: 1.1rem; padding: 0 6px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); }
+.remote-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; margin: 8px 0; word-break: break-word; }
+.remote-item.pending { border-color: var(--warn); background: var(--warn-soft); }
+.remote-actions { display: flex; gap: 6px; flex-wrap: wrap; flex: none; }
+.live-dot.warn { background: var(--warn); }
+.phone-banner { max-width: 1040px; margin: 0 auto 12px; padding: 8px 12px; border-radius: 9px; background: var(--accent-soft); font-size: 0.86rem; }
+.via-lan .pc-only { display: none !important; }
+
+/* --- сторінка спарювання телефона --- */
+.pair-page main { display: flex; justify-content: center; align-items: flex-start; min-height: 100vh; padding: 28px 16px; }
+.pair { width: 100%; max-width: 420px; }
+.pair .brand { padding: 0 0 14px; }
+.pair label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; color: var(--muted); font-size: 0.9rem; }
+.pair #pair-code { font-family: var(--mono); font-size: 1.4rem; letter-spacing: 0.15em; text-align: center; }
+.pair button.big { width: 100%; justify-content: center; }
+.pair .pair-code { font-size: 2rem; }
+
 /* --- вузькі екрани --- */
 @media (max-width: 900px) {
   /* minmax(0, 1fr): інакше ширина рядка кнопок навігації розпирає всю сторінку. */
@@ -321,6 +346,33 @@ input:not([type="checkbox"]):not([type="range"]):not([type="file"]), .wizard tex
   .form-grid { grid-template-columns: 1fr; }
   .permit { grid-template-columns: 1fr; }
   .permit .p-actions { justify-content: flex-start; }
+}
+/* Телефон: навігація — рядок іконок (підписи лишаються для читачів екрана), більші кнопки. */
+@media (max-width: 560px) {
+  main { padding: 12px; }
+  .brand .tagline, .brand #version { display: none; }
+  .nav { padding: 8px; gap: 6px; }
+  .nav nav { gap: 2px; }
+  .nav nav button { flex: 1 0 auto; justify-content: center; padding: 9px 8px; min-height: 42px; }
+  .nav nav button > span:not(.live-dot) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #screen-chat.active { height: calc(100vh - 112px); height: calc(100dvh - 112px); }
+  .via-lan #screen-chat.active { height: calc(100vh - 156px); height: calc(100dvh - 156px); }
+  .phone-banner { padding: 6px 10px; margin-bottom: 8px; font-size: 0.8rem; }
+  .msg { max-width: 94%; }
+  .quick { gap: 8px; }
+  .card { padding: 14px; }
+  .page-head { flex-direction: column; gap: 8px; }
+  .hero { gap: 14px; }
+  .grade-big { width: 84px; height: 84px; border-radius: 18px; }
+  .grade-big .letter { font-size: 2.5rem; }
+  .kv { grid-template-columns: 1fr; gap: 2px; }
+  .kv dd { margin-bottom: 8px; }
+  .toolbar { padding: 10px 12px; gap: 10px; }
+  .checklist .cnote { display: none; }
+  .remote-head, .remote-item { flex-direction: column; align-items: stretch; }
+  .msg .actions button, .composer button, .h-actions button, .remote-actions button { min-height: 40px; }
+  /* 16px: інакше iOS збільшує сторінку, коли торкаєшся поля введення */
+  input, select, textarea { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .live-dot, .st-running { animation: none; }

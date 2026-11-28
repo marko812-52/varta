@@ -24,6 +24,7 @@ from sec_auditor import __version__
 from sec_auditor.config import MAX_RATE_PER_HOST, Settings
 from sec_auditor.engine.planner import PlanError, Planner, ScanPlan, ScanRequest
 from sec_auditor.models import Category, CheckStatus, Intensity, ScanReport, Severity
+from sec_auditor.paths import PERMITS_DIR, REPORTS_DIR
 from sec_auditor.permits.cli import permit_app
 from sec_auditor.targets import TargetKind
 from sec_auditor.termui import markdownish, run_with_progress
@@ -61,16 +62,31 @@ def _root(
 def ui(
     port: Annotated[int, typer.Option(help="Порт (0 — вибрати вільний)")] = 0,
     no_browser: Annotated[bool, typer.Option("--no-browser", help="Не відкривати браузер")] = False,
-    reports: Annotated[Path, typer.Option(help="Папка звітів")] = Path("reports"),
-    permits: Annotated[Path, typer.Option("--permits", help="Папка дозволів")] = Path("permits"),
+    reports: Annotated[Path, typer.Option(help="Папка звітів")] = REPORTS_DIR,
+    permits: Annotated[Path, typer.Option("--permits", help="Папка дозволів")] = PERMITS_DIR,
+    container: Annotated[
+        bool,
+        typer.Option(
+            "--container",
+            help="Лише для Docker-образу: слухати всередині контейнера (назовні — 127.0.0.1)",
+        ),
+    ] = False,
 ) -> None:
     """Локальний веб-інтерфейс на 127.0.0.1 (лише цей комп'ютер)."""
-    from sec_auditor.ui.server import serve
+    from sec_auditor.ui.server import in_container, serve
 
+    if container and not in_container():
+        # Поза контейнером 0.0.0.0 відкрив би інтерфейс усій мережі — цього не робимо ніколи.
+        console.print(
+            "[red]--container працює лише всередині Docker/Podman.[/] "
+            "На звичайному комп'ютері інтерфейс слухає тільки 127.0.0.1."
+        )
+        raise typer.Exit(2)
     serve(
         Settings(reports_dir=reports, permits_dir=permits),
         port=port,
         open_browser=not no_browser,
+        container=container,
     )
 
 
@@ -87,7 +103,7 @@ def scan(
         bool, typer.Option("--mail", help="Лише пошта і DNS (до сайту не звертаюсь)")
     ] = False,
     passive: Annotated[bool, typer.Option(help="Лише пасивні перевірки")] = False,
-    out: Annotated[Path, typer.Option("--out", "-o", help="Папка звітів")] = Path("reports"),
+    out: Annotated[Path, typer.Option("--out", "-o", help="Папка звітів")] = REPORTS_DIR,
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="Показати заплановані запити, нічого не надсилаючи")
     ] = False,
@@ -101,7 +117,7 @@ def scan(
     show_info: Annotated[
         bool, typer.Option("--show-info", help="Показати й примітки (Info)")
     ] = False,
-    permits: Annotated[Path, typer.Option("--permits", help="Папка дозволів")] = Path("permits"),
+    permits: Annotated[Path, typer.Option("--permits", help="Папка дозволів")] = PERMITS_DIR,
     private_ok: Annotated[
         bool,
         typer.Option(
@@ -156,8 +172,8 @@ def scan(
 
 @app.command()
 def chat(
-    reports: Annotated[Path, typer.Option(help="Папка звітів")] = Path("reports"),
-    permits: Annotated[Path, typer.Option("--permits", help="Папка дозволів")] = Path("permits"),
+    reports: Annotated[Path, typer.Option(help="Папка звітів")] = REPORTS_DIR,
+    permits: Annotated[Path, typer.Option("--permits", help="Папка дозволів")] = PERMITS_DIR,
 ) -> None:
     """Розмовний режим у терміналі: «перевір мій сайт example.com глибоко»."""
     from sec_auditor.nlp.terminal_chat import run_chat
@@ -166,7 +182,9 @@ def chat(
 
 
 @app.command()
-def stop(reports: Annotated[Path, typer.Option(help="Папка звітів")] = Path("reports")) -> None:
+def stop(
+    reports: Annotated[Path, typer.Option(help="Папка звітів")] = REPORTS_DIR,
+) -> None:
     """Зупинити всі запущені скани (створює stop-файл)."""
     settings = Settings(reports_dir=reports)
     settings.stop_file.parent.mkdir(parents=True, exist_ok=True)

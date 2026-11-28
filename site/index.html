@@ -1,0 +1,808 @@
+<!doctype html>
+<!--
+  Сторінка проєкту sec-auditor для Cloudflare Pages.
+  Чистий HTML/CSS/JS: без фреймворків, CDN, трекерів, cookies і форм збору даних.
+  Статуси можливостей і стан релізу — лише в js/status.js.
+  Дані зразка звіту — js/sample-data.js (генерує packaging/site_sample.py зі звіту стенду lab/).
+-->
+<html lang="uk" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>sec-auditor — відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери</title>
+  <meta name="description" content="Відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери. Знаходить проблеми, пояснює простими словами, ставить оцінку A–F і нічого не ламає. Працює локально, ліцензія MIT.">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0b0d12">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="uk_UA">
+  <meta property="og:site_name" content="sec-auditor">
+  <meta property="og:title" content="sec-auditor — відкритий аудитор безпеки">
+  <meta property="og:description" content="Сайти, код, домен, пошта і комп'ютери. Знаходить проблеми, пояснює простими словами, ставить оцінку A–F і нічого не ламає.">
+  <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+  <!-- Решту скриптів підключає theme-init.js уже ПІСЛЯ першого кадру (див. коментар там);
+       preload лише завантажує їх заздалегідь, щоб не чекати на мережу. -->
+  <link rel="preload" href="js/status.js" as="script">
+  <link rel="preload" href="js/sample-data.js" as="script">
+  <link rel="preload" href="js/main.js" as="script">
+  <!-- Синхронно й першим: ставить збережену тему до малювання сторінки (без «спалаху»). -->
+  <script src="js/theme-init.js"></script>
+</head>
+<body>
+  <!-- Набір іконок: кожна далі вставляється через <use href="#…">. -->
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14m-6-6 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z"/></g></symbol>
+    <symbol id="i-at" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></g></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m8.5 7-5 5 5 5m7-10 5 5-5 5M13.5 4l-3 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-laptop" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="5" width="15" height="10" rx="1.5"/><path d="M2.5 19h19"/></g></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2m0 15v2M4.6 4.6 6 6m12 12 1.4 1.4M2.5 12h2m15 0h2M4.6 19.4 6 18M18 6l1.4-1.4"/></g></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></g></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11m0-11-11 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12m6-12v12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5L8 5.5Z" fill="currentColor"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6m-6 4h6"/></g></symbol>
+  </svg>
+
+  <a class="skip-link" href="#main">Перейти до змісту</a>
+
+  <header class="site-header" data-header>
+    <div class="container header-inner">
+      <a class="brand" href="#top">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="bm-shield" d="M16 2.5 5 6.8v8c0 6.9 4.6 12.5 11 14.2 6.4-1.7 11-7.3 11-14.2v-8L16 2.5Z"/><path class="bm-tick" d="m11 16.3 3.4 3.4 6.8-7"/></svg>
+        <span>sec-auditor</span>
+      </a>
+
+      <nav class="nav" aria-label="Розділи сторінки">
+        <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-list" data-nav-toggle>
+          <svg class="i" aria-hidden="true" focusable="false"><use href="#i-menu"/></svg>
+          <span>Меню</span>
+        </button>
+        <ul class="nav-list" id="nav-list" data-nav-list>
+          <li><a href="#checks">Що перевіряє</a></li>
+          <li><a href="#how">Як працює</a></li>
+          <li><a href="#safety">Безпека</a></li>
+          <li><a href="#report">Зразок звіту</a></li>
+          <li><a href="#pro">Спеціалістам</a></li>
+          <li><a href="#faq">Питання</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-actions">
+        <button class="icon-btn theme-toggle" type="button" aria-pressed="false" aria-label="Світла тема" data-theme-toggle>
+          <svg class="i i-sun" aria-hidden="true" focusable="false"><use href="#i-sun"/></svg>
+          <svg class="i i-moon" aria-hidden="true" focusable="false"><use href="#i-moon"/></svg>
+        </button>
+        <a class="btn btn-primary btn-sm header-cta" href="#download">Завантажити</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <!-- 1. Герой -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="hero-glow" aria-hidden="true"></div>
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow intro">Відкритий код · MIT · працює лише на вашому комп'ютері</p>
+          <h1 class="display intro intro-solid" id="hero-title" data-delay="1">
+            Відкритий аудитор безпеки
+            <span class="display-sub">сайти, код, домен, пошта і&nbsp;комп'ютери</span>
+          </h1>
+          <p class="lead intro intro-solid" data-delay="2">
+            Знаходить проблеми, пояснює їх простими словами, ставить оцінку A–F і підказує, що
+            виправити першим. Нічого не ламає: без письмового дозволу власника робить лише те, що
+            бачить звичайний відвідувач.
+          </p>
+          <div class="cta-row intro" data-delay="3">
+            <a class="btn btn-primary btn-lg" href="#download">
+              Завантажити
+              <svg class="i" aria-hidden="true" focusable="false"><use href="#i-arrow-down"/></svg>
+            </a>
+            <a class="btn btn-ghost btn-lg" href="#report">
+              Дивитися зразок звіту
+              <svg class="i" aria-hidden="true" focusable="false"><use href="#i-arrow-right"/></svg>
+            </a>
+          </div>
+          <p class="hero-note intro" data-delay="4">
+            Кожна можливість на сторінці має чесний статус —
+            <span data-legend>доступно, скоро чи пізніше</span>.
+          </p>
+        </div>
+
+        <!-- «Жива стрічка перевірки»: справжні рядки зі звіту стенду lab/.
+             Без JS (і з prefers-reduced-motion) список показується повністю й нерухомо. -->
+        <figure class="feed intro" data-delay="2" aria-labelledby="feed-title">
+          <div class="feed-head">
+            <span class="feed-live" aria-hidden="true"></span>
+            <figcaption class="feed-title" id="feed-title">Запис скану навчального стенду lab/</figcaption>
+            <button class="feed-toggle" type="button" data-feed-toggle hidden>
+              <svg class="i i-pause" aria-hidden="true" focusable="false"><use href="#i-pause"/></svg>
+              <svg class="i i-play" aria-hidden="true" focusable="false"><use href="#i-play"/></svg>
+              <span data-feed-toggle-label>Пауза</span>
+            </button>
+          </div>
+          <ol class="feed-list" data-feed>
+            <li class="fl fl-cmd"><span class="fl-text">audit scan http://127.0.0.1:8088 -i deep</span></li>
+            <li class="fl fl-info"><span class="fl-key">план</span><span class="fl-text">безпечний активний · глибоко · до 300 запитів, не більше 5 на секунду</span></li>
+            <li class="fl fl-info"><span class="fl-key">підстава</span><span class="fl-text">цей комп'ютер — дозвіл не потрібен</span></li>
+            <li class="fl fl-find"><span class="fl-key">web.https</span><span class="fl-text">Сайт не працює через HTTPS</span><span class="fl-meta"><span class="sev" data-sev="medium">Medium 6.8</span><span class="ev">Підтверджено</span></span></li>
+            <li class="fl fl-find"><span class="fl-key">web.headers</span><span class="fl-text">Немає політики безпеки вмісту (CSP)</span><span class="fl-meta"><span class="sev" data-sev="low">Low 3.1</span><span class="ev">Виявлено</span></span></li>
+            <li class="fl fl-find"><span class="fl-key">web.reflection</span><span class="fl-text">Відбитий XSS у параметрі «q» (/search)</span><span class="fl-meta"><span class="sev" data-sev="medium">Medium 6.1</span><span class="ev ev-proven">Доведено</span></span></li>
+            <li class="fl fl-find"><span class="fl-key">web.sqli</span><span class="fl-text">SQL-ін'єкція в параметрі «id» (/product)</span><span class="fl-meta"><span class="sev" data-sev="critical">Critical 9.8</span><span class="ev">Підтверджено</span></span></li>
+            <li class="fl fl-find"><span class="fl-key">web.exposure</span><span class="fl-text">Відкрито файл, що зазвичай містить секрети (/.env)</span><span class="fl-meta"><span class="sev" data-sev="high">High 7.5</span><span class="ev">Підтверджено</span></span></li>
+            <li class="fl fl-find"><span class="fl-key">web.redirect</span><span class="fl-text">Відкрите перенаправлення в параметрі «url» (/go)</span><span class="fl-meta"><span class="sev" data-sev="medium">Medium 6.1</span><span class="ev ev-proven">Доведено</span></span></li>
+            <li class="fl fl-guard"><span class="fl-key">пропущено</span><span class="fl-text">4 посилання й форми, що можуть змінювати дані (видалення, вихід, пароль, CSRF)</span></li>
+            <li class="fl fl-done"><span class="fl-key">готово</span><span class="fl-text">28 знахідок · 64 запити з 300 · 13,8 с · оцінка F</span></li>
+          </ol>
+        </figure>
+      </div>
+
+      <!-- Лічильники: лише перевірені факти (джерело — в підписі). -->
+      <div class="container">
+        <ul class="facts reveal" aria-label="Факти про sec-auditor">
+          <li class="fact">
+            <span class="fact-num"><span class="counter" data-counter data-fact="tests">425</span></span>
+            <span class="fact-text">автотестів, зокрема на те, що етичні правила неможливо обійти</span>
+          </li>
+          <li class="fact">
+            <span class="fact-num"><span class="counter" data-counter data-to="5">5</span></span>
+            <span class="fact-text">запитів на секунду до сайту — жорсткий максимум у коді</span>
+          </li>
+          <li class="fact">
+            <span class="fact-num"><span class="counter" data-counter data-to="64">64</span></span>
+            <span class="fact-text">запити на весь глибокий скан стенду lab/ із бюджету 300</span>
+          </li>
+          <li class="fact">
+            <span class="fact-num">0</span>
+            <span class="fact-text">звернень до «пасток» стенду: «видалити», «вийти», POST-форми, вхід, вміст .env</span>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 2. Що перевіряє -->
+    <section class="section" id="checks" aria-labelledby="checks-title">
+      <div class="container">
+        <header class="section-head reveal">
+          <p class="kicker"><span>01</span> Що перевіряє</p>
+          <h2 class="h2" id="checks-title">Чотири напрями. Один зрозумілий звіт.</h2>
+          <p class="section-lead">Біля кожної можливості — її чесний статус: що працює вже зараз, що
+            з'явиться скоро, а що пізніше.</p>
+        </header>
+
+        <div class="check-grid">
+          <article class="card check-card reveal">
+            <svg class="card-icon" aria-hidden="true" focusable="false"><use href="#i-globe"/></svg>
+            <h3 class="h3">Сайти</h3>
+            <p class="card-text">Що бачить будь-який відвідувач — і, з дозволом власника, безпечні
+              докази вразливостей без читання чужих даних.</p>
+            <ul class="feature-list">
+              <li data-feature="web-passive">
+                <span class="feature-name">Пасивно</span>
+                <span class="feature-desc">HTTPS і перенаправлення, TLS і сертифікат, заголовки (HSTS, CSP…),
+                  cookies і JWT, SRI, змішаний вміст, застарілі версії ПЗ і відомі CVE</span>
+              </li>
+              <li data-feature="web-active">
+                <span class="feature-name">Безпечно-активно</span>
+                <span class="feature-desc">відбитий XSS, SQL-ін'єкції за помилками бази, open redirect, CORS,
+                  відкриті .git і .env (лише HEAD), перелік файлів, HTTP-методи</span>
+              </li>
+            </ul>
+          </article>
+
+          <article class="card check-card reveal" data-delay="1">
+            <svg class="card-icon" aria-hidden="true" focusable="false"><use href="#i-at"/></svg>
+            <h3 class="h3">Домен і пошта</h3>
+            <p class="card-text">Чи можна підробити листи від вашого імені й чи не «висить» домен,
+              який хтось може перехопити.</p>
+            <ul class="feature-list">
+              <li data-feature="mail-basic">
+                <span class="feature-name">Уже зараз</span>
+                <span class="feature-desc">SPF (зокрема ліміт 10 DNS-запитів), DMARC, висячі CNAME для
+                  цілі та її www-варіанту з підтвердженням другим резолвером</span>
+              </li>
+              <li data-feature="mail-full">
+                <span class="feature-name">Повністю</span>
+                <span class="feature-desc">DKIM, MTA-STS, TLS-RPT, BIMI, DNSSEC, CAA, AXFR</span>
+              </li>
+            </ul>
+          </article>
+
+          <article class="card check-card reveal" data-delay="2">
+            <svg class="card-icon" aria-hidden="true" focusable="false"><use href="#i-code"/></svg>
+            <h3 class="h3">Код</h3>
+            <p class="card-text">Проблеми, які краще знайти до того, як код потрапить на сервер.</p>
+            <ul class="feature-list">
+              <li data-feature="code-deps">
+                <span class="feature-name">Залежності</span>
+                <span class="feature-desc">бібліотеки з відомими вразливостями (OSV, NVD), SBOM</span>
+              </li>
+              <li data-feature="code-secrets">
+                <span class="feature-name">Секрети</span>
+                <span class="feature-desc">паролі й ключі в репозиторії — без показу самих значень</span>
+              </li>
+              <li data-feature="code-sast">
+                <span class="feature-name">Аналіз коду</span>
+                <span class="feature-desc">SAST, а також Dockerfile, Terraform і GitHub Actions</span>
+              </li>
+            </ul>
+          </article>
+
+          <article class="card check-card reveal" data-delay="3">
+            <svg class="card-icon" aria-hidden="true" focusable="false"><use href="#i-laptop"/></svg>
+            <h3 class="h3">Комп'ютер</h3>
+            <p class="card-text">Повний аудит вашого Windows чи Linux. Чужі комп'ютери — лише з
+              письмовим дозволом власника.</p>
+            <ul class="feature-list">
+              <li data-feature="local-audit">
+                <span class="feature-name">audit local</span>
+                <span class="feature-desc">оновлення й вразливе ПЗ, відкриті порти й служби, фаєрвол,
+                  шифрування диска, облікові записи, автозапуск, секрети на диску без показу значень</span>
+              </li>
+              <li data-feature="malware">
+                <span class="feature-name">Шкідливе ПЗ</span>
+                <span class="feature-desc">через готові безкоштовні рушії: Microsoft Defender, ClamAV,
+                  YARA. Нічого не видаляє без вашого підтвердження</span>
+              </li>
+            </ul>
+          </article>
+        </div>
+
+        <!-- Збирається з js/status.js. -->
+        <div class="roadmap reveal" data-roadmap aria-labelledby="roadmap-title">
+          <h3 class="h3" id="roadmap-title">Стан можливостей</h3>
+          <noscript><p class="muted">Статуси можливостей показуються за допомогою JavaScript.
+            Актуальний план етапів — у README проєкту.</p></noscript>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Як це працює -->
+    <section class="section" id="how" aria-labelledby="how-title">
+      <div class="container">
+        <header class="section-head reveal">
+          <p class="kicker"><span>02</span> Як це працює</p>
+          <h2 class="h2" id="how-title">Від запитання до звіту — чотири кроки.</h2>
+          <p class="section-lead">Жодного кроку без вашого «так». Тексти на ілюстраціях узято з
+            самої програми.</p>
+        </header>
+
+        <ol class="steps" data-steps>
+          <li class="step reveal">
+            <span class="step-num" aria-hidden="true">01</span>
+            <h3 class="h3">Розмова</h3>
+            <p>Пишете звичайними словами. Програма розуміє запит за правилами — без LLM, ключів і
+              платних сервісів — і показує план: що саме перевірить і скільки запитів зробить.</p>
+            <div class="mini mini-chat" aria-hidden="true">
+              <p class="bubble bubble-me">перевір мій сайт example.com глибоко</p>
+              <div class="bubble bubble-app">
+                <strong>План перевірки</strong>
+                <span>Режим: пасивний — лише те, що бачить звичайний відвідувач</span>
+                <span>Глибоко — до 300 запитів, не більше 5 на секунду</span>
+                <span class="mini-actions"><span class="chip chip-solid">Так, перевірити</span><span class="chip">Скасувати</span></span>
+              </div>
+            </div>
+          </li>
+          <li class="step reveal" data-delay="1">
+            <span class="step-num" aria-hidden="true">02</span>
+            <h3 class="h3">Дозвіл</h3>
+            <p>Чужий сайт без дозволу — лише пасивно. Активні перевірки вмикає тільки записаний
+              дозвіл власника: майстер складе лист-запит, а відповідь збережеться з SHA-256.</p>
+            <div class="mini mini-permit" aria-hidden="true">
+              <p class="mini-warn">Активні перевірки для example.com вимкнено: потрібен записаний письмовий дозвіл власника.</p>
+              <span class="mini-path"><span>Лист-запит</span><span>Відповідь власника</span><span>Межі дозволу</span></span>
+            </div>
+          </li>
+          <li class="step reveal" data-delay="2">
+            <span class="step-num" aria-hidden="true">03</span>
+            <h3 class="h3">Перевірка</h3>
+            <p>Не більше 5 запитів на секунду й 4 з'єднань, бюджет на весь скан, автоматична зупинка,
+              якщо сайт почне сповільнюватися. Зупинити можна будь-якої миті.</p>
+            <div class="mini mini-progress" aria-hidden="true">
+              <span class="mini-row"><span>Запитів</span><span>64 / 300</span></span>
+              <span class="bar"><span class="bar-fill" data-bar="21"></span></span>
+              <span class="chip chip-stop">Зупинити</span>
+            </div>
+          </li>
+          <li class="step reveal" data-delay="3">
+            <span class="step-num" aria-hidden="true">04</span>
+            <h3 class="h3">Звіт</h3>
+            <p>Оцінка A–F, серйозність за CVSS 3.1, кожна знахідка трьома рівнями пояснень і
+              інструкції для nginx, Apache, IIS чи Cloudflare. Що виправити першим — нагорі.</p>
+            <div class="mini mini-report" aria-hidden="true">
+              <span class="mini-grade">F</span>
+              <span class="mini-lines"><span>1. SQL-ін'єкція в параметрі «id»</span><span>2. Відкрито файл /.env</span><span>3. Відкрито /.git/HEAD</span></span>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 4. Безпечно за конструкцією -->
+    <section class="section section-alt" id="safety" aria-labelledby="safety-title">
+      <div class="container">
+        <header class="section-head reveal">
+          <p class="kicker"><span>03</span> Безпечно за конструкцією</p>
+          <h2 class="h2" id="safety-title">Знаходить і пояснює. Не&nbsp;експлуатує.</h2>
+          <p class="section-lead">Етичні правила записано в мережевому шарі, а не в налаштуваннях:
+            жодна перевірка не може надіслати POST, вийти за межі перевірки чи ввімкнути активний
+            режим без підстави. Тести доводять, що це неможливо обійти.</p>
+        </header>
+
+        <div class="safety-grid">
+          <article class="card safety-card safety-modes reveal">
+            <h3 class="h3">Два режими</h3>
+            <div class="modes">
+              <div class="mode">
+                <p class="mode-name">Пасивний</p>
+                <p>Лише те, що бачить звичайний відвідувач: головна сторінка, TLS-з'єднання, публічні
+                  DNS-записи. Дозвіл не потрібен.</p>
+              </div>
+              <div class="mode mode-active">
+                <p class="mode-name">Безпечний активний</p>
+                <p>Неруйнівні GET-запити й мінімальні безпечні докази. Лише з підставою й
+                  інтенсивністю «глибоко» чи «максимально».</p>
+              </div>
+            </div>
+            <table class="basis-table">
+              <caption class="sr-only">Коли дозволено безпечний активний режим</caption>
+              <thead><tr><th scope="col">Ціль</th><th scope="col">Підстава</th></tr></thead>
+              <tbody>
+                <tr><td>localhost, 127.0.0.1, стенд lab/</td><td>цей комп'ютер — дозвіл не потрібен</td></tr>
+                <tr><td>домашня мережа (192.168.x, 10.x…)</td><td>одне підтвердження «це моя мережа», запис в аудит-лог</td></tr>
+                <tr><td>усе інше</td><td>лише записаний дозвіл власника</td></tr>
+              </tbody>
+            </table>
+          </article>
+
+          <article class="card safety-card reveal" data-delay="1">
+            <h3 class="h3" data-feature="permits">Письмовий дозвіл власника</h3>
+            <ol class="wizard">
+              <li><strong>Лист-запит</strong> українською й англійською: хто, які адреси, на який строк,
+                що буде і чого не буде. Власнику досить відповісти «Дозволяю».</li>
+              <li><strong>Відповідь власника</strong> — текст чи файл (.eml, .txt, .pdf, скриншот).
+                Копія зберігається з SHA-256.</li>
+              <li><strong>Межі</strong>: точні адреси, строк, інтенсивність, виключення, контакт для
+                екстреної зупинки.</li>
+            </ol>
+            <p class="note">Усна згода не зараховується: фраза «мені дозволили» відкриває майстер, але
+              активного режиму не вмикає. Дозвіл перевіряється на кожному активному запиті, а
+              відкликання діє миттєво — навіть посеред скану.</p>
+          </article>
+
+          <article class="card safety-card reveal">
+            <h3 class="h3">Стоп перед впливом</h3>
+            <ol class="ladder" aria-label="Рівні доказу">
+              <li><span class="ladder-name">Виявлено</span><span>ознака в одному спостереженні</span></li>
+              <li><span class="ladder-name">Підтверджено</span><span>два незалежні спостереження</span></li>
+              <li><span class="ladder-name">Доведено</span><span>мінімальний безпечний доказ</span></li>
+              <li class="ladder-stop"><span class="ladder-name">Далі — ніколи</span><span>жодного читання чи зміни даних</span></li>
+            </ol>
+            <ul class="proofs">
+              <li><code>&lt;sa-2c679dee8e&gt;</code><span>XSS: інертний тег без скриптів і атрибутів</span></li>
+              <li><code>'</code> → <code>''</code><span>SQL: лише лапки, без UNION і затримок</span></li>
+              <li><code>https://sa….invalid/</code><span>редирект: домену не існує, за ним не йдемо</span></li>
+              <li><code>HEAD /.env</code><span>чи є файл — вміст не завантажується ніколи</span></li>
+            </ul>
+          </article>
+
+          <article class="card safety-card reveal" data-delay="1">
+            <h3 class="h3">Аудит-лог</h3>
+            <p>Кожен запит — час, метод, адреса, причина, режим і підстава — записується в
+              <code>audit-log.jsonl</code> з хеш-ланцюжком. SHA-256 журналу стоїть у звіті.</p>
+            <pre class="code code-log" tabindex="0" aria-label="Справжній запис з аудит-логу скану стенду lab/"><code>{
+  "id": 13,
+  "method": "HEAD",
+  "target": "http://127.0.0.1:8088/.git/HEAD",
+  "why": "чи відкритий /.git/HEAD (HEAD, вміст не завантажується)",
+  "mode": "safe_active",
+  "permit": "local",
+  "status": 200,
+  "bytes": 0,
+  "prev": "ca8528c6cb27…7ba42da"
+}</code></pre>
+          </article>
+        </div>
+
+        <div class="never reveal">
+          <h3 class="h3">Ніколи — ні з прапорцем, ні з дозволом</h3>
+          <ul class="never-list">
+            <li>не витягує й не зберігає чужих даних чи секретів</li>
+            <li>не підбирає паролі й не входить чужими обліковими даними</li>
+            <li>не створює навантаження — жодних DoS і стрес-тестів</li>
+            <li>не змінює дані: клієнт уміє лише GET, HEAD і OPTIONS</li>
+            <li>не надсилає Cookie чи Authorization</li>
+            <li>не «пробує» знайдені ключі проти справжніх сервісів</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Живий зразок звіту -->
+    <section class="section" id="report" aria-labelledby="report-title">
+      <div class="container">
+        <header class="section-head reveal">
+          <p class="kicker"><span>04</span> Живий зразок звіту</p>
+          <h2 class="h2" id="report-title">Справжній звіт. Навмисно вразливий сайт.</h2>
+          <p class="section-lead">Це звіт sec-auditor для навчального стенду <code>lab/</code> —
+            сайту з вразливостями, що працює лише на 127.0.0.1 у вашому комп'ютері. Жодних чужих
+            сайтів.</p>
+        </header>
+
+        <div class="report-grid">
+          <!-- Підсумок звіту: заповнює main.js з js/sample-data.js. -->
+          <article class="card report-summary reveal" aria-labelledby="summary-title">
+            <h3 class="sr-only" id="summary-title">Підсумок звіту</h3>
+            <div class="summary-top">
+              <div class="grade-tile" data-sample="grade-tile">
+                <span class="grade-letter" data-sample="grade">F</span>
+                <span class="grade-score"><span data-sample="score">0</span>/100</span>
+              </div>
+              <div class="summary-meta">
+                <p class="summary-target" data-sample="target">127.0.0.1:8088</p>
+                <p class="muted" data-sample="caps">є критична знахідка → F</p>
+              </div>
+            </div>
+            <div class="sev-bars" data-sample="severity" role="list" aria-label="Знахідки за серйозністю"></div>
+            <dl class="summary-dl" data-sample="meta"></dl>
+            <div class="priorities">
+              <h4 class="h4">Що виправити першим</h4>
+              <ol data-sample="priorities"></ol>
+            </div>
+            <a class="btn btn-ghost btn-block" href="report/lab.html">
+              <svg class="i" aria-hidden="true" focusable="false"><use href="#i-file"/></svg>
+              Відкрити повний HTML-звіт
+            </a>
+          </article>
+
+          <!-- Інтерактивна картка знахідки -->
+          <article class="card finding reveal" data-delay="1" aria-labelledby="finding-title" data-finding>
+            <fieldset class="seg seg-findings">
+              <legend class="seg-legend">Знахідка</legend>
+              <div class="seg-options" data-finding-options></div>
+            </fieldset>
+            <header class="finding-head">
+              <h3 class="h3 finding-title" id="finding-title" data-finding-title>SQL-ін'єкція в параметрі «id» (/product)</h3>
+              <p class="finding-tags" data-finding-tags></p>
+            </header>
+            <fieldset class="seg seg-levels">
+              <legend class="seg-legend">Пояснення</legend>
+              <div class="seg-options">
+                <label class="seg-opt"><input type="radio" name="level" value="short"><span>Коротко</span></label>
+                <label class="seg-opt"><input type="radio" name="level" value="simple" checked><span>Просто</span></label>
+                <label class="seg-opt"><input type="radio" name="level" value="technical"><span>Технічно</span></label>
+              </div>
+            </fieldset>
+            <div class="finding-body" data-finding-body aria-live="polite">
+              <noscript><p>Інтерактивна картка потребує JavaScript. Повний звіт:
+                <a href="report/lab.html">report/lab.html</a>.</p></noscript>
+            </div>
+            <div class="finding-more" data-finding-more></div>
+          </article>
+        </div>
+
+        <!-- Від F до A: кроки порахувала справжня функція оцінювання програми. -->
+        <article class="card sim reveal" aria-labelledby="sim-title" data-sim>
+          <div class="sim-ring">
+            <svg class="ring" viewBox="0 0 120 120" aria-hidden="true" focusable="false">
+              <circle class="ring-track" cx="60" cy="60" r="52"/>
+              <circle class="ring-value" cx="60" cy="60" r="52" transform="rotate(-90 60 60)" data-ring-value/>
+              <g class="ring-ticks" data-ring-ticks></g>
+            </svg>
+            <div class="ring-center" aria-hidden="true">
+              <span class="ring-letter" data-ring-letter>F</span>
+              <span class="ring-score"><span data-ring-score>0</span>/100</span>
+            </div>
+          </div>
+          <div class="sim-body">
+            <h3 class="h3" id="sim-title">Від F до A: що дає кожне виправлення</h3>
+            <p class="muted">Оцінка після прибирання знахідок цього звіту по черзі — за формулою з
+              методології (бал 100 мінус штрафи, жорсткі обмеження). Після появи HTTPS додалися б
+              перевірки TLS; тут їх не враховано.</p>
+            <ol class="sim-steps" data-sim-steps></ol>
+            <p class="sim-status" data-sim-status aria-live="polite"></p>
+            <div class="sim-controls">
+              <button class="btn btn-primary btn-sm sim-play" type="button" data-sim-play>
+                <svg class="i i-play" aria-hidden="true" focusable="false"><use href="#i-play"/></svg>
+                <svg class="i i-pause" aria-hidden="true" focusable="false"><use href="#i-pause"/></svg>
+                <span data-sim-play-label>Програти</span>
+              </button>
+              <button class="btn btn-ghost btn-sm" type="button" data-sim-prev>Назад</button>
+              <button class="btn btn-ghost btn-sm" type="button" data-sim-next>Далі</button>
+            </div>
+          </div>
+          <ol class="grade-scale" aria-label="Шкала оцінок">
+            <li data-scale="F"><b>F</b><span>&lt; 50</span></li>
+            <li data-scale="E"><b>E</b><span>50+</span></li>
+            <li data-scale="D"><b>D</b><span>60+</span></li>
+            <li data-scale="C"><b>C</b><span>70+</span></li>
+            <li data-scale="B"><b>B</b><span>80+</span></li>
+            <li data-scale="A"><b>A</b><span>90+</span></li>
+          </ol>
+        </article>
+      </div>
+    </section>
+
+    <!-- 6. Для спеціалістів -->
+    <section class="section section-alt" id="pro" aria-labelledby="pro-title">
+      <div class="container pro-grid">
+        <div>
+          <header class="section-head reveal">
+            <p class="kicker"><span>05</span> Для спеціалістів</p>
+            <h2 class="h2" id="pro-title">Машинний вивід і відтворюваність.</h2>
+            <p class="section-lead">Кожен звіт містить версію інструмента, межі перевірки, ліміти,
+              бюджет і кількість запитів, SHA-256 аудит-логу й голову хеш-ланцюжка.</p>
+          </header>
+          <ul class="pro-list reveal">
+            <li data-feature="reports"><span><strong>JSON зі схемою</strong> — CVSS-вектор, CWE, OWASP Top 10 2021, ASVS 4.0.3 і MITRE ATT&amp;CK у кожній знахідці</span></li>
+            <li data-feature="reports"><span><strong>Власний калькулятор CVSS 3.1</strong> за специфікацією FIRST</span></li>
+            <li data-feature="cli"><span><strong>Коди виходу</strong> 0 / 1 / 2 / 3 / 130 і <code>--fail-on high</code> для скриптів</span></li>
+            <li data-feature="cli"><span><strong><code>--dry-run</code></strong> — усі заплановані запити без жодного надсилання</span></li>
+            <li data-feature="reports"><span><strong>Каталог знахідок у YAML</strong> — три рівні пояснень, інструкції для nginx, Apache, IIS, Cloudflare</span></li>
+            <li data-feature="ci"><span><strong>SARIF і CI</strong> — знахідки в code scanning і перевірка в пайплайні</span></li>
+            <li data-feature="plugins"><span><strong>Плагіни</strong> — власні перевірки поза ядром</span></li>
+            <li data-feature="llm"><span><strong>LLM-шар</strong> — через уже наявні інтерфейси <code>RequestParser</code> і <code>Explainer</code></span></li>
+          </ul>
+        </div>
+
+        <div class="code-tabs reveal" data-delay="1" data-tabs>
+          <div class="tablist" role="tablist" aria-label="Приклади">
+            <button class="tab" type="button" role="tab" id="tab-json" aria-controls="panel-json" aria-selected="true">report.json</button>
+            <button class="tab" type="button" role="tab" id="tab-cli" aria-controls="panel-cli" aria-selected="false" tabindex="-1">Термінал</button>
+          </div>
+          <div class="tabpanel" role="tabpanel" id="panel-json" aria-labelledby="tab-json">
+            <pre class="code" tabindex="0" aria-label="Фрагмент справжнього report.json"><code>{
+  "code": "WEB-SQLI-ERROR",
+  "severity": "critical",
+  "cvss": {
+    "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "score": 9.8
+  },
+  "confidence": "high",
+  "evidence_level": "confirmed",
+  "location": "/product (параметр «id»)",
+  "classification": {
+    "cwe": ["CWE-89"],
+    "owasp": ["A03:2021 Injection"],
+    "asvs": ["ASVS 4.0.3 V5.3.4"],
+    "attack": ["T1190 Exploit Public-Facing Application"]
+  }
+}</code></pre>
+          </div>
+          <div class="tabpanel" role="tabpanel" id="panel-cli" aria-labelledby="tab-cli" hidden>
+            <pre class="code" tabindex="0" aria-label="Команди терміналу"><code><span class="c"># пасивна перевірка; код виходу 1, якщо є знахідки High або вище</span>
+audit scan example.com --passive --fail-on high
+
+<span class="c"># усі заплановані запити й підстава — нічого не надсилається</span>
+audit scan example.com -i deep --dry-run
+
+<span class="c"># коди виходу</span>
+<span class="c"># 0 гаразд · 1 є знахідки ≥ --fail-on · 2 помилка в запиті</span>
+<span class="c"># 3 скан зупинено або неповний · 130 перервано Ctrl+C</span></code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. Чого програма не робить -->
+    <section class="section" id="limits" aria-labelledby="limits-title">
+      <div class="container">
+        <header class="section-head reveal">
+          <p class="kicker"><span>06</span> Чесно</p>
+          <h2 class="h2" id="limits-title">Чого програма не робить.</h2>
+          <p class="section-lead">Краще знати межі інструмента до того, як покладатися на його звіт.</p>
+        </header>
+        <div class="limits-grid">
+          <article class="card limit reveal">
+            <h3 class="h3">Це не антивірус</h3>
+            <p>Власного рушія виявлення шкідливого ПЗ немає. <span data-feature="malware">Згодом
+              програма зможе запускати готові рушії — Microsoft Defender, ClamAV, YARA — і пояснювати
+              їхній результат.</span></p>
+          </article>
+          <article class="card limit reveal" data-delay="1">
+            <h3 class="h3">Не замінює пентестера</h3>
+            <p>Пасивна перевірка — погляд ззовні, а безпечні докази зупиняються на «Доведено».
+              «Сліпі» SQL-ін'єкції без повідомлень про помилки, логіку бізнес-процесів і контроль
+              доступу з тестовими акаунтами програма поки не перевіряє.</p>
+          </article>
+          <article class="card limit reveal" data-delay="2">
+            <h3 class="h3">Не перевіряє справжність дозволу</h3>
+            <p>Лист чи скриншот можна підробити. Програма зберігає копію з SHA-256 і підказує, наскільки
+              доказ переконливий, але відповідальність за законність перевірки несе користувач.</p>
+          </article>
+          <article class="card limit reveal">
+            <h3 class="h3">Не обіцяє, що проблем немає</h3>
+            <p>Порожній звіт означає «у межах цих перевірок нічого не знайдено». Деякі речі свідомо не
+              перевіряються: OCSP stapling, шифри 3DES і RC4, перебір піддоменів.</p>
+          </article>
+          <article class="card limit reveal" data-delay="1">
+            <h3 class="h3">Не працює в хмарі</h3>
+            <p>Сканер запускається лише на вашому комп'ютері, звіти лишаються в нього. Ця сторінка
+              статична: без сканера, форм, cookies і трекерів.</p>
+          </article>
+          <article class="card limit reveal" data-delay="2">
+            <h3 class="h3">Не порівнює себе з іншими</h3>
+            <p>Жодних «краще за…» без опублікованих відтворюваних бенчмарків. Лише те, що можна
+              перевірити: що саме перевіряється, скільки запитів іде на ціль, які тести це гарантують.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. Завантаження -->
+    <section class="section section-alt" id="download" aria-labelledby="download-title" tabindex="-1">
+      <div class="container">
+        <header class="section-head reveal">
+          <p class="kicker"><span>07</span> Завантаження</p>
+          <h2 class="h2" id="download-title">Три способи встановити.</h2>
+        </header>
+
+        <!-- Показується, доки в js/status.js release.published === false. -->
+        <div class="soon-banner reveal" id="soon" data-release-pending>
+          <p class="soon-title">Публічний реліз — скоро</p>
+          <p>Збірки вже перевірено локально, але публічного релізу ще немає. Посилання на файли
+            з'являться тут разом із ним — не раніше.</p>
+        </div>
+
+        <div class="dl-grid">
+          <article class="card dl reveal">
+            <h3 class="h3" data-feature="app-exe">Windows</h3>
+            <p>Подвійне клацання — і інтерфейс відкривається в браузері, без терміналу. Іконка в треї:
+              «Відкрити», «Зупинити всі скани», «Вийти».</p>
+            <div class="callout">
+              <p><strong>Чому Windows попередить.</strong> Файл не підписаний: підпис коду платний.
+                SmartScreen покаже попередження — натисніть «Докладніше» → «Виконати все одно».
+                Перед запуском звірте SHA-256 з файлом <code>.sha256</code> поруч:</p>
+            </div>
+            <div class="cmd" data-copy-wrap>
+              <pre class="code" tabindex="0"><code>Get-FileHash .\sec-auditor-windows-x64.exe -Algorithm SHA256</code></pre>
+              <button class="copy-btn" type="button" data-copy aria-label="Скопіювати команду">
+                <svg class="i" aria-hidden="true" focusable="false"><use href="#i-copy"/></svg>
+              </button>
+            </div>
+            <a class="btn btn-primary btn-block" data-release-link="exe" hidden>Завантажити .exe</a>
+          </article>
+
+          <article class="card dl reveal" data-delay="1">
+            <h3 class="h3" data-feature="pipx">pipx</h3>
+            <p>Будь-яка ОС з Python 3.12+. <code>[desktop]</code> додає іконку в треї.</p>
+            <div class="cmd" data-copy-wrap>
+              <pre class="code" tabindex="0"><code>pipx install "sec_auditor-0.1.0-py3-none-any.whl[desktop]"</code></pre>
+              <button class="copy-btn" type="button" data-copy aria-label="Скопіювати команду">
+                <svg class="i" aria-hidden="true" focusable="false"><use href="#i-copy"/></svg>
+              </button>
+            </div>
+            <p class="muted small"><code>sec-auditor</code> — запуск з іконкою в треї, <code>audit</code> — з терміналу.</p>
+            <a class="btn btn-primary btn-block" data-release-link="wheel" hidden>Завантажити wheel</a>
+          </article>
+
+          <article class="card dl reveal" data-delay="2">
+            <h3 class="h3" data-feature="docker">Docker</h3>
+            <p>Порт публікуйте <strong>лише</strong> на 127.0.0.1 — інакше Docker відкриє інтерфейс усій
+              мережі. Ваш комп'ютер для контейнера — <code>host.docker.internal</code>.</p>
+            <div class="cmd" data-copy-wrap>
+              <pre class="code" tabindex="0"><code>docker run --rm -p 127.0.0.1:8765:8765 -v sec-auditor-data:/data sec-auditor</code></pre>
+              <button class="copy-btn" type="button" data-copy aria-label="Скопіювати команду">
+                <svg class="i" aria-hidden="true" focusable="false"><use href="#i-copy"/></svg>
+              </button>
+            </div>
+            <p class="muted small">Після першого релізу образ буде в GitHub Container Registry.</p>
+          </article>
+        </div>
+
+        <div class="dl-extra reveal">
+          <div>
+            <h3 class="h4" data-feature="phone">Телефон у домашній Wi-Fi</h3>
+            <p>Типово вимкнено. Вмикається лише на комп'ютері: код спарювання на 5 хвилин, окреме
+              підтвердження кожного пристрою, автовимкнення. Телефон — пульт, а не другий сканер:
+              дозволи й налаштування — лише за комп'ютером.</p>
+          </div>
+          <div>
+            <h3 class="h4">macOS і Linux</h3>
+            <p>pipx і Docker працюють уже зараз. Збірки застосунку для macOS і Linux налаштовано, але
+              ще не перевірено — вони з'являться з першим релізом.</p>
+          </div>
+          <div>
+            <h3 class="h4">Де ваші дані</h3>
+            <p>Звіти, дозволи й журнал — у <code>%LOCALAPPDATA%\sec-auditor</code> (macOS —
+              <code>~/Library/Application Support</code>, Linux — <code>~/.local/share</code>). У хмару
+              нічого не надсилається.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. FAQ -->
+    <section class="section" id="faq" aria-labelledby="faq-title">
+      <div class="container faq-grid">
+        <header class="section-head reveal">
+          <p class="kicker"><span>08</span> Питання</p>
+          <h2 class="h2" id="faq-title">Часті питання.</h2>
+        </header>
+        <div class="faq reveal">
+          <details>
+            <summary>Чи можна перевірити чужий сайт?</summary>
+            <div class="faq-body"><p>Пасивно — так: програма побачить те саме, що й будь-який відвідувач.
+              Безпечні активні перевірки — лише із записаним дозволом власника, доданим через майстер
+              «Додати дозвіл». Відповідальність за законність перевірки несе користувач.</p></div>
+          </details>
+          <details>
+            <summary>Чи навантажить це сайт?</summary>
+            <div class="faq-body"><p>Не більше 5 запитів на секунду й 4 одночасних з'єднань — жорсткий
+              ліміт у коді. Бюджет на скан — 40, 100, 300 або 800 запитів залежно від інтенсивності.
+              Якщо сайт починає сповільнюватися чи відповідає 429/503, скан робить паузу або
+              зупиняється.</p></div>
+          </details>
+          <details>
+            <summary>Куди потрапляють мої дані?</summary>
+            <div class="faq-body"><p>Нікуди. Сканер працює лише на вашому комп'ютері, звіти й журнал
+              лежать у локальній теці. Акаунта, ключів API чи реєстрації не потрібно.</p></div>
+          </details>
+          <details>
+            <summary>Чи шукає програма віруси?</summary>
+            <div class="faq-body"><p>Ні. sec-auditor не антивірус і не має власного рушія виявлення
+              шкідливого ПЗ. Згодом він зможе запускати готові рушії (Microsoft Defender, ClamAV, YARA)
+              і пояснювати їхній результат, нічого не видаляючи без вашого підтвердження.</p></div>
+          </details>
+          <details>
+            <summary>Що означають «Виявлено», «Підтверджено» і «Доведено»?</summary>
+            <div class="faq-body"><p>«Виявлено» — ознака в одному спостереженні. «Підтверджено» — два
+              незалежні спостереження: два запити, два сховища сертифікатів чи два DNS-резолвери.
+              «Доведено» — мінімальний безпечний доказ з унікальним маркером, лише в активному режимі.
+              Далі «Доведено» програма не йде ніколи.</p></div>
+          </details>
+          <details>
+            <summary>Чи використовує програма штучний інтелект?</summary>
+            <div class="faq-body"><p>Ні. Розмова працює на правилах, пояснення — з готових шаблонів,
+              тож нічого не надсилається в сторонні сервіси. Інтерфейси для LLM-шару вже закладено,
+              але це окремий етап і лише як опція.</p></div>
+          </details>
+          <details>
+            <summary>Чому Windows попереджає про файл?</summary>
+            <div class="faq-body"><p>Застосунок не підписаний сертифікатом розробника, бо це платно.
+              SmartScreen попереджає про всі такі файли. Звірте SHA-256 з файлом <code>.sha256</code>
+              з релізу, а потім натисніть «Докладніше» → «Виконати все одно».</p></div>
+          </details>
+          <details>
+            <summary>Скільки це коштує?</summary>
+            <div class="faq-body"><p>Нічого. Код відкритий під ліцензією MIT: можна використовувати,
+              змінювати й поширювати, зокрема в комерційних проєктах.</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 10. Футер -->
+  <footer class="site-footer">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <a class="brand" href="#top">
+          <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="bm-shield" d="M16 2.5 5 6.8v8c0 6.9 4.6 12.5 11 14.2 6.4-1.7 11-7.3 11-14.2v-8L16 2.5Z"/><path class="bm-tick" d="m11 16.3 3.4 3.4 6.8-7"/></svg>
+          <span>sec-auditor</span>
+        </a>
+        <p class="muted">Відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери.</p>
+      </div>
+      <nav aria-label="Посилання у футері">
+        <ul class="footer-links">
+          <li><a href="#checks">Що перевіряє</a></li>
+          <li><a href="#safety">Безпека</a></li>
+          <li><a href="report/lab.html">Повний зразок звіту</a></li>
+          <li><a href="#download">Завантаження</a></li>
+        </ul>
+      </nav>
+      <div class="footer-legal">
+        <p>Ліцензія MIT · © 2026 Marko Vorok</p>
+        <p class="muted">Ця сторінка — без трекерів, cookies, форм і сторонніх ресурсів.</p>
+        <p class="muted">Мова: українська. English — пізніше.</p>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

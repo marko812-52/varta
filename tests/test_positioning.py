@@ -20,8 +20,18 @@ USER_FACING = [
     ROOT / "METHODOLOGY.md",
     ROOT / "src/sec_auditor/ui/static/index.html",
     ROOT / "src/sec_auditor/ui/static/app.js",
+    ROOT / "src/sec_auditor/ui/static/pair.html",
+    ROOT / "src/sec_auditor/ui/static/pair.js",
+    ROOT / "src/sec_auditor/desktop.py",
+    ROOT / "SECURITY.md",
+    ROOT / "Dockerfile",
     ROOT / "src/sec_auditor/nlp/dialog.py",
     *sorted((ROOT / "src/sec_auditor/knowledge/findings").glob("*.yaml")),
+    # Сторінка проєкту для Cloudflare Pages
+    ROOT / "site/index.html",
+    ROOT / "site/404.html",
+    ROOT / "site/js/status.js",
+    ROOT / "site/js/main.js",
 ]
 
 
@@ -30,6 +40,7 @@ def test_tagline_is_the_same_everywhere() -> None:
     assert TAGLINE in meta["project"]["description"]
     assert TAGLINE in (ROOT / "README.md").read_text(encoding="utf-8")
     assert TAGLINE in (ROOT / "src/sec_auditor/ui/static/index.html").read_text(encoding="utf-8")
+    assert TAGLINE in (ROOT / "site/index.html").read_text(encoding="utf-8")
     assert package_doc is not None and TAGLINE in package_doc
     assert app.info.help is not None and TAGLINE in app.info.help
 

@@ -27,6 +27,7 @@
     lastScanId: null,
     filters: { sev: new Set(SEV_ORDER), level: new Set(Object.keys(LEVEL_LABEL)), explain: "simple" },
     settings: null,
+    viaLan: false,
   };
 
   // --- утиліти -------------------------------------------------------------------
@@ -104,8 +105,19 @@
     try { return sessionStorage.getItem(TOKEN_KEY); } catch (e) { return null; }
   }
   const token = readToken();
+  // Телефон у домашній мережі відкриває інтерфейс не з 127.0.0.1; його токен — від спарювання.
+  const ON_PHONE = !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
+  // Ці кнопки з телефона не працюють (сервер однаково відмовить) — тож і не показуємо.
+  const PC_ONLY_ACTIONS = new Set(["private_ok", "wizard"]);
 
-  function showLocked() { $("#locked").hidden = false; }
+  function showLocked() {
+    if (ON_PHONE) { // токен пристрою застарів або відкликаний — спарюємося заново
+      try { sessionStorage.removeItem(TOKEN_KEY); } catch (e) { /* немає сховища */ }
+      location.replace("/pair");
+      return;
+    }
+    $("#locked").hidden = false;
+  }
 
   async function api(path, options = {}) {
     const headers = { "X-Session-Token": token || "" };
@@ -139,9 +151,9 @@
     $$(".nav nav button").forEach((b) => b.classList.toggle("active", b.dataset.screen === screen));
     if (screen === "history") loadHistory();
     if (screen === "result") ensureResult();
-    if (screen === "settings") loadSettings();
+    if (screen === "settings") { loadSettings(); if (!state.viaLan) loadRemote(); }
     if (screen === "permits") loadPermits();
-    if (screen === "chat") $("#chat-input").focus();
+    if (screen === "chat" && !ON_PHONE) $("#chat-input").focus(); // без раптової клавіатури
   }
 
   // --- 1. Розмова ----------------------------------------------------------------------
@@ -164,6 +176,7 @@
     if (turn.role === "assistant" && interactive && turn.actions && turn.actions.length) {
       const row = h("div", { class: "actions" });
       for (const action of turn.actions) {
+        if (state.viaLan && PC_ONLY_ACTIONS.has(action.id)) continue;
         row.append(h("button", {
           type: "button",
           class: action.primary ? "primary" : null,
@@ -617,6 +630,9 @@
       try { localStorage.setItem(THEME_KEY, b.dataset.themeChoice); } catch (e) { /* немає сховища */ }
     }));
     const rate = $("#rate");
+    $("#remote-toggle").addEventListener("click", toggleRemote);
+    $("#remote-newcode").addEventListener("click", () => remoteAction("/api/remote/code"));
+    $("#quit-btn").addEventListener("click", quitApp);
     rate.addEventListener("input", () => { $("#rate-out").textContent = `${rate.value}/с`; });
     rate.addEventListener("change", async () => {
       try {
@@ -651,6 +667,114 @@
     ];
     $("#limits").replaceChildren(...rows.flatMap(([k, v]) => [h("dt", null, k), h("dd", null, v)]));
   }
+
+  // --- 6а. Доступ з телефона (керується лише на комп'ютері) ------------------------------------
+  //
+  // Поки доступ увімкнено, стан опитується кожні 3 с: запит нового телефона видно одразу,
+  // а таймери коду й автовимкнення лишаються точними. Ім'я пристрою прийшло з телефона —
+  // виводимо його, як і все інше, лише текстом.
+
+  const remote = { timer: null, pendingSeen: 0 };
+
+  function fmtLeft(seconds) {
+    const s = Math.max(0, Math.round(seconds));
+    const m = Math.floor(s / 60);
+    if (m >= 60) return `${Math.floor(m / 60)} год ${m % 60} хв`;
+    return m > 0 ? `${m} хв ${s % 60} с` : `${s} с`;
+  }
+
+  async function loadRemote() {
+    clearTimeout(remote.timer);
+    try { renderRemote(await api("/api/remote")); } catch (e) { /* 401 уже показано */ }
+  }
+
+  async function remoteAction(path, body) {
+    try { renderRemote(await api(path, { method: "POST", body })); } catch (e) { toast(e.message); }
+  }
+
+  function toggleRemote() {
+    const on = $("#remote-toggle").dataset.on === "1";
+    remoteAction(on ? "/api/remote/disable" : "/api/remote/enable");
+  }
+
+  function pendingRow(p) {
+    return h("div", { class: "remote-item pending" },
+      h("div", null,
+        h("b", null, p.name), ` · ${p.ip}`,
+        h("div", { class: "muted small" }, p.user_agent),
+        h("div", null, "Контрольне число: ", h("span", { class: "pair-check" }, p.check), " — має збігатися з числом на телефоні"),
+      ),
+      h("div", { class: "remote-actions" },
+        h("button", { type: "button", class: "primary", onclick: () => remoteAction("/api/remote/approve", { id: p.id }) }, "Дозволити"),
+        h("button", { type: "button", onclick: () => remoteAction("/api/remote/deny", { id: p.id }) }, "Відхилити"),
+      ),
+    );
+  }
+
+  function deviceRow(d) {
+    return h("div", { class: "remote-item" },
+      h("div", null,
+        h("b", null, d.name), ` · ${d.ip}`,
+        h("div", { class: "muted small" }, `діє ще ${fmtLeft(d.expires_in_s)} · остання активність ${fmtLeft(d.last_seen_s)} тому`),
+      ),
+      h("div", { class: "remote-actions" },
+        h("button", { type: "button", onclick: () => remoteAction("/api/remote/revoke", { id: d.id }) }, "Відключити"),
+      ),
+    );
+  }
+
+  function renderRemote(r) {
+    clearTimeout(remote.timer);
+    const toggle = $("#remote-toggle");
+    toggle.dataset.on = r.enabled ? "1" : "0";
+    toggle.textContent = r.enabled ? "Вимкнути" : "Увімкнути";
+    toggle.className = r.enabled ? "danger" : "primary";
+    toggle.disabled = !r.enabled && (!r.available || r.container);
+    $("#remote-warning").textContent = r.warning;
+    const lim = r.limits;
+    $("#remote-limits").textContent = `Кожен пристрій підтверджуєте окремо, його токен діє ${lim.device_hours} год. ` +
+      `Доступ вимикається сам після ${lim.idle_minutes} хв без активності або через ${lim.max_hours} год. ` +
+      `Не більше ${lim.max_devices} пристроїв. З телефона не можна додавати дозволи, змінювати налаштування чи підтверджувати «це моя мережа».`;
+    let why = "";
+    if (r.container) why = "У контейнері Docker доступ з телефона недоступний: адреса контейнера — не ваша домашня мережа.";
+    else if (!r.available && !r.enabled) why = "Не бачу домашньої мережі: потрібне підключення Wi-Fi або кабелем з приватною адресою (192.168.x.x, 10.x.x.x).";
+    else if (!r.enabled && r.off_reason) why = `Доступ вимкнено: ${r.off_reason}.`;
+    $("#remote-status").textContent = why;
+    $("#remote-status").hidden = !why;
+    $("#remote-on").hidden = !r.enabled;
+    const pending = r.pending || [];
+    $("#nav-remote").hidden = pending.length === 0;
+    if (r.enabled) {
+      $("#remote-url").textContent = r.url;
+      $("#remote-code").textContent = r.code ? `${r.code.slice(0, 3)} ${r.code.slice(3)}` : "— — —";
+      $("#remote-code-ttl").textContent = r.code ? `діє ще ${fmtLeft(r.code_expires_in_s)}` : "код використано або він застарів — створіть новий";
+      $("#remote-pending").replaceChildren(...pending.map(pendingRow));
+      const devices = r.devices || [];
+      $("#remote-devices").replaceChildren(...(devices.length ? devices.map(deviceRow) : [h("p", { class: "muted" }, "Поки жодного.")]));
+      $("#remote-autooff").textContent = `Вимкнеться автоматично через ${fmtLeft(r.auto_off_in_s)}.`;
+      if (pending.length > remote.pendingSeen) toast(`«${pending[pending.length - 1].name}» просить доступ — підтвердіть у Налаштуваннях.`);
+      remote.timer = setTimeout(loadRemote, 3000);
+    }
+    remote.pendingSeen = pending.length;
+  }
+
+  async function quitApp() {
+    if (!confirm("Закрити sec-auditor? Запущені перевірки буде зупинено.")) return;
+    try {
+      await api("/api/quit", { method: "POST" });
+      document.body.replaceChildren(h("div", { class: "locked" },
+        h("div", { class: "card" }, h("h2", null, "sec-auditor закрито"), h("p", null, "Цю вкладку можна закрити."))));
+    } catch (e) { toast(e.message); }
+  }
+
+  function applyPhoneMode(device) {
+    document.body.classList.add("via-lan");
+    const banner = $("#phone-banner");
+    banner.textContent = `Телефон${device ? ` «${device}»` : ""}: дозволи й налаштування змінюються лише на комп'ютері.`;
+    banner.hidden = false;
+    $("#nav-where").textContent = "Підключено з телефона в домашній мережі. Зв'язок без шифрування — лише вдома.";
+  }
+
 
   // --- 4. Дозволи: список і майстер «Додати дозвіл» --------------------------------------------
   //
@@ -954,13 +1078,17 @@
     } catch (e) {
       return;
     }
+    state.viaLan = Boolean(initial.via_lan);
+    if (state.viaLan) applyPhoneMode(initial.device);
+    $("#quit-row").hidden = !initial.can_quit;
+    if (!state.viaLan && initial.remote && initial.remote.enabled) loadRemote();
     $("#version").textContent = `версія ${initial.version}`;
     state.lastScanId = initial.last_scan_id;
     const history = initial.history || [];
     history.forEach((turn, i) => addTurn(turn, { interactive: i === history.length - 1 }));
     updateQuickStart();
     if (initial.job && !initial.job.done) watchJob(initial.job.id);
-    $("#chat-input").focus();
+    if (!ON_PHONE) $("#chat-input").focus();
   }
 
   document.addEventListener("DOMContentLoaded", init);

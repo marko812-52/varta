@@ -38,17 +38,18 @@
       <button type="button" data-screen="chat" class="active"><svg class="icon"><use href="#i-chat"/></svg><span>Розмова</span></button>
       <button type="button" data-screen="progress"><svg class="icon"><use href="#i-pulse"/></svg><span>Хід перевірки</span><span class="live-dot" id="nav-live" hidden></span></button>
       <button type="button" data-screen="result"><svg class="icon"><use href="#i-grade"/></svg><span>Результат</span></button>
-      <button type="button" data-screen="permits"><svg class="icon"><use href="#i-key"/></svg><span>Дозволи</span></button>
+      <button type="button" data-screen="permits" class="pc-only"><svg class="icon"><use href="#i-key"/></svg><span>Дозволи</span></button>
       <button type="button" data-screen="history"><svg class="icon"><use href="#i-history"/></svg><span>Історія</span></button>
-      <button type="button" data-screen="settings"><svg class="icon"><use href="#i-gear"/></svg><span>Налаштування</span></button>
+      <button type="button" data-screen="settings"><svg class="icon"><use href="#i-gear"/></svg><span>Налаштування</span><span class="live-dot warn" id="nav-remote" title="Телефон просить доступ" hidden></span></button>
     </nav>
     <div class="nav-foot">
       <span class="pill pill-ok">пасивний режим</span>
-      <p>Працює лише на цьому комп'ютері (127.0.0.1). Без дозволу власника — тільки те, що бачить звичайний відвідувач.</p>
+      <p id="nav-where">Працює лише на цьому комп'ютері (127.0.0.1). Без дозволу власника — тільки те, що бачить звичайний відвідувач.</p>
     </div>
   </aside>
 
   <main>
+    <div class="phone-banner" id="phone-banner" role="note" hidden></div>
     <!-- 1. Розмова -->
     <section id="screen-chat" class="screen active" aria-label="Розмова">
       <div class="chat-log" id="chat-log" aria-live="polite"></div>
@@ -267,7 +268,7 @@
           <div><b>Мова</b><p class="muted">Розмова розуміє українську й англійську.</p></div>
           <select id="lang-select" aria-label="Мова інтерфейсу"><option value="uk">Українська</option><option value="en" disabled>English — згодом</option></select>
         </div>
-        <div class="setting">
+        <div class="setting pc-only">
           <div><b>Швидкість запитів</b><p class="muted">Не більше <span id="max-rate"></span> запитів на секунду на один сайт — це жорсткий ліміт у коді.</p></div>
           <div class="range"><input type="range" id="rate" min="0.5" step="0.5"><output id="rate-out" for="rate"></output></div>
         </div>
@@ -277,6 +278,34 @@
         </div>
         <div class="setting">
           <div><b>Профілі</b><p class="muted">quick / standard / deep / ci для CI — етап 8.</p></div>
+        </div>
+        <div class="setting" id="quit-row" hidden>
+          <div><b>Закрити програму</b><p class="muted">Зупиняє перевірки й вимикає інтерфейс. Те саме робить «Вийти» в іконці в треї.</p></div>
+          <button type="button" id="quit-btn" class="danger">Закрити</button>
+        </div>
+      </div>
+      <div class="card pc-only" id="remote-card">
+        <div class="remote-head">
+          <div>
+            <h3>Доступ з телефона</h3>
+            <p class="muted">Відкрити цей інтерфейс на телефоні в домашній Wi-Fi. Типово вимкнено; сканер однаково працює лише на цьому комп'ютері.</p>
+          </div>
+          <button type="button" id="remote-toggle" class="primary" data-on="0">Увімкнути</button>
+        </div>
+        <p class="note" id="remote-warning"></p>
+        <p class="muted small" id="remote-limits"></p>
+        <p class="muted small">Під час першого ввімкнення Windows може запитати дозвіл у брандмауері — дозвольте лише для приватних (домашніх) мереж.</p>
+        <p class="muted" id="remote-status" hidden></p>
+        <div id="remote-on" hidden>
+          <ol class="remote-steps">
+            <li>На телефоні в тій самій Wi-Fi відкрийте <code id="remote-url"></code></li>
+            <li>Введіть код <span class="pair-code" id="remote-code"></span> <span class="muted small" id="remote-code-ttl"></span> <button type="button" id="remote-newcode">Новий код</button></li>
+            <li>Підтвердіть пристрій тут, звіривши контрольне число на обох екранах.</li>
+          </ol>
+          <div id="remote-pending"></div>
+          <h4>Підключені пристрої</h4>
+          <div id="remote-devices"></div>
+          <p class="muted small" id="remote-autooff"></p>
         </div>
       </div>
       <div class="card">

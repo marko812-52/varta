@@ -1,0 +1,72 @@
+/*
+ * status.js — ЄДИНЕ місце, де задаються статуси можливостей, стан релізу й цифри на сторінці.
+ *
+ * Як оновлювати після етапу:
+ *   1. Змініть `status` потрібних можливостей: "available" (Доступно), "soon" (Скоро), "later" (Пізніше).
+ *      Необов'язкове `note` — чесне застереження в дужках біля статусу, напр. «Доступно (ще не
+ *      перевірено…)». Коли застереження вже неактуальне — просто видаліть рядок `note`.
+ *   2. Коли з'явиться публічний реліз — заповніть блок `release` (published: true і справжні адреси).
+ *   3. Якщо змінилась кількість тестів — оновіть `facts.tests` (uv run pytest --collect-only -q).
+ *
+ * Сторінка (main.js) сама:
+ *   - поставить значок статусу біля кожного елемента з атрибутом data-feature="<ключ>";
+ *   - збере з цього списку блок «Стан можливостей»;
+ *   - покаже кнопки завантаження лише тоді, коли release.published === true.
+ * Ключ, якого немає в цьому списку, main.js повідомить у консолі — так легко помітити одруківку.
+ */
+window.SA_CONFIG = {
+  statusLabels: {
+    available: "Доступно",
+    soon: "Скоро",
+    later: "Пізніше",
+  },
+
+  // Порядок тут = порядок у блоці «Стан можливостей».
+  features: {
+    // --- Доступно (етапи 0–3) ---
+    "web-passive":  { status: "available", title: "Пасивні веб-перевірки" },
+    "web-active":   { status: "available", title: "Безпечні активні веб-перевірки (з дозволом)" },
+    "mail-basic":   { status: "available", title: "SPF, DMARC і висячі CNAME" },
+    "permits":      { status: "available", title: "Письмові дозволи власника й аудит-лог" },
+    "reports":      { status: "available", title: "Оцінка A–F і звіти HTML, JSON, термінал" },
+    "cli":          { status: "available", title: "Термінал: dry-run і коди виходу для скриптів" },
+    "chat":         { status: "available", title: "Розмовний режим (на правилах, без LLM)" },
+    "app-exe":      { status: "available", title: "Застосунок для Windows (.exe)" },
+    "pipx":         { status: "available", title: "Встановлення через pipx" },
+    "docker":       { status: "available", title: "Docker-образ" },
+    "phone":        { status: "available", title: "Доступ з телефона в домашній Wi-Fi",
+                      note: "ще не перевірено на реальному телефоні" }, // прибрати після перевірки
+
+    // --- Скоро ---
+    "mail-full":    { status: "soon", title: "Пошта й DNS повністю: DKIM, MTA-STS, DNSSEC, CAA…" },
+    "code-deps":    { status: "soon", title: "Залежності з відомими вразливостями, SBOM" },
+    "code-secrets": { status: "soon", title: "Секрети в коді (без показу значень)" },
+    "code-sast":    { status: "soon", title: "Аналіз коду (SAST) та інфраструктури як коду" },
+    "local-audit":  { status: "soon", title: "Аудит комп'ютера (audit local)" },
+    "ci":           { status: "soon", title: "CI і SARIF" },
+    "plugins":      { status: "soon", title: "Плагіни перевірок" },
+
+    // --- Пізніше ---
+    "llm":          { status: "later", title: "LLM-шар для пояснень і розмови" },
+    "voice":        { status: "later", title: "Голосове керування" },
+    "binary":       { status: "later", title: "Аналіз EXE і APK" },
+    "malware":      { status: "later", title: "Виявлення шкідливого ПЗ через готові рушії" },
+  },
+
+  // Публічного релізу ще немає: кнопки завантаження приховані, а розділ показує «Скоро».
+  // Після релізу: published: true і справжні адреси (жодних вигаданих посилань).
+  release: {
+    published: false,
+    version: null,   // напр. "0.1.0"
+    page: null,      // сторінка релізу
+    exe: null,       // sec-auditor-windows-x64.exe
+    sha256: null,    // sec-auditor-windows-x64.exe.sha256
+    wheel: null,     // sec_auditor-<версія>-py3-none-any.whl
+    docker: null,    // напр. "ghcr.io/<власник>/sec-auditor"
+  },
+
+  // Цифри, які показують лічильники. Лише перевірені факти.
+  facts: {
+    tests: 425, // uv run pytest --collect-only -q → «425 tests collected»
+  },
+};

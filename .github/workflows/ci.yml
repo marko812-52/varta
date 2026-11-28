@@ -1,0 +1,41 @@
+# Перевірки на кожен push і pull request: стиль, типи, тести на трьох ОС.
+# Мережеві тести (позначка `network`) вимкнено в pyproject.toml — CI нічого не сканує.
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.0"
+      - name: Залежності (точно за uv.lock)
+        run: uv sync --frozen --extra desktop
+      - name: Стиль
+        run: |
+          uv run ruff check src tests lab
+          uv run ruff format --check src tests lab
+      - name: Типи
+        run: uv run mypy src tests
+      - name: Тести
+        run: uv run pytest -q

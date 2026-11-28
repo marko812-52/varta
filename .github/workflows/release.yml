@@ -1,0 +1,158 @@
+# Збірка релізу: застосунки для Windows / macOS / Linux, wheel і sdist для pipx, Docker-образ.
+#
+# Запуск: тег `v*` (наприклад, `git tag v0.1.0 && git push origin v0.1.0`) або вручну
+# (Actions → Release → Run workflow; тоді лише збірка без публікації).
+# Реліз створюється ЧЕРНЕТКОЮ: перевірте файли й опублікуйте вручну на GitHub.
+#
+# Чесно про підпис: застосунки НЕ підписані (сертифікат коштує грошей). Windows SmartScreen і
+# macOS Gatekeeper попереджатимуть під час першого запуску; поруч із кожним файлом — .sha256.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.0"
+      - run: uv sync --frozen --extra desktop
+      - run: uv run ruff check src tests lab
+      - run: uv run mypy src tests
+      - run: uv run pytest -q
+
+  desktop:
+    name: app (${{ matrix.os }})
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: sec-auditor-windows-x64.exe
+          - os: macos-latest
+            artifact: sec-auditor-macos-arm64.zip
+          - os: ubuntu-22.04 # старіша glibc — працює на більшій кількості дистрибутивів
+            artifact: sec-auditor-linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.0"
+      - run: uv sync --frozen --extra desktop
+      - name: PyInstaller
+        run: uv run pyinstaller packaging/sec-auditor.spec --noconfirm
+      - name: Назва файлу (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: mv dist/sec-auditor.exe "dist/${{ matrix.artifact }}"
+      - name: Архів .app (macOS)
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent dist/sec-auditor.app "dist/${{ matrix.artifact }}"
+      - name: Назва файлу (Linux)
+        if: runner.os == 'Linux'
+        run: mv dist/sec-auditor "dist/${{ matrix.artifact }}"
+      - name: SHA-256
+        shell: bash
+        working-directory: dist
+        run: |
+          if command -v sha256sum >/dev/null; then sum=sha256sum; else sum="shasum -a 256"; fi
+          $sum "${{ matrix.artifact }}" > "${{ matrix.artifact }}.sha256"
+          cat "${{ matrix.artifact }}.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: |
+            dist/${{ matrix.artifact }}
+            dist/${{ matrix.artifact }}.sha256
+          if-no-files-found: error
+
+  python:
+    name: wheel + sdist (pipx)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.0"
+      - run: uv build --out-dir dist
+      - name: Перевірка встановлення через pipx
+        run: |
+          pipx install dist/*.whl
+          audit --version
+      - working-directory: dist
+        run: sha256sum * > SHA256SUMS-python.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-dist
+          path: dist/*
+          if-no-files-found: error
+
+  docker:
+    name: docker (ghcr.io)
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # публікація образу в GitHub Container Registry цього репозиторію
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha
+      - uses: docker/login-action@v3
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ startsWith(github.ref, 'refs/tags/') }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+  release:
+    name: чернетка релізу
+    needs: [desktop, python, docker]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          files: artifacts/*

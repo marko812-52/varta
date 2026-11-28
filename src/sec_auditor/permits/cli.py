@@ -19,6 +19,7 @@ from rich.markup import escape
 from rich.table import Table
 
 from sec_auditor.models import Intensity
+from sec_auditor.paths import PERMITS_DIR
 from sec_auditor.permits.evidence import EvidenceRejected
 from sec_auditor.permits.letter import LetterRequest, render_letter
 from sec_auditor.permits.model import (
@@ -113,7 +114,7 @@ def add(
             "--attest", help="Підтверджую, що отримав цей дозвіл від власника (без питання)"
         ),
     ] = False,
-    permits: PermitsDir = Path("permits"),
+    permits: PermitsDir = PERMITS_DIR,
 ) -> None:
     """Кроки 2–3: додати відповідь власника як доказ і записати межі дозволу."""
     if (evidence is None) == (text is None):
@@ -174,7 +175,7 @@ def add(
 
 
 @permit_app.command("list")
-def list_permits(permits: PermitsDir = Path("permits")) -> None:
+def list_permits(permits: PermitsDir = PERMITS_DIR) -> None:
     """Усі дозволи та їхній стан."""
     store = PermitStore(permits)
     entries = store.entries()
@@ -202,7 +203,7 @@ def list_permits(permits: PermitsDir = Path("permits")) -> None:
 
 
 @permit_app.command("show")
-def show(permit_id: str, permits: PermitsDir = Path("permits")) -> None:
+def show(permit_id: str, permits: PermitsDir = PERMITS_DIR) -> None:
     """Подробиці дозволу: межі, доказ, підказки."""
     store = PermitStore(permits)
     auth = _get(store, permit_id)
@@ -218,7 +219,7 @@ def show(permit_id: str, permits: PermitsDir = Path("permits")) -> None:
 def revoke(
     permit_id: str,
     reason: Annotated[str, typer.Option(help="Причина (необов'язково)")] = "",
-    permits: PermitsDir = Path("permits"),
+    permits: PermitsDir = PERMITS_DIR,
 ) -> None:
     """Відкликати дозвіл. Діє миттєво, зокрема на вже запущений скан."""
     store = PermitStore(permits)

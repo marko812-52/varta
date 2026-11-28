@@ -84,6 +84,29 @@ async def test_html_report_csp_hashes_match_assets(harness: ScanHarness) -> None
     html = render_html(report)
     assert "style=" not in html  # inline-стилі заборонені CSP — їх у шаблоні бути не повинно
     assert len(re.findall(r"<script>", html)) == 1
+    # Хеші мають збігатися з тим, що справді вбудовано в готовий файл (а не лише з .css/.js):
+    # зайвий пробіл чи перенос, доданий шаблоном, — і браузер заблокує стиль або скрипт.
+    meta = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', html)
+    assert meta
+    for tag in ("style", "script"):
+        block = re.search(rf"<{tag}>(.*?)</{tag}>", html, re.S)
+        assert block
+        digest = base64.b64encode(hashlib.sha256(block.group(1).encode()).digest()).decode()
+        assert f"sha256-{digest}" in meta.group(1)
+
+
+async def test_html_report_fits_narrow_screens(harness: ScanHarness) -> None:
+    # На телефоні (≈390 px) звіт не має бути ширшим за екран: таблиця знахідок гортається вбік
+    # у власному блоці (доступному й з клавіатури), а довгі посилання переносяться.
+    report = await harness.run("example.com")
+    assert report.all_findings()  # інакше таблиці у звіті немає і перевіряти нічого
+    html = render_html(report)
+    assert re.search(
+        r'<div class="table-scroll" role="region" aria-label="[^"]+" tabindex="0">\s*<table>', html
+    )
+    css, _ = _assets()
+    assert re.search(r"(?m)^a\{[^}]*overflow-wrap:anywhere", css)
+    assert ".table-scroll{overflow-x:auto}" in css
 
 
 async def test_json_report_matches_schema_shape(harness: ScanHarness) -> None:

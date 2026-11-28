@@ -1,0 +1,27 @@
+# Заголовки для Cloudflare Pages: https://developers.cloudflare.com/pages/configuration/headers/
+# Сторінка не має вбудованих скриптів і стилів, тож CSP сувора: лише власні файли, жодних CDN.
+# Ці самі заголовки віддає локальний сервер packaging/site_serve.py — перевіряйте зміни там.
+# connect-src 'self': сам JS сторінки нічого не завантажує, але інструменти на кшталт Lighthouse
+# читають robots.txt і llms.txt із контексту сторінки. Дозволено лише власний сайт.
+# Referrer-Policy: no-referrer — переходячи з нашої сторінки деінде, браузер не повідомляє,
+# звідки прийшла людина.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: accelerometer=(), camera=(), geolocation=(), gyroscope=(), microphone=(), payment=(), usb=(), browsing-topics=()
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Resource-Policy: same-origin
+
+# Виняток лише для одного файлу — повного зразка звіту. У нього власна CSP у <meta> з sha256-хешами
+# його вбудованого стилю й скрипту (default-src 'none', без 'unsafe-inline'). Браузер виконує ВСІ
+# отримані CSP одночасно, тож загальна «script-src 'self'» заблокувала б ці блоки навіть із
+# хешами. Тому для звіту загальну CSP знімаємо, а діє його власна; решта заголовків
+# (nosniff, DENY, no-referrer…) лишається. Два шляхи, бо Cloudflare Pages переадресовує
+# /report/lab.html на /report/lab (без .html), а локальний сервер віддає саме .html.
+/report/lab.html
+  ! Content-Security-Policy
+/report/lab
+  ! Content-Security-Policy

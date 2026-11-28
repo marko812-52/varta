@@ -3,7 +3,9 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .wrap{max-width:980px;margin:0 auto;padding:32px 20px 64px}
-a{color:var(--accent)}
+/* Довгі адреси (напр. «Докладніше: https://cheatsheetseries…») без пробілів і дефісів інакше
+   не переносяться й роблять сторінку ширшою за екран телефона. anywhere — розрив лише за потреби. */
+a{color:var(--accent);overflow-wrap:anywhere}
 h1{font-size:28px;margin:4px 0 6px;word-break:break-word}
 h2{font-size:20px;margin:0 0 12px}
 h3{font-size:17px;margin:8px 0 2px}
@@ -28,6 +30,11 @@ p{margin:6px 0}
 .cat{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 12px}
 .cat .mini{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700}
 .note{border-left:3px solid var(--med);padding:4px 12px;margin:8px 0;color:var(--muted)}
+/* Таблиця знахідок гортається вбік у власному блоці, а не вся сторінка: на вузькому екрані
+   колонки не стискаються до нечитабельних, а решта звіту лишається в ширину екрана. */
+.table-scroll{overflow-x:auto}
+.table-scroll table{min-width:560px}
+.table-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
 table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
@@ -56,5 +63,5 @@ dl.kv dt{color:var(--muted)}
 dl.kv dd{margin:0;word-break:break-all}
 footer{color:var(--muted);font-size:13px;margin-top:28px}
 @media (max-width:640px){.hero{grid-template-columns:1fr}.grade{width:96px;height:96px}.grade .letter{font-size:44px}.card{padding:16px}}
-@media print{body{background:#fff;color:#000;font-size:12px}.wrap{max-width:none;padding:0}.toolbar{display:none}.card{break-inside:avoid;border-color:#ccc}.explain{display:none!important}.explain.simple{display:block!important}body.hide-info .finding.b-info{display:block}a{color:inherit;text-decoration:none}.grade{box-shadow:none}}
+@media print{body{background:#fff;color:#000;font-size:12px}.wrap{max-width:none;padding:0}.toolbar{display:none}.card{break-inside:avoid;border-color:#ccc}.explain{display:none!important}.explain.simple{display:block!important}body.hide-info .finding.b-info{display:block}a{color:inherit;text-decoration:none}.grade{box-shadow:none}.table-scroll{overflow:visible}.table-scroll table{min-width:0}}
 ul.perm{margin:0;padding-left:18px;word-break:normal}ul.perm li{margin:2px 0}

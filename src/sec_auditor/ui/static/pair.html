@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Підключити телефон · sec-auditor</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/pair.js" defer></script>
+</head>
+<body class="pair-page">
+<main class="pair">
+  <div class="card">
+    <div class="brand">
+      <img src="/static/favicon.svg" alt="" width="30" height="30">
+      <div><b>sec-auditor</b><small>Підключити телефон</small></div>
+    </div>
+
+    <form id="pair-form" novalidate>
+      <p>Введіть 6-значний код з екрана комп'ютера: «Налаштування» → «Доступ з телефона».</p>
+      <label>Код
+        <input id="pair-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
+      </label>
+      <label>Назва цього пристрою
+        <input id="pair-name" maxlength="40" autocomplete="off">
+      </label>
+      <button class="primary big" type="submit">Підключити</button>
+    </form>
+
+    <div id="pair-wait" hidden>
+      <p>Тепер підтвердіть цей пристрій на комп'ютері.</p>
+      <p>Контрольне число: <span class="pair-code" id="pair-check"></span></p>
+      <p class="muted">На комп'ютері має бути те саме число. Якщо воно інше — натисніть там «Відхилити»: це чужий запит.</p>
+    </div>
+
+    <p class="note" id="pair-error" role="alert" hidden></p>
+    <p class="muted small">У домашній мережі зв'язок іде без шифрування (HTTP): інші пристрої цієї Wi-Fi технічно можуть його бачити. Не підключайтеся в публічних мережах.</p>
+  </div>
+</main>
+</body>
+</html>

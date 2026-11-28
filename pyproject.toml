@@ -26,6 +26,16 @@ dependencies = [
 # `uv run audit` — головна команда (без аргументів відкриває веб-інтерфейс)
 audit = "sec_auditor.cli:main"
 
+[project.gui-scripts]
+# Застосунок без консолі: інтерфейс у браузері + іконка в треї (потрібен extra `desktop`).
+sec-auditor = "sec_auditor.desktop:main"
+
+[project.optional-dependencies]
+desktop = [
+    "pillow>=13.0.0",
+    "pystray>=0.19.5",
+]
+
 # Сторонні пакети можуть додавати свої перевірки через цю групу entry points:
 # [project.entry-points."sec_auditor.checks"]
 # my_check = "my_package.checks:MyCheck"
@@ -37,6 +47,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "mypy>=2.4.1",
+    "pyinstaller>=6.22.3",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",

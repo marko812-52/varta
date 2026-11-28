@@ -11,6 +11,11 @@
 * жодного CORS; запити з чужим `Origin` відхиляються;
 * сувора CSP: лише власні файли скриптів і стилів, без inline-коду;
 * дані з перевірених сайтів фронтенд виводить тільки через `textContent` (ніколи як HTML).
+
+Доступ з телефона (етап 3, типово вимкнено) — це ОКРЕМИЙ слухач на IP домашньої мережі, який
+вмикається лише з самого комп'ютера. Його запити проходять через `LanGate` і перевіряються
+суворіше: свій Host, лише приватні адреси клієнтів, токен конкретного пристрою, і частина API
+(дозволи, налаштування, керування доступом) з телефона закрита. Подробиці — у `remote.py`.
 """
 
 from __future__ import annotations
@@ -20,22 +25,25 @@ import base64
 import binascii
 import contextlib
 import hashlib
+import logging
 import re
 import secrets
 import socket
 import threading
 import time
 import webbrowser
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
+import uvicorn
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from sec_auditor import __version__
 from sec_auditor.config import MAX_CONCURRENCY_PER_HOST, MAX_RATE_PER_HOST, Settings
@@ -61,13 +69,29 @@ from sec_auditor.permits.store import PermitNotFound, PermitStore
 from sec_auditor.report.html import render_html, report_csp
 from sec_auditor.report.view import good_items, not_checked_items
 from sec_auditor.targets import TargetKind
+from sec_auditor.ui.remote import PairError, RemoteAccess, detect_lan_ip, is_lan_address
+
+log = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).parent / "static"
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 TOKEN_HEADER = "x-session-token"  # noqa: S105 — це назва заголовка, а не секрет
+WAKE_HEADER = "x-desktop-wake"
 TICKET_TTL_S = 60
 MAX_REPORT_BYTES = 20 * 1024 * 1024
 SCAN_ID_RE = re.compile(r"^\d{8}-\d{6}-[A-Za-z0-9._-]{1,60}$")
+
+# --- доступ з телефона ---------------------------------------------------------------
+LAN_SCOPE_KEY = "sec_auditor.via_lan"  # позначка в ASGI scope, а не заголовок: підробити неможливо
+LAN_PORT = 8766  # бажаний порт у домашній мережі: стала адреса, яку зручно зберегти на телефоні
+REMOTE_TICK_S = 10
+# З телефона доступні лише ці сторінки й префікси. Решта — 404, навіть якщо маршрут існує.
+LAN_PAGES = frozenset({"/", "/pair", "/pair/request", "/pair/status"})
+LAN_PREFIXES = ("/static/", "/api/", "/report/")
+# Лише на самому комп'ютері: керування доступом, дозволи власників (там персональні дані), вихід.
+PC_ONLY_PREFIXES = ("/api/remote", "/api/permits", "/api/quit")
+# Для uvicorn: X-Forwarded-For не довіряємо (ми перевіряємо IP клієнта), зайвих заголовків не шлемо.
+UVICORN_SAFE: dict[str, Any] = {"proxy_headers": False, "server_header": False, "access_log": False}
 
 UI_CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -157,6 +181,20 @@ class RevokeIn(BaseModel):
     reason: str = Field(default="", max_length=300)
 
 
+class PairIn(BaseModel):
+    code: str = Field(min_length=1, max_length=12)
+    name: str = Field(default="", max_length=100)
+
+
+class PairPollIn(BaseModel):
+    id: str = Field(min_length=1, max_length=32, pattern=r"^[0-9a-f]+$")
+    secret: str = Field(min_length=1, max_length=100)
+
+
+class RemoteItemIn(BaseModel):
+    id: str = Field(min_length=1, max_length=32, pattern=r"^[0-9a-f]+$")
+
+
 def _human_errors(exc: ValidationError) -> str:
     return "; ".join(str(e.get("msg", "")).removeprefix("Value error, ") for e in exc.errors())
 
@@ -195,6 +233,116 @@ def permit_view(auth: Authorization, status: PermitStatus) -> dict[str, Any]:
             "warnings": a.warnings,
         },
     }
+
+
+# --- слухач у домашній мережі -------------------------------------------------------
+
+
+class LanControl(Protocol):
+    """Вмикає й вимикає слухач у домашній мережі (у тестах — підробка без сокетів)."""
+
+    async def start(self, ip: str) -> int: ...
+
+    async def stop(self) -> None: ...
+
+
+class LanGate:
+    """ASGI-обгортка слухача в домашній мережі: кожен запит через неї позначено «з телефона».
+
+    Позначка живе у внутрішньому `scope` сервера, а не в заголовку, тож підробити її неможливо:
+    запити через 127.0.0.1 цієї обгортки просто не проходять.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            await self.app({**scope, LAN_SCOPE_KEY: True}, receive, send)
+        elif scope["type"] == "websocket":  # вебсокетів інтерфейс не має — з мережі тим паче
+            await send({"type": "websocket.close", "code": 1008})
+
+
+class _EmbeddedServer(uvicorn.Server):
+    """uvicorn усередині вже запущеного циклу подій: сигнали (Ctrl+C) лишаються головному."""
+
+    @contextlib.contextmanager
+    def capture_signals(self) -> Iterator[None]:
+        yield
+
+
+def bind_socket(host: str, port: int) -> socket.socket:
+    """Сокет на конкретній адресі; якщо бажаний порт зайнятий — будь-який вільний."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        sock.bind((host, port))
+    except OSError:
+        sock.close()
+        if port == 0:
+            raise
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.bind((host, 0))
+    return sock
+
+
+class LanListener:
+    """Другий uvicorn-сервер у тому самому циклі подій, що й головний, — на IP домашньої мережі.
+
+    Слухаємо саме цю адресу, а не 0.0.0.0: інтерфейси VPN, Docker тощо лишаються закритими.
+    Lifespan вимкнено, щоб вимкнення доступу з телефона не зупиняло скани.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+        self._server: _EmbeddedServer | None = None
+        self._task: asyncio.Task[None] | None = None
+
+    async def start(self, ip: str) -> int:
+        await self.stop()
+        sock = bind_socket(ip, LAN_PORT)
+        port = int(sock.getsockname()[1])
+        config = uvicorn.Config(
+            LanGate(self._app), lifespan="off", log_config=None, log_level="warning", **UVICORN_SAFE
+        )
+        self._server = server = _EmbeddedServer(config)
+        self._task = asyncio.create_task(self._serve(server, sock))
+        for _ in range(50):  # чекаємо до 5 с, поки слухач справді запрацює
+            if server.started or self._task.done():
+                break
+            await asyncio.sleep(0.1)
+        if not server.started:
+            await self.stop()
+            raise OSError("слухач у домашній мережі не запустився")
+        return port
+
+    @staticmethod
+    async def _serve(server: uvicorn.Server, sock: socket.socket) -> None:
+        # Збій цього слухача не повинен зупиняти головний інтерфейс (uvicorn інколи кличе sys.exit).
+        try:
+            await server.serve(sockets=[sock])
+        except (Exception, SystemExit):
+            log.exception("слухач у домашній мережі завершився з помилкою")
+
+    async def stop(self) -> None:
+        server, task = self._server, self._task
+        self._server = self._task = None
+        if server is None or task is None:
+            return
+        server.should_exit = True
+        with contextlib.suppress(Exception):
+            await asyncio.wait_for(task, timeout=5)
+
+
+@dataclass
+class UiOptions:
+    """Як запущено інтерфейс. Типові значення — звичайний `audit ui`."""
+
+    container: bool = False  # Docker: IP контейнера — не домашня мережа, тож телефон вимкнено
+    lan_ip: Callable[[], str | None] = detect_lan_ip
+    lan: LanControl | None = None  # None — справжній слухач uvicorn
+    wake_nonce: str | None = None  # застосунок: друге вікно просить перше відкрити браузер
+    on_wake: Callable[[], None] | None = None
+    on_quit: Callable[[], None] | None = None
 
 
 # --- стан ------------------------------------------------------------------------
@@ -248,21 +396,83 @@ class ScanJob:
 
 class UiState:
     def __init__(
-        self, settings: Settings, token: str, scanner_factory: ScannerFactory | None
+        self,
+        settings: Settings,
+        token: str,
+        scanner_factory: ScannerFactory | None,
+        options: UiOptions | None = None,
     ) -> None:
         self.settings = settings
         self.token = token
         self.scanner_factory = scanner_factory or (lambda s, events: Scanner(s, events=events))
+        self.options = options or UiOptions()
         self.conversation = Conversation(Planner(settings))
         self.permits = PermitStore(settings.permits_dir)
         self.jobs: dict[str, ScanJob] = {}
         self.current: ScanJob | None = None
         self.tickets: dict[str, tuple[str, float]] = {}
+        self.remote = RemoteAccess()
+        self.lan: LanControl | None = self.options.lan  # справжній слухач створює create_app
+        self.loop: asyncio.AbstractEventLoop | None = None  # для дій з іконки в треї (інший потік)
         self.conversation.greet()
 
     @property
     def scanning(self) -> bool:
         return self.current is not None and not self.current.done
+
+    def stop_all(self, reason: str) -> bool:
+        """«Зупинити всі скани» (кнопка, іконка в треї, вихід з програми)."""
+        if self.current is None or self.current.done:
+            return False
+        self.current.stop.request_stop(reason)
+        return True
+
+    # --- доступ з телефона -------------------------------------------------------------
+
+    def lan_ip(self) -> str | None:
+        return None if self.options.container else self.options.lan_ip()
+
+    def remote_status(self) -> dict[str, Any]:
+        return {
+            **self.remote.status(available_ip=self.lan_ip()),
+            "container": self.options.container,
+        }
+
+    async def remote_enable(self) -> None:
+        if self.options.container:
+            raise HTTPException(
+                409,
+                "У контейнері Docker доступ з телефона вимкнено: адреса контейнера — не ваша "
+                "домашня мережа. Запустіть програму без Docker, щоб підключити телефон.",
+            )
+        if self.remote.enabled:
+            return
+        ip = await asyncio.to_thread(self.lan_ip)
+        if ip is None:
+            raise HTTPException(
+                409,
+                "Не знайшов домашньої мережі: потрібне підключення Wi-Fi або кабелем з приватною "
+                "адресою (192.168.x.x, 10.x.x.x або 172.16–31.x.x).",
+            )
+        if self.lan is None:
+            raise HTTPException(500, "Слухач для домашньої мережі не налаштовано")
+        try:
+            port = await self.lan.start(ip)
+        except OSError as exc:
+            raise HTTPException(409, f"Не вдалося відкрити порт у мережі: {exc}") from None
+        self.remote.enable(ip, port)
+
+    async def remote_disable(self, reason: str) -> None:
+        if self.lan is not None:
+            await self.lan.stop()
+        if self.remote.enabled:
+            self.remote.disable(reason)
+
+    async def remote_tick(self) -> None:
+        """Автовимкнення: після нього слухач у мережі закривається, а не лише «забуває» пристрої."""
+        reason = self.remote.tick()
+        if reason is not None and self.lan is not None:
+            await self.lan.stop()
 
     def apply_settings(self, settings: Settings) -> None:
         self.settings = settings
@@ -436,6 +646,62 @@ def _origin_allowed(origin: str | None) -> bool:
     return match is not None and _host_allowed(match.group(1))
 
 
+def via_lan(request: Request) -> bool:
+    """Запит прийшов через слухач у домашній мережі (з телефона)."""
+    return bool(request.scope.get(LAN_SCOPE_KEY))
+
+
+def _deny(status: int, detail: str) -> JSONResponse:
+    return JSONResponse({"detail": detail}, status_code=status)
+
+
+def _local_problem(state: UiState, request: Request) -> Response | None:
+    """Перевірки для 127.0.0.1: Host, Origin і токен сесії для /api/."""
+    if not _host_allowed(request.headers.get("host")):
+        return _deny(400, "Недозволений Host")
+    if request.method not in ("GET", "HEAD") and not _origin_allowed(request.headers.get("origin")):
+        return _deny(403, "Недозволене джерело запиту")
+    if request.url.path.startswith("/api/"):
+        supplied = request.headers.get(TOKEN_HEADER, "")
+        if not secrets.compare_digest(supplied.encode(), state.token.encode()):
+            return _deny(401, "Потрібен токен сесії — відкрийте посилання з терміналу")
+    return None
+
+
+def _lan_problem(state: UiState, request: Request) -> Response | None:
+    """Перевірки для запитів з домашньої мережі — суворіші, ніж для самого комп'ютера."""
+    remote = state.remote
+    if not remote.enabled:
+        return _deny(403, "Доступ з телефона вимкнено на комп'ютері")
+    client = request.client.host if request.client else None
+    if not is_lan_address(client):
+        return _deny(403, "Підключатися можна лише з домашньої мережі")
+    own = f"{remote.lan_ip}:{remote.port}"
+    if (request.headers.get("host") or "").strip().lower() != own:
+        return _deny(400, "Недозволений Host")  # той самий захист від DNS rebinding
+    origin = request.headers.get("origin")
+    unsafe = request.method not in ("GET", "HEAD")
+    if unsafe and origin is not None and origin.strip().lower() != f"http://{own}":
+        return _deny(403, "Недозволене джерело запиту")
+    path = request.url.path
+    if path not in LAN_PAGES and not path.startswith(LAN_PREFIXES):
+        return _deny(404, "Не знайдено")
+    if path.startswith(PC_ONLY_PREFIXES) or (path == "/api/settings" and request.method != "GET"):
+        return _deny(403, "Це можна зробити лише на самому комп'ютері")
+    if path.startswith("/api/"):
+        device = remote.device_for(request.headers.get(TOKEN_HEADER, ""), client)
+        if device is None:
+            return _deny(401, "Цей пристрій не підключено або строк минув — відкрийте /pair")
+        request.scope["sec_auditor.device"] = device.name
+    return None
+
+
+async def _remote_ticker(state: UiState) -> None:
+    while True:
+        await asyncio.sleep(REMOTE_TICK_S)
+        await state.remote_tick()
+
+
 # --- застосунок --------------------------------------------------------------------
 
 
@@ -444,15 +710,20 @@ def create_app(
     *,
     token: str | None = None,
     scanner_factory: ScannerFactory | None = None,
+    options: UiOptions | None = None,
 ) -> FastAPI:
-    state = UiState(settings, token or secrets.token_urlsafe(32), scanner_factory)
+    state = UiState(settings, token or secrets.token_urlsafe(32), scanner_factory, options)
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        yield
-        if state.current is not None and not state.current.done:
-            state.current.stop.request_stop("інтерфейс закрито")
-            if state.current.task is not None:
+        state.loop = asyncio.get_running_loop()
+        ticker = asyncio.create_task(_remote_ticker(state))
+        try:
+            yield
+        finally:
+            ticker.cancel()
+            await state.remote_disable("інтерфейс закрито")
+            if state.stop_all("інтерфейс закрито") and state.current and state.current.task:
                 with contextlib.suppress(Exception):
                     await asyncio.wait_for(state.current.task, timeout=10)
 
@@ -460,29 +731,20 @@ def create_app(
         title="sec-auditor", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan
     )
     app.state.ui = state
+    if state.lan is None:
+        state.lan = LanListener(app)
 
     @app.middleware("http")
     async def guard(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        if not _host_allowed(request.headers.get("host")):
-            return JSONResponse({"detail": "Недозволений Host"}, status_code=400)
-        if request.method not in ("GET", "HEAD") and not _origin_allowed(
-            request.headers.get("origin")
-        ):
-            return JSONResponse({"detail": "Недозволене джерело запиту"}, status_code=403)
-        if request.url.path.startswith("/api/"):
-            supplied = request.headers.get(TOKEN_HEADER, "")
-            if not secrets.compare_digest(supplied.encode(), state.token.encode()):
-                return JSONResponse(
-                    {"detail": "Потрібен токен сесії — відкрийте посилання з терміналу"},
-                    status_code=401,
-                )
-        response = await call_next(request)
+        lan = via_lan(request)
+        problem = _lan_problem(state, request) if lan else _local_problem(state, request)
+        response = problem or await call_next(request)
         for name, value in SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
         response.headers.setdefault("Content-Security-Policy", UI_CSP)
-        if request.url.path.startswith(("/api/", "/report/")):
+        if request.url.path.startswith(("/api/", "/report/", "/pair/", "/__desktop/")):
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -495,8 +757,9 @@ def create_app(
     # --- API: розмова ---------------------------------------------------------------
 
     @app.get("/api/state")
-    async def get_state() -> dict[str, Any]:
+    async def get_state(request: Request) -> dict[str, Any]:
         conv = state.conversation
+        lan = via_lan(request)
         return {
             "version": __version__,
             "scanning": state.scanning,
@@ -504,15 +767,21 @@ def create_app(
             "history": [t.model_dump(mode="json") for t in conv.history[-100:]],
             "last_scan_id": conv.last_report.scan_id if conv.last_report else None,
             "settings": _settings_view(state.settings),
+            "via_lan": lan,  # інтерфейс на телефоні ховає те, що доступне лише на комп'ютері
+            "device": request.scope.get("sec_auditor.device"),
+            "can_quit": state.options.on_quit is not None and not lan,
+            "remote": state.remote.brief(),
         }
 
     @app.post("/api/chat")
-    async def chat(body: ChatIn) -> dict[str, Any]:
-        return state.after_reply(state.conversation.handle(body.text))
+    async def chat(body: ChatIn, request: Request) -> dict[str, Any]:
+        reply = state.conversation.handle(body.text, from_phone=via_lan(request))
+        return state.after_reply(reply)
 
     @app.post("/api/action")
-    async def action(body: ActionIn) -> dict[str, Any]:
-        return state.after_reply(state.conversation.handle_action(body.id, body.label))
+    async def action(body: ActionIn, request: Request) -> dict[str, Any]:
+        reply = state.conversation.handle_action(body.id, body.label, from_phone=via_lan(request))
+        return state.after_reply(reply)
 
     # --- API: хід перевірки ---------------------------------------------------------
 
@@ -524,10 +793,10 @@ def create_app(
         return job.status(since=since)
 
     @app.post("/api/stop")
-    async def stop() -> dict[str, Any]:
-        if state.current is None or state.current.done:
+    async def stop(request: Request) -> dict[str, Any]:
+        reason = "натиснуто «Зупинити» на телефоні" if via_lan(request) else "натиснуто «Зупинити»"
+        if state.current is None or not state.stop_all(reason):
             return {"stopped": False}
-        state.current.stop.request_stop("натиснуто «Зупинити»")
         return {"stopped": True, "job_id": state.current.id}
 
     # --- API: звіти та історія ------------------------------------------------------
@@ -682,6 +951,96 @@ def create_app(
         state.apply_settings(Settings(**{**state.settings.model_dump(), "rate": body.rate}))
         return _settings_view(state.settings)
 
+    # --- API: доступ з телефона (керується ЛИШЕ з комп'ютера — див. PC_ONLY_PREFIXES) ----
+
+    @app.get("/api/remote")
+    async def remote_status() -> dict[str, Any]:
+        return await asyncio.to_thread(state.remote_status)
+
+    @app.post("/api/remote/enable")
+    async def remote_enable() -> dict[str, Any]:
+        await state.remote_enable()
+        return await asyncio.to_thread(state.remote_status)
+
+    @app.post("/api/remote/disable")
+    async def remote_disable() -> dict[str, Any]:
+        await state.remote_disable("вимкнено на комп'ютері")
+        return await asyncio.to_thread(state.remote_status)
+
+    @app.post("/api/remote/code")
+    async def remote_code() -> dict[str, Any]:
+        if not state.remote.enabled:
+            raise HTTPException(409, "Спершу увімкніть доступ з телефона")
+        state.remote.new_code()
+        return await asyncio.to_thread(state.remote_status)
+
+    @app.post("/api/remote/{verb}")
+    async def remote_item(verb: str, body: RemoteItemIn) -> dict[str, Any]:
+        try:
+            if verb == "approve":
+                state.remote.approve(body.id)
+            elif verb == "deny":
+                state.remote.deny(body.id)
+            elif verb == "revoke":
+                state.remote.revoke(body.id)
+            else:
+                raise HTTPException(404, "Невідома дія")
+        except PairError as exc:
+            raise HTTPException(409, str(exc)) from None
+        return await asyncio.to_thread(state.remote_status)
+
+    # --- спарювання телефона (без токена: його телефон тут і отримує) --------------------
+
+    @app.get("/pair", include_in_schema=False)
+    async def pair_page() -> FileResponse:
+        return FileResponse(STATIC_DIR / "pair.html", media_type="text/html; charset=utf-8")
+
+    @app.post("/pair/request", include_in_schema=False)
+    async def pair_request(body: PairIn, request: Request) -> dict[str, str]:
+        if not via_lan(request) or request.client is None:
+            raise HTTPException(403, "Спарювання — лише з телефона в домашній мережі")
+        try:
+            request_id, secret, check = state.remote.request_pairing(
+                body.code, body.name, request.client.host, request.headers.get("user-agent", "")
+            )
+        except PairError as exc:
+            raise HTTPException(403, str(exc)) from None
+        return {"id": request_id, "secret": secret, "check": check}
+
+    @app.post("/pair/status", include_in_schema=False)
+    async def pair_status(body: PairPollIn, request: Request) -> dict[str, Any]:
+        if not via_lan(request):
+            raise HTTPException(403, "Спарювання — лише з телефона в домашній мережі")
+        return state.remote.poll(body.id, body.secret)
+
+    # --- застосунок для робочого столу ----------------------------------------------------
+
+    @app.post("/__desktop/wake", include_in_schema=False)
+    async def desktop_wake(request: Request) -> dict[str, bool]:
+        """Друге подвійне клацання по .exe: перше вікно відкриває браузер, друге завершується.
+
+        Ключ (nonce) — не токен сесії: він дозволяє лише попросити відкрити вкладку.
+        """
+        nonce, supplied = state.options.wake_nonce, request.headers.get(WAKE_HEADER, "")
+        if (
+            via_lan(request)
+            or not nonce
+            or not secrets.compare_digest(supplied.encode(), nonce.encode())
+        ):
+            raise HTTPException(404, "Не знайдено")
+        if state.options.on_wake is not None:
+            state.options.on_wake()
+        return {"ok": True}
+
+    @app.post("/api/quit")
+    async def quit_app() -> dict[str, bool]:
+        on_quit = state.options.on_quit
+        if on_quit is None:
+            raise HTTPException(404, "Закрити можна лише застосунок для робочого столу")
+        state.stop_all("програму закрито")
+        asyncio.get_running_loop().call_later(0.3, on_quit)  # спершу віддаємо відповідь
+        return {"ok": True}
+
     return app
 
 
@@ -699,22 +1058,85 @@ def _settings_view(settings: Settings) -> dict[str, Any]:
     }
 
 
-def serve(settings: Settings, *, port: int = 0, open_browser: bool = True) -> None:
-    """Запускає інтерфейс на 127.0.0.1 і відкриває браузер з токеном у фрагменті URL."""
-    import uvicorn
+def in_container() -> bool:
+    """Чи працюємо в контейнері (Docker створює /.dockerenv, Podman — /run/.containerenv)."""
+    return Path("/.dockerenv").exists() or Path("/run/.containerenv").exists()
 
-    token = secrets.token_urlsafe(32)
-    app = create_app(settings, token=token)
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.bind(("127.0.0.1", port))  # лише локальний інтерфейс — з мережі недоступно
-    actual_port = sock.getsockname()[1]
-    url = f"http://127.0.0.1:{actual_port}/#token={token}"
-    print(f"sec-auditor {__version__}: інтерфейс працює на {url}", flush=True)
+
+class UiServer:
+    """Головний сервер інтерфейсу — спільний для `audit ui`, застосунку й Docker-образу.
+
+    Слухає 127.0.0.1. Виняток — контейнер: там 127.0.0.1 — це сам контейнер, і браузер на
+    комп'ютері до нього не дістанеться, тож слухаємо 0.0.0.0 УСЕРЕДИНІ контейнера, а назовні
+    порт публікується лише на 127.0.0.1 комп'ютера (`docker run -p 127.0.0.1:8765:8765`).
+    """
+
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        port: int = 0,
+        options: UiOptions | None = None,
+        quiet_logs: bool = False,
+    ) -> None:
+        self.options = options or UiOptions()
+        if self.options.container and not in_container():
+            raise RuntimeError("Режим контейнера працює лише всередині Docker/Podman")
+        self.token = secrets.token_urlsafe(32)
+        self.app = create_app(settings, token=self.token, options=self.options)
+        host = "0.0.0.0" if self.options.container else "127.0.0.1"  # noqa: S104 — див. докстрінг
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.sock.bind((host, port))
+        self.port = int(self.sock.getsockname()[1])
+        logs: dict[str, Any] = {"log_config": None} if quiet_logs else {}
+        config = uvicorn.Config(self.app, log_level="warning", **logs, **UVICORN_SAFE)
+        self.server = uvicorn.Server(config)
+
+    @property
+    def state(self) -> UiState:
+        state: UiState = self.app.state.ui
+        return state
+
+    @property
+    def url(self) -> str:
+        """Адреса з токеном у фрагменті (#…) — фрагмент не потрапляє ні в логи, ні в мережу."""
+        return f"http://127.0.0.1:{self.port}/#token={self.token}"
+
+    @property
+    def started(self) -> bool:
+        return bool(self.server.started)
+
+    def run(self) -> None:
+        """Блокує потік, доки сервер не зупиниться (Ctrl+C або `request_exit`)."""
+        self.server.run(sockets=[self.sock])
+
+    def request_exit(self) -> None:
+        """Можна кликати з будь-якого потоку: uvicorn перевіряє прапорець у своєму циклі."""
+        self.server.should_exit = True
+
+    def stop_all_scans(self, reason: str) -> None:
+        """З іншого потоку (іконка в треї): дію виконує цикл подій сервера."""
+        loop = self.state.loop
+        if loop is not None and not loop.is_closed():
+            loop.call_soon_threadsafe(self.state.stop_all, reason)
+
+
+def serve(
+    settings: Settings, *, port: int = 0, open_browser: bool = True, container: bool = False
+) -> None:
+    """Запускає інтерфейс і відкриває браузер з токеном у фрагменті URL."""
+    server = UiServer(settings, port=port, options=UiOptions(container=container))
+    print(f"sec-auditor {__version__}: інтерфейс працює на {server.url}", flush=True)
+    if container:
+        print(
+            "У контейнері: відкрийте на комп'ютері http://127.0.0.1:<порт з docker run -p>/"
+            f"#token={server.token}",
+            flush=True,
+        )
     print("Посилання містить токен сесії — не діліться ним. Зупинити: Ctrl+C.", flush=True)
-    if open_browser:
-        threading.Timer(0.7, webbrowser.open, args=(url,)).start()
-    config = uvicorn.Config(app, log_level="warning", access_log=False)
-    uvicorn.Server(config).run(sockets=[sock])
+    if open_browser and not container:
+        threading.Timer(0.7, webbrowser.open, args=(server.url,)).start()
+    server.run()
 
 
-__all__ = ["create_app", "report_payload", "serve"]
+__all__ = ["LanGate", "UiOptions", "UiServer", "create_app", "report_payload", "serve"]

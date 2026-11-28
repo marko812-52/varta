@@ -190,6 +190,12 @@ _T: dict[str, tuple[str, str]] = {
         "Записую підтвердження: {hosts} — ваша мережа. Ось оновлений план.",
         "Noted: {hosts} is your network. Here is the updated plan.",
     ),
+    "pc_only": (
+        "Це можна зробити лише на самому комп'ютері: з телефона не підтверджують «це моя мережа» "
+        "і не додають дозволів власників.",
+        "This can only be done on the computer itself: the phone can't confirm a network as yours "
+        "or add owner permissions.",
+    ),
     "no_private_pending": (
         "Зараз немає приватних адрес, які чекають підтвердження.",
         "No private addresses are waiting for confirmation right now.",
@@ -269,20 +275,33 @@ class Conversation:
         self.last_report: ScanReport | None = None
         self._awaiting_target: ScanRequest | None = None  # «перевір мій сайт» без адреси
         self._focus: int | None = None  # номер знахідки, про яку щойно говорили
+        # Запит прийшов з телефона (доступ у домашній мережі). Тоді «це моя мережа» й майстер
+        # дозволів недоступні: такі рішення людина ухвалює лише за самим комп'ютером.
+        self._from_phone = False
 
     # --- публічний API -------------------------------------------------------------
 
-    def handle(self, text: str) -> Reply:
+    def handle(self, text: str, *, from_phone: bool = False) -> Reply:
         parsed = self.parser.parse(text)
         if parsed.raw:
             self.lang = parsed.language
         self._log("user", parsed.raw)
-        return self._respond(self._dispatch(parsed))
+        self._from_phone = from_phone
+        try:
+            return self._respond(self._dispatch(parsed))
+        finally:
+            self._from_phone = False
 
-    def handle_action(self, action_id: str, label: str | None = None) -> Reply:
+    def handle_action(
+        self, action_id: str, label: str | None = None, *, from_phone: bool = False
+    ) -> Reply:
         """Натискання кнопки. Невідомі id ігноруються (відповідь «не зрозумів»)."""
         self._log("user", label or action_id)
-        return self._respond(self._action(action_id))
+        self._from_phone = from_phone
+        try:
+            return self._respond(self._action(action_id))
+        finally:
+            self._from_phone = False
 
     def greet(self) -> Reply:
         return self._respond(self._intro())
@@ -553,6 +572,8 @@ class Conversation:
         )
 
     def _wizard(self) -> Reply:
+        if self._from_phone:
+            return Reply(text=self._t("pc_only"))
         # Цілі з поточного плану (якщо є) або з фрази «мені дозволили перевірити ...».
         targets = list(self.pending_request.targets) if self.pending_request else []
         targets = targets or list(self._wizard_targets)
@@ -560,6 +581,8 @@ class Conversation:
 
     def _private_ok(self) -> Reply:
         """Підтвердження «це моя мережа» — лише для адрес, які САМЕ ЗАРАЗ на нього чекають."""
+        if self._from_phone:
+            return Reply(text=self._t("pc_only"))
         req, plan = self.pending_request, self.pending_plan
         if req is None or plan is None or not plan.pending_private:
             return Reply(text=self._t("no_private_pending"))

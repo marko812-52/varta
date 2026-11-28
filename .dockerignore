@@ -1,0 +1,21 @@
+# У контекст збірки потрапляє лише код. Звіти й дозволи (персональні дані) — ніколи.
+reports/
+permits/
+.sec-auditor/
+.git/
+.github/
+.claude/
+.venv/
+build/
+dist/
+lab/
+tests/
+packaging/
+**/__pycache__/
+*.py[oc]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info

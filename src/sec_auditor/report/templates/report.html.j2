@@ -71,6 +71,9 @@
     <span>&nbsp;</span>
     <button type="button" id="toggle-info" aria-pressed="true">примітки (Info)</button>
   </div>
+  {# Власний блок прокручування: на вузькому екрані вбік гортається лише таблиця, а не вся
+     сторінка. tabindex="0" — щоб гортати й з клавіатури; role/aria-label — назва для зчитувачів. #}
+  <div class="table-scroll" role="region" aria-label="Таблиця знахідок" tabindex="0">
   <table>
     <thead><tr><th>#</th><th>Рівень</th><th>CVSS</th><th>Знахідка</th><th>Доказ</th></tr></thead>
     <tbody>
@@ -85,6 +88,7 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
   <p>У межах цієї перевірки проблем не знайдено.</p>
   {% endif %}

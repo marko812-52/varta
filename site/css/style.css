@@ -1,0 +1,2896 @@
+/*
+ * sec-auditor — стилі сторінки проєкту.
+ * Один акцентний колір, темна тема за замовчуванням, світла — перемикачем (атрибут data-theme).
+ * Жодних вбудованих стилів у HTML: так діє сувора CSP (style-src 'self').
+ *
+ * Зміст:
+ *   1. Токени (кольори, шрифти, відступи)   6. Розділи сторінки
+ *   2. Основа                               7. Анімації появи
+ *   3. Макет і типографіка                  8. prefers-reduced-motion
+ *   4. Кнопки, значки, код                  9. Адаптивність
+ *   5. Шапка і навігація
+ */
+
+/* ---------- 1. Токени ---------- */
+:root {
+  --font: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont,
+    "SF Pro Text", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Inter Display", "Inter", "Segoe UI Variable Display", "Segoe UI", system-ui,
+    -apple-system, "SF Pro Display", Roboto, "Noto Sans", Arial, sans-serif;
+  --mono: "Cascadia Mono", "Cascadia Code", "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas,
+    "Liberation Mono", monospace;
+
+  --maxw: 80rem;
+  --gutter: clamp(1rem, 0.4rem + 2.6vw, 3rem);
+  --section-y: clamp(4.5rem, 2.5rem + 6vw, 9rem);
+  --radius: 1.25rem;
+  --radius-sm: 0.75rem;
+  --header-h: 4rem;
+
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
+}
+
+/* Темна тема (за замовчуванням). Контраст тексту ≥ 7:1, акценту ≥ 7:1 до тла. */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b0d12;
+  --bg-alt: #0e1117;
+  --surface: #12151c;
+  --surface-2: #181c25;
+  --code-bg: #0d1016;
+  --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.16);
+  --text: #eef0f4;
+  --text-2: #c4c9d3;
+  --muted: #9aa2b1;
+  --accent: #7aa2ff;
+  --accent-strong: #a3bfff;
+  --accent-soft: rgb(122 162 255 / 0.12);
+  --accent-line: rgb(122 162 255 / 0.38);
+  --on-accent: #0b0d12;
+  --header-bg: rgb(11 13 18 / 0.72);
+  --shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 24px 60px -30px rgb(0 0 0 / 0.7);
+  --glow-a: rgb(122 162 255 / 0.22);
+  --glow-b: rgb(122 162 255 / 0.08);
+}
+
+/* Світла тема. Акцент #2552d9 на білому — 6.4:1, приглушений текст — 5.8:1. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f7f7f5;
+  --bg-alt: #efefec;
+  --surface: #ffffff;
+  --surface-2: #f3f4f6;
+  --code-bg: #f6f7f9;
+  --line: rgb(12 16 24 / 0.09);
+  --line-strong: rgb(12 16 24 / 0.18);
+  --text: #0d1017;
+  --text-2: #343a46;
+  --muted: #5a6170;
+  --accent: #2552d9;
+  --accent-strong: #1b42b5;
+  --accent-soft: rgb(37 82 217 / 0.08);
+  --accent-line: rgb(37 82 217 / 0.32);
+  --on-accent: #ffffff;
+  --header-bg: rgb(247 247 245 / 0.78);
+  --shadow: 0 1px 2px rgb(12 16 24 / 0.04), 0 18px 44px -26px rgb(12 16 24 / 0.28);
+  --glow-a: rgb(37 82 217 / 0.14);
+  --glow-b: rgb(37 82 217 / 0.05);
+}
+
+/* ---------- 2. Основа ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  /* Плавне масштабування від телефона до 4K: 16 px → до 20 px на дуже широких екранах.
+     Відсотки поважають розмір шрифту, який людина вибрала в браузері. */
+  font-size: clamp(100%, 0.875rem + 0.2vw, 125%);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-padding-top: calc(var(--header-h) + 1rem);
+}
+
+/* Від 2560 px (4K і широкі монітори при масштабі 100%) — ще трохи більше, до 24 px,
+   щоб сторінка не стискалась у вузьку смугу посередині екрана. */
+@media (min-width: 160rem) {
+  html {
+    font-size: clamp(125%, 0.5rem + 0.45vw, 150%);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 1rem;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* Без text-rendering: optimizeLegibility: кернінг браузери вмикають і так, а ця властивість
+     переводить увесь текст на повільніший шлях і дорожчала перший розрахунок розмітки. */
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+a {
+  color: var(--accent);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  color: var(--accent-strong);
+}
+
+p {
+  margin: 0 0 1em;
+}
+
+p:last-child {
+  margin-bottom: 0;
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  padding: 0.08em 0.38em;
+  border-radius: 0.35em;
+  background: var(--accent-soft);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+  overflow-wrap: normal;
+}
+
+strong {
+  font-weight: 600;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Видимий фокус для клавіатури — однаковий скрізь. */
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 0.4rem;
+}
+
+/* Цілі програмного фокуса (main, розділ завантажень) рамки не потребують. */
+[tabindex="-1"]:focus {
+  outline: none;
+}
+
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.i {
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 0.88rem;
+}
+
+.skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 100;
+  padding: 0.7rem 1rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  text-decoration: none;
+  transform: translateY(-200%);
+  transition: transform 0.2s var(--ease-out);
+}
+
+.skip-link:focus {
+  transform: none;
+  color: var(--on-accent);
+}
+
+/* ---------- 3. Макет і типографіка ---------- */
+.container {
+  width: min(100% - 2 * var(--gutter), var(--maxw));
+  margin-inline: auto;
+}
+
+.section {
+  position: relative;
+  padding-block: var(--section-y);
+  /* Розділи нижче першого екрана браузер не рахує й не малює, доки вони далеко від екрана:
+     на телефоні сторінка ~19 000 px, і перший розрахунок усієї розмітки займав ~0,8 с
+     (Lighthouse, Total Blocking Time). Вміст лишається в DOM і дереві доступності,
+     пошук на сторінці й посилання-якорі працюють. auto — браузер запам'ятовує справжню
+     висоту розділу після першого показу; 1400px — лише початкова оцінка. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1400px;
+}
+
+/* Коли main.js «прогріє» всі розділи (або людина перейде за якорем), вмикаємо звичайний
+   показ: висоти стають точними, і переходи за посиланнями-якорями приземляються точно. */
+.sections-ready .section {
+  content-visibility: visible;
+}
+
+@media print {
+  .section {
+    content-visibility: visible;
+  }
+}
+
+.section-alt {
+  background: var(--bg-alt);
+  border-block: 1px solid var(--line);
+}
+
+.section-head {
+  max-width: 48rem;
+  margin-bottom: clamp(2.5rem, 1.5rem + 3vw, 4.5rem);
+}
+
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0 0 1.25rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.kicker span {
+  font-family: var(--mono);
+  color: var(--accent);
+  padding: 0.15em 0.55em;
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+  font-size: 0.78rem;
+}
+
+.display {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(2.6rem, 0.9rem + 5.6vw, 6.4rem);
+  line-height: 0.98;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.display-sub {
+  display: block;
+  margin-top: 0.4em;
+  font-size: 0.4em;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  color: var(--text-2);
+}
+
+.h2 {
+  margin: 0 0 1.25rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(2rem, 1rem + 3.4vw, 4.1rem);
+  line-height: 1.04;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+.h3 {
+  margin: 0 0 0.6rem;
+  font-size: clamp(1.15rem, 1.05rem + 0.4vw, 1.4rem);
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  font-weight: 600;
+}
+
+.h4 {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.lead,
+.section-lead {
+  color: var(--text-2);
+  font-size: clamp(1.05rem, 0.98rem + 0.35vw, 1.3rem);
+  line-height: 1.6;
+  max-width: 60ch;
+  text-wrap: pretty;
+}
+
+.card {
+  min-width: 0; /* у сітці картка не розтягується через довгий рядок коду всередині */
+  position: relative;
+  isolation: isolate; /* щоб «прожектор» (::before) лежав під вмістом, але над тлом картки */
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: clamp(1.25rem, 0.9rem + 1.2vw, 2rem);
+  box-shadow: var(--shadow);
+  transition: border-color 0.3s, transform 0.45s var(--ease-out), box-shadow 0.3s;
+}
+
+/* «Прожектор» за курсором: координати --mx/--my ставить main.js. */
+.card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(28rem circle at var(--mx, 50%) var(--my, 0%), var(--accent-soft), transparent 45%);
+  opacity: 0;
+  transition: opacity 0.35s;
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card:hover::before {
+    opacity: 1;
+  }
+}
+
+/* ---------- 4. Кнопки, значки, код ---------- */
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55em;
+  min-height: 2.75rem;
+  padding: 0.7em 1.3em;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 0.3s var(--ease-out), background-color 0.25s, border-color 0.25s,
+    box-shadow 0.3s, color 0.25s;
+}
+
+.btn .i {
+  transition: transform 0.35s var(--ease-spring);
+}
+
+.btn:hover .i {
+  transform: translateX(3px);
+}
+
+.btn:active {
+  transform: translateY(0) scale(0.97);
+}
+
+.btn-lg {
+  min-height: 3.25rem;
+  padding: 0.85em 1.6em;
+  font-size: 1.02rem;
+}
+
+.btn-sm {
+  min-height: 2.5rem;
+  padding: 0.5em 1.05em;
+  font-size: 0.88rem;
+}
+
+.btn-block {
+  display: flex;
+  width: 100%;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 10px 28px -14px var(--accent);
+}
+
+.btn-primary:hover {
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  transform: translateY(-2px);
+  box-shadow: 0 16px 34px -14px var(--accent);
+}
+
+/* Відблиск, що пробігає по головній кнопці під час наведення. */
+.btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.35) 50%, transparent 70%);
+  transform: translateX(-120%);
+  pointer-events: none;
+}
+
+.btn-primary:hover::after {
+  transform: translateX(120%);
+  transition: transform 0.8s var(--ease-out);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+
+.btn-ghost:hover {
+  color: var(--text);
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  transform: translateY(-2px);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 0.25s, border-color 0.25s, transform 0.3s var(--ease-spring);
+}
+
+.icon-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+
+.icon-btn:active {
+  transform: scale(0.92);
+}
+
+/* Значки статусів. Кольори — лише відтінки одного акценту; зміст завжди передає текст. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.18em 0.65em;
+  border: 1px solid;
+  border-radius: 999px;
+  font-family: var(--font);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  vertical-align: 0.15em;
+}
+
+/* Підпис із застереженням довший — дозволяємо перенос, щоб не вилазив за край на телефоні. */
+.badge-long {
+  white-space: normal;
+  text-align: left;
+}
+
+.badge::before {
+  flex: none;
+  content: "";
+  width: 0.45em;
+  height: 0.45em;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.badge[data-status="available"] {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.badge[data-status="soon"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+}
+
+.badge[data-status="later"] {
+  color: var(--muted);
+  background: transparent;
+  border-color: var(--line-strong);
+}
+
+.badge[data-status="later"]::before {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+/* Серйозність: текст + «шкала» з чотирьох поділок (кількість залежить від рівня). */
+.sev {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  font-family: var(--font);
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.sev::before {
+  --fill: 0%;
+  content: "";
+  width: 1.35em;
+  height: 0.6em;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent) 0 var(--fill), var(--line-strong) var(--fill) 100%);
+  -webkit-mask: repeating-linear-gradient(90deg, #000 0 21%, transparent 21% 26.3%);
+  mask: repeating-linear-gradient(90deg, #000 0 21%, transparent 21% 26.3%);
+}
+
+.sev[data-sev="critical"]::before {
+  --fill: 100%;
+}
+
+.sev[data-sev="high"]::before {
+  --fill: 75%;
+}
+
+.sev[data-sev="medium"]::before {
+  --fill: 50%;
+}
+
+.sev[data-sev="low"]::before {
+  --fill: 25%;
+}
+
+.ev {
+  display: inline-block;
+  padding: 0.05em 0.55em;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-family: var(--font);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.ev-proven {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3em 0.8em;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.chip-solid {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.code {
+  margin: 0;
+  padding: 1rem 1.15rem;
+  overflow: auto;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  line-height: 1.65;
+  tab-size: 2;
+  white-space: pre;
+}
+
+.code .c {
+  color: var(--muted);
+}
+
+.cmd {
+  position: relative;
+  margin: 1rem 0;
+}
+
+/* Команди переносяться замість горизонтальної прокрутки; копіюється однаково один рядок. */
+.cmd .code {
+  padding-right: 3.5rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.copy-btn {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s, background-color 0.2s, transform 0.3s var(--ease-spring);
+}
+
+.copy-btn:active {
+  transform: scale(0.9);
+}
+
+.copy-btn:hover {
+  color: var(--text);
+  border-color: var(--accent-line);
+}
+
+.copy-btn.is-copied {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.callout {
+  margin: 1rem 0;
+  padding: 0.9rem 1rem;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--accent-soft);
+  font-size: 0.92rem;
+  color: var(--text-2);
+}
+
+/* ---------- 5. Шапка і навігація ---------- */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  border-bottom: 1px solid transparent;
+  transition: background-color 0.3s, border-color 0.3s, backdrop-filter 0.3s;
+}
+
+.site-header.is-scrolled {
+  background: var(--header-bg);
+  border-bottom-color: var(--line);
+  -webkit-backdrop-filter: saturate(1.6) blur(14px);
+  backdrop-filter: saturate(1.6) blur(14px);
+}
+
+.header-inner {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: var(--header-h);
+}
+
+.brand {
+  flex: none;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--text);
+  font-weight: 700;
+  font-size: 1.05rem;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.brand:hover {
+  color: var(--text);
+}
+
+.brand-mark {
+  width: 1.75rem;
+  height: 1.75rem;
+  transition: transform 0.5s var(--ease-spring);
+}
+
+.brand:hover .brand-mark {
+  transform: rotate(-8deg) scale(1.06);
+}
+
+.bm-shield {
+  fill: var(--accent);
+}
+
+.bm-tick {
+  fill: none;
+  stroke: var(--on-accent);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nav {
+  margin-left: auto;
+}
+
+.nav-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-list a {
+  position: relative;
+  display: block;
+  padding: 0.55rem 0.8rem;
+  border-radius: 999px;
+  color: var(--text-2);
+  font-size: 0.92rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 0.2s, background-color 0.2s;
+}
+
+.nav-list a:hover {
+  color: var(--text);
+  background: var(--accent-soft);
+}
+
+.nav-list a.is-active {
+  color: var(--text);
+}
+
+.nav-list a.is-active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0.2rem;
+  width: 0.3rem;
+  height: 0.3rem;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: translateX(-50%);
+}
+
+.nav-toggle {
+  display: none;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+/* Перемикач теми: у темній темі видно сонце (перейти на світлу), у світлій — місяць. */
+.theme-toggle .i-moon {
+  display: none;
+}
+
+:root[data-theme="light"] .theme-toggle .i-sun {
+  display: none;
+}
+
+:root[data-theme="light"] .theme-toggle .i-moon {
+  display: block;
+}
+
+.theme-toggle .i {
+  transition: transform 0.6s var(--ease-spring);
+}
+
+.theme-toggle:hover .i {
+  transform: rotate(40deg);
+}
+
+/* Плавна зміна теми через View Transitions: старий знімок не анімуємо, новий розкривається колом. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* ---------- 6. Розділи ---------- */
+
+/* 6.1 Герой */
+.hero {
+  position: relative;
+  overflow: clip;
+  padding-block: clamp(3rem, 1.5rem + 6vw, 7.5rem) clamp(3.5rem, 2rem + 4vw, 6rem);
+}
+
+/* Тонка сітка й м'яке світіння — без «матриць» і хакерських кліше. */
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background-image: linear-gradient(var(--line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 4rem 4rem;
+  -webkit-mask-image: radial-gradient(ellipse 70% 60% at 60% 10%, #000 20%, transparent 75%);
+  mask-image: radial-gradient(ellipse 70% 60% at 60% 10%, #000 20%, transparent 75%);
+}
+
+.hero-glow {
+  position: absolute;
+  z-index: -1;
+  top: -20rem;
+  right: -10rem;
+  width: 56rem;
+  height: 56rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 40%, var(--glow-a), transparent 60%),
+    radial-gradient(circle at 70% 70%, var(--glow-b), transparent 55%);
+  filter: blur(10px);
+  animation: drift 22s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+@keyframes drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(-6rem, 4rem, 0) scale(1.12);
+  }
+}
+
+.hero-grid {
+  display: grid;
+  gap: clamp(2.5rem, 1.5rem + 3vw, 4.5rem);
+  align-items: center;
+}
+
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 0 1.75rem;
+  padding: 0.4rem 0.9rem 0.4rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.eyebrow::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+.hero .lead {
+  margin-top: 1.75rem;
+}
+
+.cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 2.25rem;
+}
+
+/* Стрілка «вниз» рухається вниз, а не вбік. */
+.cta-row .btn-primary:hover .i {
+  transform: translateY(3px);
+}
+
+.hero-note {
+  margin-top: 1.5rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.hero-note [data-legend] {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  vertical-align: middle;
+}
+
+/* 6.2 Стрічка перевірки */
+.feed {
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, var(--surface-2), var(--surface));
+  box-shadow: var(--shadow), 0 40px 120px -60px var(--glow-a);
+}
+
+.feed-head {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.7rem 0.75rem 0.7rem 1.1rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.feed-live {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 2.2s ease-out infinite;
+}
+
+@keyframes pulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--accent-line);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 0.6rem transparent;
+  }
+}
+
+.feed-title {
+  flex: 1;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.feed-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.25rem;
+  padding: 0 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.feed-toggle[hidden] {
+  display: none;
+}
+
+.feed-toggle:hover {
+  color: var(--text);
+  border-color: var(--accent-line);
+}
+
+.feed-toggle .i {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
+.feed-toggle .i-play,
+.feed-toggle.is-paused .i-pause {
+  display: none;
+}
+
+.feed-toggle.is-paused .i-play {
+  display: block;
+}
+
+.feed-list {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 1.1rem 1.15rem 1.3rem;
+  list-style: none;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.fl {
+  display: grid;
+  grid-template-columns: 7.6rem minmax(0, 1fr);
+  column-gap: 0.85rem;
+  align-items: baseline;
+  transition: opacity 0.35s var(--ease-out), transform 0.35s var(--ease-out);
+}
+
+.fl-key {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fl-text {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.fl-meta {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.3rem;
+  transition: opacity 0.4s var(--ease-out), transform 0.4s var(--ease-out);
+}
+
+.fl-cmd {
+  grid-template-columns: 1fr;
+  padding-bottom: 0.35rem;
+  margin-bottom: 0.15rem;
+  border-bottom: 1px dashed var(--line);
+}
+
+.fl-cmd .fl-text::before {
+  content: "$ ";
+  color: var(--accent);
+}
+
+.fl-info .fl-text {
+  color: var(--text-2);
+}
+
+.fl-guard .fl-key,
+.fl-guard .fl-text {
+  color: var(--muted);
+}
+
+.fl-done {
+  padding-top: 0.5rem;
+  margin-top: 0.2rem;
+  border-top: 1px dashed var(--line);
+}
+
+.fl-done .fl-key,
+.fl-done .fl-text {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Друк: надрукована частина звичайна, ненадрукована прозора (місце вже займає — без стрибків
+   макета). Курсор — box-shadow, який не впливає на розміри. */
+.typed-rest {
+  color: transparent;
+}
+
+.fl.is-typing .typed-done {
+  box-shadow: 2px 0 0 var(--accent);
+}
+
+.fl.is-pending {
+  opacity: 0;
+  transform: translateY(0.35rem);
+}
+
+.fl.is-pending .fl-meta,
+.fl.is-typing .fl-meta {
+  opacity: 0;
+  transform: translateY(0.25rem);
+}
+
+.feed.is-resetting .fl {
+  opacity: 0;
+}
+
+/* 6.3 Факти й лічильники */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: 0 1rem;
+  margin: clamp(3rem, 2rem + 4vw, 6rem) 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.fact {
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+  padding: 1.5rem 0 0;
+}
+
+.fact-num {
+  font-family: var(--font-display);
+  font-size: clamp(2.6rem, 1.8rem + 2.6vw, 4.4rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.fact-text {
+  max-width: 24ch;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+/* 6.4 Що перевіряє */
+.check-grid {
+  display: grid;
+  gap: clamp(1rem, 0.6rem + 1vw, 1.5rem);
+}
+
+.check-card:hover {
+  border-color: var(--accent-line);
+  transform: translateY(-4px);
+}
+
+.card-icon {
+  width: 2.6rem;
+  height: 2.6rem;
+  margin-bottom: 1.25rem;
+  padding: 0.55rem;
+  border: 1px solid var(--accent-line);
+  border-radius: 0.8rem;
+  background: var(--accent-soft);
+  color: var(--accent);
+  transition: transform 0.5s var(--ease-spring);
+}
+
+.check-card:hover .card-icon {
+  transform: translateY(-2px) rotate(-6deg);
+}
+
+.card-text {
+  color: var(--text-2);
+}
+
+.feature-list {
+  display: grid;
+  gap: 0.9rem;
+  margin: 1.4rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.feature-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 0.75rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+}
+
+.feature-name {
+  font-weight: 600;
+}
+
+.feature-desc {
+  grid-column: 1 / -1;
+  color: var(--text-2);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.feature-list .badge {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: end;
+  align-self: center;
+}
+
+.roadmap {
+  margin-top: clamp(2rem, 1.5rem + 2vw, 3rem);
+  padding: clamp(1.25rem, 0.9rem + 1.2vw, 2rem);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.roadmap-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1.5rem 2rem;
+  margin-top: 1.25rem;
+}
+
+.roadmap-col ul {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0.85rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-2);
+  font-size: 0.92rem;
+}
+
+.roadmap-col li {
+  position: relative;
+  padding-left: 1rem;
+}
+
+.roadmap-note {
+  color: var(--muted);
+  font-size: 0.85em;
+}
+
+.roadmap-col li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.62em;
+  width: 0.4rem;
+  height: 1px;
+  background: var(--muted);
+}
+
+.roadmap-count {
+  margin-left: 0.4rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 6.5 Як це працює */
+.steps {
+  position: relative;
+  display: grid;
+  gap: clamp(1rem, 0.6rem + 1vw, 1.5rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  padding: clamp(1.25rem, 0.9rem + 1vw, 1.75rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.step > p {
+  color: var(--text-2);
+  font-size: 0.95rem;
+}
+
+.step-num {
+  display: inline-grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  margin-bottom: 1.25rem;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1px solid var(--accent-line);
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 0.85rem;
+  font-weight: 600;
+  position: relative;
+  z-index: 1;
+}
+
+.mini {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: auto;
+  padding: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.step .mini {
+  margin-top: 1.25rem;
+}
+
+.bubble {
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.8rem;
+}
+
+.bubble-me {
+  justify-self: end;
+  max-width: 90%;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-bottom-right-radius: 0.25rem;
+  font-weight: 500;
+}
+
+.bubble-app {
+  display: grid;
+  gap: 0.25rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-bottom-left-radius: 0.25rem;
+  color: var(--text-2);
+}
+
+.bubble-app strong {
+  color: var(--text);
+}
+
+.mini-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.35rem;
+}
+
+.mini-warn {
+  margin: 0;
+  padding: 0.55rem 0.7rem;
+  border-left: 2px solid var(--accent);
+  background: var(--accent-soft);
+  border-radius: 0 0.5rem 0.5rem 0;
+  color: var(--text-2);
+}
+
+.mini-path {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.mini-path span {
+  padding: 0.25em 0.6em;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.mini-path span + span::before {
+  content: "→ ";
+  color: var(--accent);
+}
+
+.mini-row {
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-2);
+  font-family: var(--mono);
+}
+
+.bar {
+  display: block;
+  height: 0.45rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 1.4s var(--ease-out) 0.3s;
+}
+
+.is-visible .bar-fill {
+  transform: scaleX(var(--w, 0));
+}
+
+.chip-stop {
+  justify-self: start;
+}
+
+.mini-report {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.mini-grade {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.mini-lines {
+  display: grid;
+  gap: 0.2rem;
+  color: var(--text-2);
+}
+
+/* 6.6 Безпечно за конструкцією */
+.safety-grid {
+  display: grid;
+  gap: clamp(1rem, 0.6rem + 1vw, 1.5rem);
+}
+
+.safety-card p,
+.safety-card li {
+  color: var(--text-2);
+}
+
+.modes {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0 1.25rem;
+}
+
+.mode {
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: 0.92rem;
+}
+
+.mode-active {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+.mode-name {
+  margin-bottom: 0.35rem;
+  color: var(--text) !important;
+  font-weight: 600;
+}
+
+.basis-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.basis-table th,
+.basis-table td {
+  padding: 0.6rem 0.5rem 0.6rem 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.basis-table th {
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+}
+
+.basis-table td:first-child {
+  color: var(--text);
+  font-weight: 500;
+  width: 45%;
+}
+
+.basis-table td:last-child {
+  color: var(--text-2);
+}
+
+.wizard {
+  display: grid;
+  gap: 0.85rem;
+  margin: 1rem 0 1.25rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: wiz;
+}
+
+.wizard li {
+  position: relative;
+  padding-left: 2.6rem;
+  font-size: 0.95rem;
+  counter-increment: wiz;
+}
+
+.wizard li::before {
+  content: counter(wiz);
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 1px solid var(--accent-line);
+  border-radius: 50%;
+  color: var(--accent);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.wizard strong {
+  color: var(--text);
+}
+
+.note {
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.92rem;
+}
+
+.ladder {
+  display: grid;
+  gap: 0;
+  margin: 1rem 0 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.ladder li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 8.5rem 1fr;
+  gap: 0.75rem;
+  padding: 0.55rem 0 0.55rem 1.6rem;
+  font-size: 0.9rem;
+}
+
+/* Вертикальна лінія між рівнями доказу. */
+.ladder li::before {
+  content: "";
+  position: absolute;
+  left: 0.4rem;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--accent-line);
+}
+
+.ladder li::after {
+  content: "";
+  position: absolute;
+  left: 0.1rem;
+  top: 0.95rem;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.ladder li:first-child::before {
+  top: 1rem;
+}
+
+.ladder-name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.ladder-stop::before {
+  bottom: 50% !important;
+  background: repeating-linear-gradient(180deg, var(--line-strong) 0 3px, transparent 3px 6px) !important;
+}
+
+.ladder-stop::after {
+  background: transparent !important;
+  box-shadow: inset 0 0 0 1.5px var(--muted);
+}
+
+.ladder-stop .ladder-name,
+.ladder-stop span {
+  color: var(--muted);
+}
+
+.proofs {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.proofs li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.6rem;
+  font-size: 0.9rem;
+}
+
+.proofs span {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.code-log {
+  margin-top: 1rem;
+  font-size: 0.76rem;
+  white-space: pre-wrap; /* довгий рядок «why» переноситься, без горизонтальної прокрутки */
+  overflow-wrap: anywhere;
+}
+
+.never {
+  margin-top: clamp(1.5rem, 1rem + 2vw, 2.5rem);
+  padding: clamp(1.25rem, 0.9rem + 1.2vw, 2rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.never-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 0.75rem 2rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.never-list li {
+  position: relative;
+  padding-left: 1.8rem;
+  color: var(--text-2);
+  font-size: 0.95rem;
+}
+
+/* Хрестик малюється двома лініями, без зображень. */
+.never-list li::before,
+.never-list li::after {
+  content: "";
+  position: absolute;
+  left: 0.3rem;
+  top: 0.72em;
+  width: 0.8rem;
+  height: 1.5px;
+  border-radius: 1px;
+  background: var(--accent);
+  transform: rotate(45deg);
+}
+
+.never-list li::after {
+  transform: rotate(-45deg);
+}
+
+/* 6.7 Зразок звіту */
+.report-grid {
+  display: grid;
+  gap: clamp(1rem, 0.6rem + 1vw, 1.5rem);
+  align-items: start;
+}
+
+.summary-top {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.grade-tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 6.5rem;
+  height: 6.5rem;
+  border: 2px solid var(--accent);
+  border-radius: 1.4rem;
+  background: var(--accent-soft);
+  text-align: center;
+}
+
+.grade-letter {
+  font-family: var(--font-display);
+  font-size: 3rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.grade-score {
+  color: var(--text-2);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-target {
+  margin-bottom: 0.25rem;
+  font-family: var(--mono);
+  font-size: 1.05rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sev-bars {
+  display: grid;
+  gap: 0.55rem;
+  margin-bottom: 1.5rem;
+}
+
+.sev-row {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr) 2rem;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.sev-track {
+  height: 0.55rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.sev-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transform-origin: left;
+  transform: scaleX(0);
+  transition: transform 1.2s var(--ease-out);
+}
+
+.sev-row:nth-child(2) .sev-fill {
+  transition-delay: 0.08s;
+}
+
+.sev-row:nth-child(3) .sev-fill {
+  transition-delay: 0.16s;
+}
+
+.sev-row:nth-child(4) .sev-fill {
+  transition-delay: 0.24s;
+}
+
+.sev-row:nth-child(5) .sev-fill {
+  transition-delay: 0.32s;
+  background: var(--line-strong);
+}
+
+.is-visible .sev-fill {
+  transform: scaleX(var(--w, 0));
+}
+
+.sev-count {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.summary-dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5rem 1rem;
+  margin: 0 0 1.5rem;
+  padding: 1.25rem 0;
+  border-block: 1px solid var(--line);
+  font-size: 0.9rem;
+}
+
+.summary-dl dt {
+  color: var(--muted);
+}
+
+.summary-dl dd {
+  margin: 0;
+  color: var(--text);
+}
+
+.priorities ol {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 1.5rem;
+  padding-left: 1.3rem;
+  color: var(--text-2);
+  font-size: 0.92rem;
+}
+
+.priorities li::marker {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* Сегментований перемикач на справжніх radio: клавіатура (стрілки) працює без JS. */
+.seg {
+  min-width: 0;
+  margin: 0 0 1.25rem;
+  padding: 0;
+  border: 0;
+}
+
+.seg-legend {
+  margin-bottom: 0.45rem;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.seg-options {
+  position: relative;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  max-width: 100%;
+  padding: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: 1.4rem;
+  background: var(--surface-2);
+}
+
+.seg-opt {
+  position: relative;
+  z-index: 1;
+  cursor: pointer;
+}
+
+.seg-opt input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.seg-opt span {
+  display: block;
+  padding: 0.5rem 1rem;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 0.25s, background-color 0.25s;
+}
+
+.seg-opt:hover span {
+  color: var(--text);
+}
+
+.seg-opt input:checked + span {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.seg-opt input:focus-visible + span {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* «Повзунок», що їде під вибраною опцією (позицію ставить main.js). */
+.seg-thumb {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 0;
+  width: var(--tw, 0);
+  height: var(--th, 0);
+  border-radius: 999px;
+  background: var(--accent);
+  transform: translate(var(--tx, 0), var(--ty, 0));
+  transition: transform 0.45s var(--ease-spring), width 0.45s var(--ease-spring);
+}
+
+.has-thumb .seg-opt input:checked + span {
+  background: transparent;
+}
+
+/* Перше розміщення «повзунка» — миттєво, без виїзду з лівого верхнього кута. */
+.seg-thumb.no-anim {
+  transition: none;
+}
+
+.finding-head {
+  margin-bottom: 1.25rem;
+}
+
+.finding-title {
+  font-size: clamp(1.25rem, 1.05rem + 0.8vw, 1.7rem);
+  letter-spacing: -0.025em;
+}
+
+.finding-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.6rem;
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.finding-tags .sev {
+  padding: 0.12em 0.6em;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+}
+
+.finding-body {
+  min-height: 7.5rem;
+  padding: 1.1rem 1.2rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 1rem;
+  line-height: 1.65;
+  transition: opacity 0.18s var(--ease-out), transform 0.18s var(--ease-out);
+}
+
+.finding-body.is-swapping {
+  opacity: 0;
+  transform: translateY(0.4rem);
+}
+
+.finding-more > *,
+.feature-list li,
+.step {
+  min-width: 0;
+}
+
+.finding-more {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+  font-size: 0.92rem;
+  color: var(--text-2);
+}
+
+.finding-more h4 {
+  margin: 0 0 0.4rem;
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.finding-more .code {
+  margin-top: 0.6rem;
+  font-size: 0.78rem;
+}
+
+.finding-more ul {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.finding-more li {
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.class-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.code-label {
+  display: inline-block;
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+/* 6.8 Симуляція F → A */
+.sim {
+  display: grid;
+  gap: clamp(1.5rem, 1rem + 2vw, 3rem);
+  margin-top: clamp(1rem, 0.6rem + 1vw, 1.5rem);
+  align-items: center;
+}
+
+.sim-ring {
+  position: relative;
+  width: min(100%, 17rem);
+  aspect-ratio: 1;
+  margin-inline: auto;
+}
+
+.ring {
+  width: 100%;
+  height: 100%;
+  overflow: visible; /* інакше світіння кільця обрізається краєм SVG і видно прямокутник */
+}
+
+.ring-track {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 9;
+}
+
+.ring-value {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 9;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 1.1s var(--ease-out), opacity 0.3s;
+  filter: drop-shadow(0 0 6px var(--accent-line));
+}
+
+.ring-ticks line {
+  stroke: var(--surface);
+  stroke-width: 1.8;
+}
+
+.ring-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+}
+
+.ring-letter {
+  font-family: var(--font-display);
+  font-size: clamp(4rem, 3rem + 3vw, 5.5rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--text);
+}
+
+.ring-letter.is-changing {
+  animation: letter-pop 0.6s var(--ease-spring);
+}
+
+@keyframes letter-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6) translateY(0.4rem);
+    filter: blur(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+.ring-score {
+  margin-top: 0.35rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sim-steps {
+  display: grid;
+  gap: 0.35rem;
+  margin: 1.25rem 0 1rem;
+  padding: 0;
+  list-style: none;
+  counter-reset: sim;
+}
+
+.sim-step {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.8rem;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 0.92rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.25s, border-color 0.25s, color 0.25s;
+}
+
+.sim-step:hover {
+  background: var(--accent-soft);
+}
+
+.sim-step[aria-current="step"] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.sim-step.is-done .sim-step-n {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
+}
+
+.sim-step-n {
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.sim-step-grade {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sim-step[aria-current="step"] .sim-step-grade {
+  color: var(--accent);
+}
+
+.sim-status {
+  min-height: 3.2em;
+  margin-bottom: 1rem;
+  color: var(--text-2);
+  font-size: 0.92rem;
+}
+
+.sim-status .pen {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+}
+
+.sim-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.grade-scale {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.grade-scale li {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.6rem 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.78rem;
+  transition: background-color 0.4s, border-color 0.4s, color 0.4s, transform 0.4s var(--ease-spring);
+}
+
+.grade-scale b {
+  color: var(--text-2);
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+}
+
+.grade-scale li.is-active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  transform: translateY(-3px);
+}
+
+.grade-scale li.is-active b {
+  color: var(--on-accent);
+}
+
+/* 6.9 Для спеціалістів */
+.pro-grid {
+  display: grid;
+  gap: clamp(2rem, 1rem + 3vw, 4rem);
+  align-items: start;
+}
+
+.pro-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pro-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.75rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: 0.95rem;
+}
+
+.pro-list strong {
+  color: var(--text);
+}
+
+.pro-list .badge {
+  margin-top: 0.15rem;
+}
+
+/* Кнопка «Програти/Пауза» симуляції: значок відповідає дії. */
+.sim-play .i-pause,
+.sim-play.is-playing .i-play {
+  display: none;
+}
+
+.sim-play.is-playing .i-pause {
+  display: block;
+}
+
+.code-tabs {
+  position: sticky;
+  top: calc(var(--header-h) + 1.5rem);
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--code-bg);
+  box-shadow: var(--shadow);
+}
+
+.tablist {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.tab {
+  min-height: 2.5rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 0.6rem;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.tabpanel .code {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 1.25rem 1.4rem 1.5rem;
+}
+
+/* 6.10 Чого не робить */
+.limits-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: clamp(1rem, 0.6rem + 1vw, 1.5rem);
+}
+
+.limit p {
+  color: var(--text-2);
+  font-size: 0.95rem;
+}
+
+.limit .h3::before {
+  content: "";
+  display: block;
+  width: 1.75rem;
+  height: 2px;
+  margin-bottom: 1rem;
+  background: var(--accent);
+  border-radius: 1px;
+}
+
+/* 6.11 Завантаження */
+.soon-banner {
+  display: grid;
+  gap: 0.35rem;
+  margin-bottom: clamp(1.5rem, 1rem + 1.5vw, 2.5rem);
+  padding: clamp(1.25rem, 0.9rem + 1.2vw, 1.75rem);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--text-2);
+}
+
+.soon-banner[hidden] {
+  display: none;
+}
+
+.soon-title {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 !important;
+  color: var(--text);
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.soon-title::before {
+  content: "";
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 2.2s ease-out infinite;
+}
+
+.dl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: clamp(1rem, 0.6rem + 1vw, 1.5rem);
+}
+
+.dl {
+  display: flex;
+  flex-direction: column;
+}
+
+.dl > p {
+  color: var(--text-2);
+  font-size: 0.95rem;
+}
+
+.dl .btn-block {
+  margin-top: auto;
+}
+
+.dl .btn-block[hidden] {
+  display: none;
+}
+
+.dl-extra {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 1.5rem 2rem;
+  margin-top: clamp(2rem, 1.5rem + 2vw, 3rem);
+  padding-top: clamp(1.5rem, 1rem + 1.5vw, 2rem);
+  border-top: 1px solid var(--line);
+}
+
+.dl-extra p {
+  color: var(--text-2);
+  font-size: 0.92rem;
+}
+
+/* 6.12 FAQ */
+.faq-grid {
+  display: grid;
+  gap: 1rem;
+  align-items: start;
+}
+
+.faq {
+  border-top: 1px solid var(--line);
+}
+
+.faq details {
+  border-bottom: 1px solid var(--line);
+}
+
+.faq summary {
+  position: relative;
+  display: block;
+  padding: 1.25rem 3rem 1.25rem 0;
+  cursor: pointer;
+  font-size: clamp(1.02rem, 0.98rem + 0.3vw, 1.2rem);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  list-style: none;
+  transition: color 0.2s;
+}
+
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq summary:hover {
+  color: var(--accent);
+}
+
+/* «Плюс», що повертається на «мінус». */
+.faq summary::before,
+.faq summary::after {
+  content: "";
+  position: absolute;
+  right: 0.6rem;
+  top: 50%;
+  width: 0.9rem;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+  transition: transform 0.35s var(--ease-out);
+}
+
+.faq summary::after {
+  transform: rotate(90deg);
+}
+
+.faq details[open] summary::after {
+  transform: rotate(0deg);
+}
+
+.faq-body {
+  padding: 0 3rem 1.4rem 0;
+  color: var(--text-2);
+}
+
+/* Плавне розкриття там, де браузер це вміє (Chrome 131+). Інші просто відкривають миттєво. */
+@supports (interpolate-size: allow-keywords) {
+  .faq {
+    interpolate-size: allow-keywords;
+  }
+
+  .faq details::details-content {
+    height: 0;
+    overflow: clip;
+    transition: height 0.4s var(--ease-out), content-visibility 0.4s allow-discrete;
+  }
+
+  .faq details[open]::details-content {
+    height: auto;
+  }
+}
+
+/* 6.13 Футер */
+.site-footer {
+  padding-block: clamp(3rem, 2rem + 3vw, 5rem) 2.5rem;
+  border-top: 1px solid var(--line);
+  background: var(--bg-alt);
+}
+
+.footer-grid {
+  display: grid;
+  gap: 2rem;
+}
+
+.footer-brand p {
+  max-width: 30ch;
+  margin-top: 0.8rem;
+  font-size: 0.92rem;
+}
+
+.footer-links {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.footer-links a {
+  display: inline-block;
+  padding: 0.35rem 0;
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+.footer-links a:hover {
+  color: var(--accent);
+}
+
+.footer-legal p {
+  margin-bottom: 0.4rem;
+  font-size: 0.9rem;
+}
+
+/* Сторінка 404 */
+.notfound {
+  display: grid;
+  place-content: center;
+  min-height: 70vh;
+  text-align: center;
+}
+
+.notfound .display {
+  font-size: clamp(5rem, 3rem + 10vw, 11rem);
+  color: var(--accent);
+}
+
+/* ---------- 7. Анімації появи ---------- */
+/* Ховаємо лише коли JS працює (клас .js ставить theme-init.js). */
+.js .reveal {
+  opacity: 0;
+  transform: translateY(1.6rem);
+  transition: opacity 0.9s var(--ease-out), transform 0.9s var(--ease-out);
+  transition-delay: calc(var(--d, 0) * 90ms);
+}
+
+.js .reveal.is-visible {
+  opacity: 1;
+  transform: none;
+}
+
+[data-delay="1"] {
+  --d: 1;
+}
+
+[data-delay="2"] {
+  --d: 2;
+}
+
+[data-delay="3"] {
+  --d: 3;
+}
+
+[data-delay="4"] {
+  --d: 4;
+}
+
+/* Перший екран анімує сам CSS, без очікування JS. Заголовок і лід лише «піднімаються»
+   (прозорість не змінюється): так найбільший блок видно з першого кадру й LCP не затримується. */
+.intro {
+  animation: rise-fade 0.9s var(--ease-out) both;
+  animation-delay: calc(var(--d, 0) * 110ms);
+}
+
+.intro-solid {
+  animation-name: rise;
+}
+
+@keyframes rise-fade {
+  from {
+    opacity: 0;
+    transform: translateY(1.25rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(1.25rem);
+  }
+  to {
+    transform: none;
+  }
+}
+
+/* Лінія, що «пробігає» через кроки «Як це працює» (коли вони в один ряд). */
+@media (min-width: 80rem) {
+  .steps::before {
+    content: "";
+    position: absolute;
+    top: calc(clamp(1.25rem, 0.9rem + 1vw, 1.75rem) + 1.3rem);
+    left: 2rem;
+    right: 2rem;
+    height: 1px;
+    background: var(--accent-line);
+    transform-origin: left;
+    transform: scaleX(0);
+    transition: transform 1.6s var(--ease-out) 0.2s;
+  }
+
+  .steps.is-visible::before {
+    transform: scaleX(1);
+  }
+}
+
+/* ---------- 8. prefers-reduced-motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  /* Без руху взагалі: анімації одразу в кінцевому стані, переходи вимкнено.
+     (Варіант «transition-duration: 0.01ms» гірший: тоді переходи вмикаються на ВСІХ
+     властивостях, бо типова transition-property — all.) Логіка JS від цих подій не залежить. */
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  .js .reveal {
+    opacity: 1;
+    transform: none;
+  }
+
+  .intro,
+  .hero-glow {
+    animation: none;
+  }
+
+  .card:hover,
+  .check-card:hover,
+  .btn:hover,
+  .grade-scale li.is-active {
+    transform: none;
+  }
+}
+
+/* ---------- 9. Адаптивність ---------- */
+@media (min-width: 40rem) {
+  .modes {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 48rem) {
+  .check-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .footer-grid {
+    grid-template-columns: 1.4fr 1fr 1.2fr;
+  }
+}
+
+@media (min-width: 56rem) {
+  .safety-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .safety-modes {
+    grid-row: span 1;
+  }
+}
+
+@media (min-width: 64rem) {
+  .hero-grid {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+
+  .display {
+    font-size: clamp(3.4rem, 0.6rem + 4.4vw, 6.4rem);
+  }
+
+  .report-grid {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  }
+
+  .sim {
+    grid-template-columns: minmax(14rem, 0.7fr) minmax(0, 1.3fr);
+  }
+
+  .grade-scale {
+    grid-column: 1 / -1;
+  }
+
+  .pro-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .faq-grid {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    gap: 4rem;
+  }
+
+  .faq-grid .section-head {
+    position: sticky;
+    top: calc(var(--header-h) + 2rem);
+  }
+}
+
+@media (min-width: 80rem) {
+  .steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 120rem) {
+  .check-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 39.99rem) {
+  .header-cta {
+    display: none;
+  }
+}
+
+/* Мобільна навігація: список ховається за кнопкою «Меню» (лише коли JS працює).
+   Шість пунктів поруч уміщуються лише від ~1200 px. */
+@media (max-width: 74.99rem) {
+  .js .nav-toggle {
+    display: inline-flex;
+  }
+
+  .js .nav-list {
+    position: absolute;
+    top: calc(100% + 0.25rem);
+    left: var(--gutter);
+    right: var(--gutter);
+    display: grid;
+    gap: 0.15rem;
+    padding: 0.5rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-0.5rem);
+    transition: opacity 0.25s var(--ease-out), transform 0.25s var(--ease-out), visibility 0s 0.25s;
+  }
+
+  .js .nav-list.is-open {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition: opacity 0.25s var(--ease-out), transform 0.25s var(--ease-out);
+  }
+
+  .js .nav-list a {
+    padding: 0.8rem 1rem;
+    font-size: 1rem;
+  }
+
+  .js .nav-list a.is-active::after {
+    left: auto;
+    right: 1rem;
+    bottom: 50%;
+    transform: translateY(50%);
+  }
+
+  .site-header {
+    position: sticky;
+  }
+
+  .header-inner {
+    position: relative;
+  }
+
+  /* Без JS список просто переноситься під логотип. */
+  html:not(.js) .header-inner {
+    flex-wrap: wrap;
+    padding-block: 0.5rem;
+  }
+
+  html:not(.js) .nav {
+    order: 3;
+    width: 100%;
+  }
+}
+
+@media (max-width: 30rem) {
+  .fl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fl-key {
+    font-size: 0.72rem;
+  }
+
+  .fl-meta {
+    grid-column: 1;
+  }
+
+  .ladder li {
+    grid-template-columns: 1fr;
+    gap: 0.1rem;
+  }
+
+  .sev-row {
+    grid-template-columns: 5.5rem minmax(0, 1fr) 1.6rem;
+  }
+
+  .grade-scale {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .summary-top {
+    flex-wrap: wrap;
+  }
+
+  .seg-opt span {
+    padding: 0.5rem 0.8rem;
+  }
+}
+
+/* Друк: світле тло, без анімацій і декору. */
+@media print {
+  .site-header,
+  .hero-glow,
+  .feed-toggle,
+  .sim-controls,
+  .copy-btn {
+    display: none !important;
+  }
+
+  .js .reveal {
+    opacity: 1;
+    transform: none;
+  }
+
+  .intro {
+    animation: none;
+  }
+}

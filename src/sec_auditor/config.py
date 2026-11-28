@@ -11,6 +11,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 
 from sec_auditor import USER_AGENT
+from sec_auditor.paths import default_dir
 
 # Верхні межі з розділу 7 ТЗ. Змінюються лише в коді, а не в конфігу.
 MAX_RATE_PER_HOST = 5.0
@@ -18,9 +19,9 @@ MAX_CONCURRENCY_PER_HOST = 4
 
 
 class Settings(BaseModel):
-    reports_dir: Path = Path("reports")
+    reports_dir: Path = Field(default_factory=lambda: default_dir("reports"))
     # Письмові дозволи власників (у .gitignore: там персональні дані).
-    permits_dir: Path = Path("permits")
+    permits_dir: Path = Field(default_factory=lambda: default_dir("permits"))
     rate: float = Field(default=MAX_RATE_PER_HOST, gt=0, le=MAX_RATE_PER_HOST)
     concurrency: int = Field(default=MAX_CONCURRENCY_PER_HOST, ge=1, le=MAX_CONCURRENCY_PER_HOST)
     connect_timeout: float = Field(default=5.0, gt=0, le=30)
