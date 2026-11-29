@@ -329,7 +329,7 @@ WEB-JWT-ALG-NONE:
     node: |
       jwt.verify(token, key, { algorithms: ["HS256"] });
   references:
-    - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html
+    - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html
     - https://www.rfc-editor.org/rfc/rfc8725
 
 WEB-JWT-SENSITIVE-CLAIMS:
@@ -355,7 +355,7 @@ WEB-JWT-SENSITIVE-CLAIMS:
       беріть із сервера за цим ідентифікатором.
   references:
     - https://www.rfc-editor.org/rfc/rfc8725#name-avoid-sensitive-data-in-jw
-    - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_for_Java_Cheat_Sheet.html
+    - https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html
 
 WEB-JWT-LONG-LIFETIME:
   title: JWT без обмеження строку дії
