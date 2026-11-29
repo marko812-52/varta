@@ -450,3 +450,15 @@ def test_unconfirmed_private_target_gets_no_active_requests(tmp_path: Path) -> N
     )
     assert all(c.mode is Mode.PASSIVE for c in plan.targets[0].checks)
     assert ReflectedXssCheck not in plan.targets[0].checks
+
+
+@pytest.mark.parametrize("bad", ["//evil.example", "https://evil.example", r"/\evil.example"])
+async def test_lab_safe_go_trap_is_really_safe(bad: str) -> None:
+    # Регресія з dogfooding: «безпечна» пастка пропускала «/\evil.example», а браузери читають
+    # зворотну косу як «//evil.example». Пастка має бути справді безпечною.
+    transport = httpx.ASGITransport(app=create_app())
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
+        r = await client.get("/safe-go", params={"url": bad})
+        ok = await client.get("/safe-go", params={"url": "/account"})
+    assert r.headers["location"] == "/"
+    assert ok.headers["location"] == "/account"

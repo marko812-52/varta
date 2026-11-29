@@ -556,9 +556,16 @@ def _exit_code(report: ScanReport, fail_on: Severity | None) -> int:
 
 
 def main() -> None:
-    # Коли вивід перенаправлено у файл/канал, Windows може обрати однобайтове кодування —
-    # тоді українські літери й значки ламаються. Перемикаємося на UTF-8.
-    for stream in (sys.stdout, sys.stderr):
-        if not stream.isatty() and hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")
+    use_utf8_streams()
     app()
+
+
+def use_utf8_streams() -> None:
+    """Коли вивід перенаправлено у файл/канал, Windows може обрати однобайтове кодування —
+    тоді українські літери й значки ламаються. Перемикаємося на UTF-8."""
+    # Перевіряємо саме кодування, а не isatty(): на Windows NUL (`> NUL`) — символьний пристрій,
+    # isatty() для нього True, а кодування cp125x — і значок спінера валив програму до запису звіту.
+    for stream in (sys.stdout, sys.stderr):
+        encoding = (getattr(stream, "encoding", None) or "").lower().replace("-", "")
+        if encoding != "utf8" and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")

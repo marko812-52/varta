@@ -1,0 +1,26 @@
+name: Пропозиція
+description: Нова перевірка чи покращення
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Інструмент **лише знаходить і пояснює** — не експлуатує (див. ETHICS.md). Пропозиції
+        підбору паролів, обходу автентифікації, DoS чи читання чужих даних не приймаються.
+  - type: textarea
+    id: what
+    attributes:
+      label: Що перевіряти чи покращити
+    validations:
+      required: true
+  - type: textarea
+    id: safe
+    attributes:
+      label: Чому це безпечно для цілі
+      description: Які саме запити буде надіслано і чому вони нічого не змінюють.
+    validations:
+      required: true
+  - type: textarea
+    id: refs
+    attributes:
+      label: Посилання (CWE, OWASP, стандарт)

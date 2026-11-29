@@ -662,3 +662,22 @@ def test_tree_is_walked_once_even_from_parallel_checks(tmp_path: Path) -> None:
         t.join()
     assert len(tree.files()) == 300 and tree.stats.files == 300
     assert tree.stats.private_stores == ["profile — профіль браузера"]
+
+
+def test_non_utf8_tty_like_stream_is_switched_to_utf8(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Регресія: `audit code … > NUL` на Windows падав з UnicodeEncodeError на значку спінера
+    # і не записував звіт — NUL «є терміналом» (isatty() == True), а кодування cp1251.
+    import io
+
+    from sec_auditor.cli import use_utf8_streams
+
+    class TtyLike(io.TextIOWrapper):
+        def isatty(self) -> bool:
+            return True
+
+    out = TtyLike(io.BytesIO(), encoding="cp1251")
+    monkeypatch.setattr(sys, "stdout", out)
+    monkeypatch.setattr(sys, "stderr", out)
+    use_utf8_streams()
+    print("⠙ перевіряю", file=out)  # раніше: UnicodeEncodeError
+    assert out.encoding.lower().replace("-", "") == "utf8"

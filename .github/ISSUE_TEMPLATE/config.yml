@@ -1,0 +1,7 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Вразливість у самому sec-auditor (приватно)
+    url: https://docs.github.com/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability
+    about: >-
+      Обхід етичних обмежень (scope, бюджет, режими) чи вразливість в інтерфейсі/звітах —
+      лише приватно, через вкладку Security → «Report a vulnerability». Див. SECURITY.md.

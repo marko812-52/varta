@@ -68,6 +68,6 @@ window.SA_CONFIG = {
 
   // Цифри, які показують лічильники. Лише перевірені факти.
   facts: {
-    tests: 812, // uv run pytest --collect-only -q → «812 tests collected»
+    tests: 836, // uv run pytest --collect-only -q → «836 tests collected»
   },
 };

@@ -1,0 +1,43 @@
+name: Помилка
+description: Щось падає, зависає або працює не так, як описано
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ⚠️ **Не вставляйте звіти сканів чужих сайтів, секрети, токени, дозволи власників (`permits/`)
+        і аудит-логи.** Опишіть проблему своїми словами; якщо потрібен приклад — відтворіть його
+        на навчальному стенді `lab/` (`uv run python -m lab`).
+  - type: textarea
+    id: what
+    attributes:
+      label: Що сталося
+      description: Команда, яку запускали, і що побачили (без адрес чужих сайтів, якщо це не публічний приклад на кшталт example.com).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Чого очікували
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Як відтворити
+      placeholder: |
+        1. uv run python -m lab
+        2. uv run audit scan http://127.0.0.1:8088 -i deep
+        3. ...
+  - type: input
+    id: version
+    attributes:
+      label: Версія і ОС
+      placeholder: "audit --version; Windows 11 / Ubuntu 24.04 / macOS 15; .exe / pipx / Docker / з вихідного коду"
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Текст помилки (без секретів)
+      render: text

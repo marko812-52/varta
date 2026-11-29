@@ -1,0 +1,39 @@
+name: Хибне спрацювання або пропуск
+description: Знахідка, якої насправді немає, або вразливість, яку інструмент не побачив
+labels: [false-positive]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Найкорисніше — **мінімальний приклад**, на якому це відтворюється: кілька рядків коду,
+        заголовки відповіді чи запис DNS. Не вставляйте справжні секрети, звіти чужих сайтів
+        і дані з дозволів власників.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Що саме
+      options:
+        - Хибне спрацювання (знахідки насправді немає)
+        - Пропуск (вразливість є, а знахідки немає)
+        - Неправильний рівень доказу чи серйозність
+    validations:
+      required: true
+  - type: input
+    id: code
+    attributes:
+      label: Код знахідки
+      placeholder: "напр. SAST-PY-SQL, WEB-HDR-HSTS-MISSING, SEC-GENERIC"
+  - type: textarea
+    id: sample
+    attributes:
+      label: Мінімальний приклад
+      description: Код, заголовки чи запис — без справжніх значень секретів.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Чому це хибне спрацювання (або пропуск)
+    validations:
+      required: true

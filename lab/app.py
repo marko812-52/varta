@@ -143,7 +143,9 @@ def create_app() -> FastAPI:
     async def home() -> HTMLResponse:
         response = HTMLResponse(_HOME)
         # Сесійна cookie без HttpOnly і SameSite — пасивна знахідка (на HTTPS-сайтах).
+        # sec-auditor: ignore[SAST-PY-COOKIE-FLAGS] навмисна вразливість стенду (ключ відповідей)
         response.set_cookie("session", "lab-demo-session", httponly=False, samesite=None)
+        # sec-auditor: ignore[SAST-PY-COOKIE-FLAGS] навмисна вразливість стенду (ключ відповідей)
         response.set_cookie("lab_token", LAB_JWT, httponly=True)
         # ВРАЗЛИВО: сторінку з сесійною cookie дозволено зберігати спільним кешам.
         response.headers["Cache-Control"] = "public, max-age=600"
@@ -179,14 +181,16 @@ def create_app() -> FastAPI:
     @app.get("/go")
     async def go(url: str = "/") -> RedirectResponse:
         # ВРАЗЛИВО: перенаправляє куди завгодно → open redirect «Доведено».
-        return RedirectResponse(url, status_code=302)
+        return RedirectResponse(
+            url, status_code=302
+        )  # sec-auditor: ignore[SAST-PY-OPEN-REDIRECT] навмисна вразливість стенду
 
     @app.get("/product", response_class=HTMLResponse)
     async def product(id: str = "1") -> HTMLResponse:
         # ВРАЗЛИВО: значення склеюється з SQL → помилка бази на лапку («Підтверджено»).
         # Безпечно для стенду: база в пам'яті, sqlite3 виконує лише ОДНУ інструкцію за раз.
         try:
-            row = db.execute(f"SELECT name FROM products WHERE id = '{id}'").fetchone()  # noqa: S608
+            row = db.execute(f"SELECT name FROM products WHERE id = '{id}'").fetchone()  # noqa: S608 sec-auditor: ignore[SAST-PY-SQL] навмисна вразливість стенду
         except sqlite3.Error as exc:
             text = html.escape(f"sqlite3.OperationalError: {exc}")
             page = _page("Помилка", f"<pre>{text}</pre>")
@@ -232,8 +236,11 @@ def create_app() -> FastAPI:
 
     @app.get("/safe-go")
     async def safe_go(url: str = "/") -> RedirectResponse:
-        # БЕЗПЕЧНО: лише відносні шляхи цього сайту.
-        target = url if url.startswith("/") and not url.startswith("//") else "/"
+        # БЕЗПЕЧНО: лише відносні шляхи цього сайту. `\` теж заборонено: браузери читають
+        # «/\evil.com» як «//evil.com» (знайдено dogfooding-ом — пастка була не зовсім безпечною).
+        relative = url.startswith("/") and not url.startswith("//") and "\\" not in url
+        target = url if relative else "/"
+        # sec-auditor: ignore[SAST-PY-OPEN-REDIRECT] перевірено вище: лише відносний шлях без «\»
         return RedirectResponse(target, status_code=302)
 
     @app.get("/safe-product", response_class=HTMLResponse)
