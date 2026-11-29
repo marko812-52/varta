@@ -174,7 +174,8 @@ uv run audit code lab/code-project --online               # з OSV.dev — сп�
 | `services/api/go.mod` | golang.org/x/text v0.3.0, **немає go.sum** | вразливість (**Виявлено**: без go.sum версію не підтверджено) і одна знахідка «немає lock-файлу» |
 | `backend/pom.xml` | log4j-core 2.14.1 через `${log4j.version}`, HTTP-репозиторій | вразливість (у офлайн-режимі **Виявлено**: порівняння версій Maven спрощене), HTTP-реєстр |
 | `backend/pom.xml` | jackson-databind `[2.9,)` | пакети без точної версії |
-| `shop/settings.py:6` | токен формату GitHub з правильною контрольною сумою | токен GitHub, **Підтверджено** (CRC32 збігся — перевірено офлайн, GitHub не питали) |
+| `shop/settings.py:6` | токен формату GitHub з правильною контрольною сумою | токен GitHub, **Підтверджено** (CRC32 збігся — перевірено офлайн, GitHub не питали; «формат справжній, чи діє токен, не перевірялося») |
+| `shop/settings.py:8` | `OLD_TOKEN`: формат GitHub, але контрольна сума не збігається | токен GitHub, **Виявлено**, Low, низька впевненість, примітка «контрольна сума не збігається» (не перетікає ще й у «схожий на секрет») |
 | `shop/settings.py:10–11` | ключі формату AWS | ключ доступу і секретний ключ AWS |
 | `shop/settings.py:15` | `sk_test_…` | тестовий ключ Stripe (Low) |
 | `shop/settings.py:16` | вебхук Slack | вебхук Slack |
@@ -193,7 +194,6 @@ uv run audit code lab/code-project --online               # з OSV.dev — сп�
 
 | Рядок у `shop/settings.py` | Чому це **не** знахідка |
 |---|---|
-| `OLD_TOKEN = "ghp_…"` | формат GitHub, але контрольна сума не збігається — не справжній токен (і не показується вдруге як «схожий на секрет») |
 | `DOCS_KEY = "AKIAIOSFODNN7EXAMPLE"` | приклад з документації AWS |
 | `DB_PASSWORD = os.environ["DB_PASSWORD"]` | значення береться з оточення |
 | `TOKEN_TEMPLATE = "${SERVICE_TOKEN}"` | підстановка, а не значення |

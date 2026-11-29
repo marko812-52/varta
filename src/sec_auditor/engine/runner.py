@@ -27,7 +27,7 @@ from sec_auditor.code.consent import ConsentStore
 from sec_auditor.code.env import CodeEnv
 from sec_auditor.code.freshness import DepsDevClient
 from sec_auditor.code.osv import VulnSource
-from sec_auditor.code.redact import mask_finding, mask_secrets
+from sec_auditor.code.redact import KnownSecrets, mask_finding, mask_secrets
 from sec_auditor.config import Settings
 from sec_auditor.core.auditlog import AuditLog
 from sec_auditor.core.errors import (
@@ -73,6 +73,18 @@ from sec_auditor.scoring.grade import compute_grade
 from sec_auditor.targets import TargetKind
 
 log = logging.getLogger(__name__)
+
+
+def _mask_known(result: CheckResult, known: KnownSecrets) -> CheckResult:
+    if result.category is not Category.CODE:
+        return result
+    return result.model_copy(
+        update={
+            "findings": [mask_finding(f, known) for f in result.findings],
+            "good": [mask_secrets(g, known=known) for g in result.good],
+            "limits": [mask_secrets(x, known=known) for x in result.limits],
+        }
+    )
 
 
 def masked_traceback(exc: BaseException) -> str:
@@ -338,6 +350,10 @@ class Scanner:
             )
         finally:
             await http.aclose()
+        if ctx.code is not None and ctx.code.known_secrets:
+            # Другий прохід: перевірки йдуть паралельно, тож відбитки всіх знайдених секретів
+            # відомі лише тепер. Ховаємо саме ці значення в усіх результатах перевірок коду.
+            results = [_mask_known(r, ctx.code.known_secrets) for r in results]
         for check_cls, reason in tp.skipped:
             results.append(
                 CheckResult(

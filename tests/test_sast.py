@@ -169,6 +169,40 @@ async def test_secret_values_never_in_sast_report(settings: Settings, tmp_path: 
         assert key not in path.read_text(encoding="utf-8", errors="replace"), path.name
 
 
+async def test_paths_shown_fully_but_secret_in_folder_name_masked(settings: Settings, tmp_path: Path) -> None:
+    # Маскування шляхів: звичайні шляхи (src/v2/components/Button2) — повністю; секрет у назві
+    # теки — сховано: і відомий формат, і «випадковий» рядок, і ТОЧНЕ значення пароля, знайденого
+    # в цьому ж скані (воно не схоже на ключ — сховати його може лише перелік знайденого).
+    rng = secrets.SystemRandom()
+    human = f"{rng.choice(['Summer', 'Winter', 'Autumn'])}{rng.randrange(1000, 9999)}"
+    human += f"{rng.choice(['Garden', 'Bridge', 'Pocket'])}{rng.randrange(100000, 999999)}"
+    aws_id = "AK" + "IA" + "".join(rng.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567") for _ in range(16))
+    random_dir = secrets.token_urlsafe(18).replace("-", "x").replace("_", "y")
+    root = tmp_path / "proj"
+    folders = {
+        "src/v2/components/Button2": None,
+        f"uploads/{human}": human,
+        f"keys/{aws_id}": aws_id,
+        f"cache/{random_dir}": random_dir,
+    }
+    for folder in folders:
+        (root / folder).mkdir(parents=True)
+        (root / folder / "handler.py").write_text("import os\n\n\ndef run(cmd):\n    os.system(cmd)\n", encoding="utf-8")
+    (root / "settings.py").write_text(f'DB_PASSWORD = "{human}"\n', encoding="utf-8")
+    report = await _scan(settings, root, iac=False)
+    locations = {f.location for f in _check(report, "code.sast").findings}
+    assert "src/v2/components/Button2/handler.py:5" in locations, locations
+    assert {"uploads/‹приховано›/handler.py:5", "keys/‹приховано›/handler.py:5", "cache/‹приховано›/handler.py:5"} <= locations
+    assert "SEC-GENERIC" in {f.code for f in _check(report, "code.secrets").findings}
+    dumped = report.model_dump_json()
+    for value in (human, aws_id, random_dir):
+        assert value not in dumped
+    for path in Path(report.report_dir or "").iterdir():
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for value in (human, aws_id, random_dir):
+            assert value not in text, path.name
+
+
 # --- ігнор і baseline -------------------------------------------------------------------------
 
 
@@ -430,3 +464,28 @@ def test_nested_code_param_is_masked_but_stable_id_kept() -> None:
     masked = mask_finding(finding)
     assert key not in masked.model_dump_json() and MASK in masked.params["code"]
     assert masked.params["stable_id"] == "ab" * 10
+
+
+# --- власні workflow GitHub Actions -------------------------------------------------------------
+
+WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
+
+
+@pytest.mark.skipif(not WORKFLOWS.is_dir(), reason="немає .github/workflows")
+def test_own_actions_are_pinned_to_commit_sha() -> None:
+    # Усі дії (офіційні actions/* і сторонні) закріплено на повний SHA коміту з коментарем-версією (`# v5.1.0`):
+    # тег можна пересунути, коміт — ні. YAML має розбиратися, а наш сканер не має їх позначати.
+    import yaml
+
+    ids = {r.id for r in builtin_rules() if r.spec.engine == "iac"}
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        text = path.read_text(encoding="utf-8")
+        assert isinstance(yaml.safe_load(text), dict), path.name
+        rel = f".github/workflows/{path.name}"
+        flagged = {h.line for h in scan_iac(text, rel, kind_of(rel) or "", ids) if h.rule_id == "IAC-GHA-UNPINNED"}
+        for number, line in enumerate(text.splitlines(), 1):
+            match = re.search(r"uses:\s*([\w.-]+/[\w./-]+)@(\S+)(.*)", line)
+            if match:
+                assert re.fullmatch(r"[0-9a-f]{40}", match.group(2)), line
+                assert re.search(r"#\s*v\d+\.\d+\.\d+", match.group(3)), f"немає коментаря-версії: {line}"
+                assert number not in flagged, line

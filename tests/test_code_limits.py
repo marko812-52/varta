@@ -118,6 +118,53 @@ def test_symlink_does_not_escape_root(tmp_path: Path) -> None:
     assert secrets_found(root) == []
 
 
+def _hardlink(target: Path, link: Path) -> None:
+    try:
+        os.link(target, link)
+    except (OSError, NotImplementedError, AttributeError):
+        pytest.skip("ця файлова система чи ОС не підтримує жорстких посилань")
+
+
+def test_hardlink_to_file_outside_is_skipped_with_note(tmp_path: Path) -> None:
+    # Жорстке посилання — той самий файл під іншим іменем: так у папку можна «принести» файл
+    # ззовні (`~/.ssh/id_rsa`). Звідки він, система не каже, тож не читаємо жодного з nlink > 1.
+    outside = write(tmp_path / "outside", "leak.env", f"PASSWORD={rnd(24)}\n")
+    root = tmp_path / "project"
+    write(root, "app.py", "print(1)\n")
+    _hardlink(outside, root / "config.env")
+    tree = ProjectTree(root)
+    assert [f.rel for f in tree.files()] == ["app.py"]  # звичайні файли читаються як і раніше
+    assert tree.stats.skipped_hardlinks == 1 and tree.stats.hardlink_examples == ["config.env"]
+    note = " ".join(tree.stats.limits())
+    assert "жорсткими посиланнями" in note and "config.env" in note
+    assert secrets_found(root) == []
+
+
+def test_hardlink_examples_are_capped(tmp_path: Path) -> None:
+    root = tmp_path / "project"
+    source = write(root, "a.txt", "x\n")
+    for i in range(8):
+        _hardlink(source, root / f"copy{i}.txt")
+    tree = ProjectTree(root)
+    assert tree.files() == []  # усі 9 імен — один файл із nlink = 9
+    assert tree.stats.skipped_hardlinks == 9 and len(tree.stats.hardlink_examples) == 5
+    assert "і ще 4" in " ".join(tree.stats.limits())
+
+
+async def test_hardlink_note_reaches_report(settings: Settings, tmp_path: Path) -> None:
+    outside = write(tmp_path / "outside", "id_rsa.env", f"API_SECRET={rnd(32)}\n")
+    root = tmp_path / "project"
+    write(root, "requirements.txt", "requests==2.32.3\n")
+    _hardlink(outside, root / "deploy.env")
+    plan = Planner(settings).build(
+        ScanRequest(targets=[str(root)], kind=TargetKind.CODE, vulns="off", git_history=False)
+    )
+    report = await Scanner(settings).run(plan)
+    limits = " ".join(x for c in report.checks for x in c.limits)
+    assert "жорсткими посиланнями" in limits and "deploy.env" in limits
+    assert not [f for c in report.checks for f in c.findings if "deploy.env" in f.location]
+
+
 @pytest.mark.parametrize(
     "path",
     [r"\\server\share\project", r"\\?\UNC\server\share\x", r"\\.\PhysicalDrive0", "//server/share/x"],

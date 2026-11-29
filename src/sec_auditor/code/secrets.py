@@ -8,8 +8,12 @@
 
 **Знайдені ключі ніколи не перевіряються на справжніх сервісах** (ETHICS.md). Там, де формат має
 контрольну суму (токени GitHub `ghp_…` тощо), вона перевіряється офлайн: збіглася — рівень
-«Підтверджено» (рядок справді має формат виданого токена), ні — це не справжній токен, і
-знахідки немає. Для решти форматів — «Виявлено».
+«Підтверджено» (формат справжній; чи діє токен — не перевіряється), ні — «Виявлено» з низькою
+впевненістю й приміткою «контрольна сума не збігається». Для решти форматів — «Виявлено».
+
+**Жоден збіг формату не зникає без сліду**: якщо фільтр вирішив, що це приклад із документації,
+заглушка чи хеш, причина й місце (файл:рядок, без значення) потрапляють у `ScanStats.skipped`,
+а перевірка показує їх у звіті окремим рядком.
 """
 
 from __future__ import annotations
@@ -27,7 +31,7 @@ import re
 import secrets as _random
 import zlib
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
 # Позначки в рядку, що вимикають знахідку (усвідомлений виняток власника коду).
@@ -132,6 +136,32 @@ DETECTORS: tuple[Detector, ...] = (
         "токен GitHub (fine-grained)",
         _re(r"\b(github_pat_[A-Za-z0-9]{22}_[A-Za-z0-9]{59})\b"),
         keywords=("github_pat_",),
+    ),
+    # Старі токени GitHub (до 2021) — 40 шістнадцяткових символів без префікса. Так само виглядає
+    # будь-який SHA-1 (коміт git!), тому шукаємо лише з контекстом: назва змінної про GitHub і
+    # токен (`GITHUB_TOKEN = "…"`, `gh_pat: …`) або токен в адресі `https://<токен>@github.com`.
+    # Назва — у групі `key`: `github_token_sha` чи `gh_key_id` — це хеш/ідентифікатор, не секрет.
+    Detector(
+        "github_legacy",
+        "SEC-GITHUB-TOKEN",
+        "токен GitHub (старий формат, 40 hex)",
+        _re(
+            r"(?i)(?<![a-z0-9])(?P<key>(?:github|gh)[\w.-]{0,30}?"
+            r"(?:token|pat(?![a-z])|key|secret|auth(?!or)|passw(?:or)?d|pwd|credentials?)[\w.-]{0,20}?)"
+            r"[\"']?\s*(?:=>|:=|[:=])\s*[\"']?([0-9a-f]{40})(?![0-9a-z])"
+        ),
+        group=2,
+        keywords=("github", "gh"),
+    ),
+    Detector(
+        "github_legacy_url",
+        "SEC-GITHUB-TOKEN",
+        "токен GitHub (старий формат, 40 hex) в адресі",
+        _re(
+            r"(?i)https?://(?:[^\s:/@'\"`<>]{1,64}:)?([0-9a-f]{40})@"
+            r"(?:[a-z0-9-]{1,63}\.){0,5}github(?:usercontent)?\.com\b"
+        ),
+        keywords=("github",),
     ),
     Detector(
         "gitlab_token",
@@ -307,12 +337,19 @@ _NOT_SECRET_KEY = re.compile(
 )
 
 
+# Вираз, а не рядок: виклик методу `Math.random().toString(36)`, `fmt.Sprint(rand.Int63())`,
+# `crypto.randomBytes(32)` — у прикладах коду в YAML/Markdown, де лапок може й не бути.
+_CODE_CALL = re.compile(r"[A-Za-z_$][\w$]{0,40}(?:\.[A-Za-z_$][\w$]{0,40}){1,8}\(")
+
+
 def _is_placeholder(value: str) -> bool:
     """Для «ентропійного» пошуку: заглушки на кшталт `your_api_key_here`, `changeme`, `xxx`."""
     lowered = value.lower()
     if _is_dynamic(value) or _is_trivial(value):
         return True
-    if any(word in lowered for word in _PLACEHOLDER_WORDS):
+    if any(word in lowered for word in _PLACEHOLDER_WORDS) or "…" in value or "..." in value:
+        return True
+    if _CODE_CALL.match(value):
         return True
     return re.fullmatch(r"[A-Za-z_]+(\.[A-Za-z_]+)+", value) is not None  # self.password, cfg.key
 
@@ -329,11 +366,12 @@ class Hit:
     length: int
     rel: str
     line: int
-    validated: bool  # контрольна сума перевірена офлайн
+    validated: bool  # контрольна сума перевірена офлайн і збіглася
     in_test_dir: bool
     generic: bool = False  # знайдено за ентропією, а не за форматом
     entropy: float = 0.0
     commit: str | None = None  # для історії git
+    checksum_failed: bool = False  # формат має контрольну суму, і вона НЕ збіглася
 
     @property
     def location(self) -> str:
@@ -381,10 +419,35 @@ def path_flags(rel: str) -> tuple[bool, bool, bool]:
     return in_test, generic, path.suffix in CODE_SUFFIXES
 
 
+# Чому збіг відкинуто (ключ → текст для звіту). Значення не зберігаємо — лише причину й місце.
+SKIP_REASONS: dict[str, str] = {
+    "suppressed": "позначка «sec-auditor: ignore» (чи «pragma: allowlist secret») у рядку",
+    "doc_example": "відомий приклад із документації (AWS «…EXAMPLE», JWT з jwt.io)",
+    "abbreviated": "скорочений чи неповний приклад приватного ключа («...», не base64)",
+    "placeholder": "заглушка чи підстановка (changeme, ${VAR}, os.environ[…], «password»)",
+    "not_secret_name": "назва каже, що це хеш чи ідентифікатор (*_hash, *_sha, *_id)",
+    "structure": "схоже на JWT, але заголовок не розбирається",
+}
+_SKIP_PLACES = 5  # скільки місць на причину показувати у звіті
+
+
 @dataclass
 class ScanStats:
     suppressed: int = 0  # пропущено за позначкою в рядку
-    bad_checksum: int = 0  # схоже на токен, але контрольна сума не збігається — не справжній
+    bad_checksum: int = 0  # формат токена є, сума не збігається → «Виявлено», низька впевненість
+    skipped: dict[str, int] = field(default_factory=dict)  # причина → скільки збігів відкинуто
+    skipped_places: dict[str, list[str]] = field(default_factory=dict)  # причина → перші місця
+
+    def skip(self, reason: str, place: str) -> None:
+        """Збіг відкинуто фільтром — лишаємо слід: причину й місце (без значення)."""
+        if reason not in SKIP_REASONS:
+            raise ValueError(f"невідома причина: {reason}")
+        if reason == "suppressed":
+            self.suppressed += 1
+        self.skipped[reason] = self.skipped.get(reason, 0) + 1
+        places = self.skipped_places.setdefault(reason, [])
+        if place not in places and len(places) < _SKIP_PLACES:
+            places.append(place)
 
 
 def scan_text(
@@ -417,6 +480,12 @@ def scan_text(
     def overlaps(span: tuple[int, int]) -> bool:
         return any(span[0] < e and s < span[1] for s, e in taken)
 
+    def skip(reason: str, offset: int, span: tuple[int, int] | None = None) -> None:
+        line = line_of(offset)
+        stats.skip(reason, f"{rel}:{line} (коміт {commit[:10]})" if commit else f"{rel}:{line}")
+        if span is not None:
+            taken.append(span)  # і не показувати той самий рядок удруге як «схожий на секрет»
+
     for det in DETECTORS:
         if det.keywords and not any(k in lowered for k in det.keywords):
             continue
@@ -426,33 +495,45 @@ def scan_text(
                 continue
             value = match.group(det.group)
             if any(m in line_text(span[0]).lower() for m in SUPPRESS_MARKERS):
-                stats.suppressed += 1
+                skip("suppressed", span[0], span)
                 continue
             if det.id == "private_key":
                 raw = match.group(det.group)
                 value = re.sub(r"\\[nr]|[\s\"',+]", "", raw)
                 if "..." in raw or not _PEM_BODY.fullmatch(value):
-                    continue  # скорочений приклад ключа з «...» у документації або не base64
+                    skip("abbreviated", span[0])  # скорочений приклад ключа з «...» або не base64
+                    continue
                 if len(value) < 64 or _is_trivial(value[:40]):
+                    skip("abbreviated", span[0])
                     continue
             elif det.id == "url_password":
                 if value.lower() in _URL_PASSWORD_PLACEHOLDERS or _is_dynamic(value) or _is_trivial(value):
-                    continue  # postgres://user:password@localhost — приклад, а не пароль
+                    skip("placeholder", span[0], span)  # postgres://user:password@localhost — приклад
+                    continue
                 value = f"{value}@{match.group(4).lower()}"
             elif det.id.startswith("aws") and "EXAMPLE" in value:
-                continue  # приклад із документації AWS (AKIAIOSFODNN7EXAMPLE)
+                skip("doc_example", span[0], span)  # приклад із документації AWS (AKIAIOSFODNN7EXAMPLE)
+                continue
+            elif det.id == "github_legacy" and _NOT_SECRET_KEY.search(match.group("key")):
+                skip("not_secret_name", span[0], span)  # github_token_sha = <40 hex> — це хеш
+                continue
             if det.structure is not None and not det.structure(value):
+                skip("structure", span[0])
                 continue
             if is_known_example(value):
-                taken.append(span)
-                continue  # приклад із документації (jwt.io), а не чийсь ключ
-            validated = False
+                skip("doc_example", span[0], span)  # приклад із документації (jwt.io), а не чийсь ключ
+                continue
+            validated = checksum_failed = False
+            if det.checksum is not None and _is_trivial(value.partition("_")[2][:30]):
+                skip("placeholder", span[0], span)  # ghp_xxxxxxxx… — заглушка з документації
+                continue
             if det.checksum is not None:
-                if not det.checksum(value):
+                # Зламана сума — найімовірніше, не виданий токен (обрізаний, змінений, вигаданий),
+                # але НЕ мовчимо: «Виявлено» з низькою впевненістю, а рішення — за людиною.
+                validated = det.checksum(value)
+                checksum_failed = not validated
+                if checksum_failed:
                     stats.bad_checksum += 1
-                    taken.append(span)  # і не показувати його вдруге як «схожий на секрет рядок»
-                    continue
-                validated = True
             taken.append(span)
             hits.append(
                 Hit(
@@ -464,6 +545,7 @@ def scan_text(
                     validated=validated,
                     in_test_dir=in_test,
                     commit=commit,
+                    checksum_failed=checksum_failed,
                 )
             )
 
@@ -474,13 +556,15 @@ def scan_text(
                 continue
             key, quote_char, value = match.group("key"), match.group("q"), match.group("value")
             if code_file and not quote_char:
-                continue  # у коді без лапок це змінна чи вираз, а не рядок-секрет
+                continue  # у коді без лапок це змінна чи вираз (`token = get_token()`), а не рядок
+            if any(m in line_text(span[0]).lower() for m in SUPPRESS_MARKERS):
+                skip("suppressed", span[0])
+                continue
             if _is_placeholder(value) or value.lower() in key.lower():
+                skip("placeholder", span[0])
                 continue
             if _NOT_SECRET_KEY.search(key):
-                continue  # хеш, контрольна сума чи ідентифікатор — не секрет (UUID відсіює _is_trivial)
-            if any(m in line_text(span[0]).lower() for m in SUPPRESS_MARKERS):
-                stats.suppressed += 1
+                skip("not_secret_name", span[0])  # хеш, сума чи ідентифікатор (UUID відсіює _is_trivial)
                 continue
             entropy = shannon_entropy(value)
             is_password = re.search(r"pass|pwd", key, re.I) is not None

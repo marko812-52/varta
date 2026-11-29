@@ -48,6 +48,12 @@ class SecretGroup:
         return any(h.validated for h in self.hits + self.history)
 
     @property
+    def checksum_failed(self) -> bool:
+        """Сума не збіглася ніде (той самий відбиток = те саме значення = той самий результат)."""
+        hits = self.hits + self.history
+        return bool(hits) and not self.validated and all(h.checksum_failed for h in hits)
+
+    @property
     def only_in_tests(self) -> bool:
         return all(h.in_test_dir for h in self.hits + self.history)
 

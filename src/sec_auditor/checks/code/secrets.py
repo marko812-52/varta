@@ -4,7 +4,9 @@
 триває перевірка одного рядка. У знахідці — тип, файл, рядок, довжина й відбиток (HMAC з
 локальною сіллю), за яким видно дублікати. Знайдені ключі НЕ перевіряємо на справжніх сервісах:
 це був би вхід чужим ключем. Там, де формат має контрольну суму (токени GitHub), її рахуємо
-офлайн — тоді рівень «Підтверджено», інакше «Виявлено».
+офлайн: збіглася — «Підтверджено» (формат справжній; чи діє токен, не перевірялося), не
+збіглася — «Виявлено» з низькою впевненістю й приміткою. Усі збіги, які фільтри відкинули як
+приклади, заглушки чи хеші, перелічено у звіті окремим рядком (причина й місце, без значення).
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ import threading
 from sec_auditor.checks.base import Check, register
 from sec_auditor.code import git
 from sec_auditor.code.secret_scan import SecretGroup, group_hits, scan_files, scan_history
-from sec_auditor.code.secrets import DETECTORS, GENERIC, Hit, ScanStats
+from sec_auditor.code.secrets import DETECTORS, GENERIC, SKIP_REASONS, Hit, ScanStats
 from sec_auditor.core.errors import StopRequested
 from sec_auditor.engine.context import CheckContext
 from sec_auditor.models import Category, Confidence, Evidence, EvidenceLevel, Severity
@@ -38,6 +40,23 @@ def _places(group: SecretGroup, limit: int = 6) -> str:
             places.append(_place(hit))
     shown = "; ".join(places[:limit])
     return shown + (f"; і ще {len(places) - limit}" if len(places) > limit else "")
+
+
+# Що саме відомо про токен — щоб «Підтверджено» не читали як «токен діє».
+CONFIRMED_NOTE = " Формат справжній, чи діє токен, не перевірялося."
+CHECKSUM_FAILED_NOTE = (
+    " Контрольна сума не збігається: формат як у токена GitHub, але, найімовірніше, це не виданий"
+    " токен (обрізаний, змінений чи вигаданий). Перевірте самі."
+)
+UNVERIFIED_NOTE = " Чи діє токен, не перевірялося; офлайн-перевірки контрольної суми для цього формату немає."
+
+
+def _check_note(group: SecretGroup) -> str:
+    if group.validated:
+        return CONFIRMED_NOTE
+    if group.checksum_failed:
+        return CHECKSUM_FAILED_NOTE
+    return UNVERIFIED_NOTE if group.first.detector.code == "SEC-GITHUB-TOKEN" else ""
 
 
 def _history_note(group: SecretGroup) -> str:
@@ -111,6 +130,10 @@ class SecretsCheck(Check):
             ctx.limit(f"Історія git: {history.unparsed} змін у незвичному форматі не розібрано — історію переглянуто не повністю")
         if history.large_files:
             ctx.limit(f"Історія git: файлів, більших за 2 МБ у коміті, переглянуто частково: {history.large_files}")
+        # Відбитки знайденого — для останньої лінії маскування: якщо значення трапиться в назві
+        # теки чи в рядку коду іншої перевірки, звіт сховає саме його (значень не тримаємо).
+        for hit in (*file_hits, *history_hits):
+            env.known_secrets.add(hit.fingerprint, hit.length)
         groups = group_hits(file_hits, history_hits)
         for group in groups:
             self._report(ctx, group)
@@ -118,16 +141,15 @@ class SecretsCheck(Check):
         if not groups:
             where = f"файлів: {files}" + (f", комітів: {history.commits}" if history.commits else "")
             ctx.ok(f"Секретів відомих форматів і схожих на них рядків не знайдено ({where})")
-        if stats.bad_checksum:
-            ctx.ok(
-                "Схожі на токен GitHub рядки з неправильною контрольною сумою — це не справжні "
-                f"токени, їх не показую ({stats.bad_checksum})"
-            )
-        if stats.suppressed:
-            ctx.limit(
-                "Пропущено рядки з позначкою «sec-auditor: ignore» (чи «pragma: allowlist "
-                f"secret»), {stats.suppressed} — перевірте їх самі"
-            )
+        # Нічого не зникає без сліду: що відкинули фільтри — причина, кількість і місця.
+        for reason, count in stats.skipped.items():
+            shown = stats.skipped_places.get(reason, [])
+            places = "; ".join(shown) + (f"; і ще {count - len(shown)}" if count > len(shown) else "")
+            text = f"Не показано як секрет — {SKIP_REASONS[reason]}: {count} ({places})"
+            if reason == "suppressed":
+                ctx.limit(text + " — перевірте їх самі")
+            else:
+                ctx.ok(text)
 
     def _report(self, ctx: CheckContext, group: SecretGroup) -> None:
         hit = group.first
@@ -154,12 +176,23 @@ class SecretsCheck(Check):
             evidence.append(
                 Evidence(
                     source="checksum",
-                    summary="контрольна сума формату збігається (перевірено офлайн, без звернення до сервісу)",
+                    summary=(
+                        "контрольна сума формату збігається (перевірено офлайн, без звернення до "
+                        "сервісу): формат справжній, чи діє токен, не перевірялося"
+                    ),
                 )
             )
+        elif group.checksum_failed:
+            evidence[0].summary += "; контрольна сума не збігається"
         severity: Severity | None = None
+        confidence = Confidence.MEDIUM if hit.generic or detector.id.startswith("github_legacy") else Confidence.HIGH
         tests_note = ""
-        if group.only_in_tests and not group.validated:
+        if group.checksum_failed:
+            # Виданий токен завжди має правильну суму: це, найпевніше, не робочий ключ. Не мовчимо,
+            # але й оцінку проєкту через нього не валимо.
+            severity = Severity.LOW
+            confidence = Confidence.LOW
+        elif group.only_in_tests and not group.validated:
             # Тестові фікстури часто містять несправжні ключі. Не мовчимо, але й не панікуємо.
             severity = Severity.LOW
             tests_note = " Знайдено лише в тестових файлах — можливо, це несправжній ключ."
@@ -178,11 +211,12 @@ class SecretsCheck(Check):
                 "count": group.place_count,
                 "history_note": _history_note(group),
                 "tests_note": tests_note,
+                "check_note": _check_note(group),
                 "entropy": f"{hit.entropy:.1f}",
                 "name": hit.rel.rsplit("/", 1)[-1],
             },
             key=group.fingerprint,
             severity=severity,
-            confidence=Confidence.MEDIUM if hit.generic else Confidence.HIGH,
+            confidence=confidence,
             level=EvidenceLevel.CONFIRMED if group.validated else EvidenceLevel.DETECTED,
         )

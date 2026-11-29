@@ -21,8 +21,11 @@ import hmac
 import io
 import json
 import os
+import random
+import string
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -37,8 +40,21 @@ from sec_auditor.code.deps import _short
 from sec_auditor.code.freshness import DepsDevClient
 from sec_auditor.code.inventory import Dependency, Ecosystem, safe_url
 from sec_auditor.code.parsers_python import parse_requirements
-from sec_auditor.code.redact import MASK, mask_finding, mask_sbom
-from sec_auditor.code.secrets import Fingerprinter, is_known_example, scan_text
+from sec_auditor.code.redact import (
+    MASK,
+    KnownSecrets,
+    looks_random,
+    mask_finding,
+    mask_sbom,
+    mask_secrets,
+)
+from sec_auditor.code.secrets import (
+    Fingerprinter,
+    ScanStats,
+    is_known_example,
+    scan_text,
+    shannon_entropy,
+)
 from sec_auditor.config import Settings
 from sec_auditor.engine.planner import Planner, ScanRequest
 from sec_auditor.engine.runner import Scanner
@@ -281,7 +297,9 @@ def test_documentation_examples_and_placeholders_are_not_secrets() -> None:
         "docs/guide.md": "```\nexport GITHUB_TOKEN=" + "ghp_" + "x" * 36 + '\npassword = "your-password"\n```\n',
     }
     for rel, text in cases.items():
-        assert scan_text(text, rel, FP) == [], rel
+        stats = ScanStats()
+        assert scan_text(text, rel, FP, stats=stats) == [], rel
+        assert stats.skipped, rel  # не знахідка, але слід лишився: причина й місце
     # Контроль: справжній (випадковий) JWT з тією ж структурою — знаходимо.
     head = _b64(b'{"alg":"HS256"}')
     body = _b64(json.dumps({"sub": rnd()}).encode())
@@ -419,6 +437,82 @@ def test_mask_finding_hides_secrets_in_any_field() -> None:
     # Чиста знахідка не змінюється взагалі.
     clean = builtin_catalog().build("SEC-GENERIC", check_id="t", location="a.py:1", evidence=[Evidence(source="s", summary="x")])
     assert mask_finding(clean) is clean
+
+
+PATHS_AND_NAMES = (
+    "src/v2/components/Button2/index.tsx:12",
+    "packages/web-app2/src/routes/v3/users.ts:7",
+    "tests/fixtures/v1beta2/k8sDeployment.yaml:3",
+    "lib/AbstractSingletonProxyFactoryBean2.java:40",
+    "XMLHttpRequest2Factory",
+    "backup-20261129-103000.tar.gz",
+    "report_2026_11_29_103000.json",
+    "img/icons/favicon-32x32.png",
+    "node_modules/lodash4/lodash.min.js",
+    "python3.12/site-packages/pydantic_core2/core.py",
+)
+
+
+@pytest.mark.parametrize("text", PATHS_AND_NAMES)
+def test_paths_and_names_are_shown_fully(text: str) -> None:
+    assert mask_secrets(text) == text
+    f = builtin_catalog().build("SEC-GENERIC", check_id="t", location=text, evidence=[Evidence(source="s", summary=text)])
+    assert mask_finding(f) is f
+
+
+def _old_rule(token: str) -> bool:
+    """Колишнє грубе правило — для порівняння: літери + цифри + ентропія ≥ 3, від 20 символів."""
+    return len(token) >= 20 and any(c.isalpha() for c in token) and any(c.isdigit() for c in token) and shannon_entropy(token) >= 3.0
+
+
+@pytest.mark.parametrize(
+    ("alphabet", "length"),
+    [
+        (string.ascii_letters + string.digits, 16),
+        (string.ascii_letters + string.digits, 20),
+        (string.ascii_letters + string.digits + "+/", 40),
+        (string.ascii_letters, 24),
+        (string.ascii_lowercase + string.digits, 20),
+        (string.ascii_lowercase + string.digits, 32),
+        (string.ascii_uppercase + string.digits, 24),
+        ("0123456789abcdef", 40),
+    ],
+)
+def test_random_tokens_are_masked_at_least_as_often_as_before(alphabet: str, length: int) -> None:
+    # Захист не слабший: на тих самих випадкових рядках нове правило ловить не менше, ніж старе
+    # (з допуском 1 % для однорегістрових «літери + цифри» — їх страхує перелік знайденого).
+    rng = random.Random(f"{alphabet}{length}")  # детерміновано: тест не «блимає»
+    tokens = ["".join(rng.choice(alphabet) for _ in range(length)) for _ in range(1000)]
+    new = sum(looks_random(t) for t in tokens)
+    old = sum(_old_rule(t) for t in tokens)
+    assert new >= old - 10, (new, old)
+    assert new >= 975, new
+    token = tokens[0] if looks_random(tokens[0]) else next(t for t in tokens if looks_random(t))
+    assert MASK in mask_secrets(f"cache/{token}/data.bin")
+
+
+def test_found_secret_masked_exactly_even_if_not_random() -> None:
+    fp = Fingerprinter(b"k" * 32)
+    value = "Winter" + str(random.randrange(1000, 9999)) + "Garden" + str(random.randrange(100000, 999999))
+    assert not looks_random(value)  # евристика його не бачить…
+    known = KnownSecrets(fp)
+    known.add(fp(value), len(value))
+    text = f"uploads/{value}/handler.py:5 і ще {value}-x (інше слово) та pre{value}"
+    masked = mask_secrets(text, known=known)
+    assert masked == f"uploads/{MASK}/handler.py:5 і ще {MASK}-x (інше слово) та pre{MASK}"
+    assert value not in mask_secrets(f'connect(user, "{value}")', known=known)
+    assert repr(known).find(value) == -1 and len(known) == 1
+
+
+def test_known_secrets_matching_is_fast() -> None:
+    fp = Fingerprinter(b"k" * 32)
+    known = KnownSecrets(fp)
+    for n in range(6, 60, 3):
+        known.add(fp(rnd()[:n]), n)
+    text = " ".join(rnd() for _ in range(400))  # ≈ 17 тис. символів довгих «слів»
+    started = time.perf_counter()
+    mask_secrets(text, known=known)
+    assert time.perf_counter() - started < 3.0
 
 
 def test_mask_sbom_second_line_of_defence() -> None:

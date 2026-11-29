@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from sec_auditor.checks.base import Check
+from sec_auditor.code.redact import mask_secrets
 from sec_auditor.config import DEFAULT_DKIM_SELECTORS
 from sec_auditor.core.errors import CheckSkipped, ForbiddenAction
 from sec_auditor.core.permissions import PermissionDecision
@@ -23,6 +24,7 @@ from sec_auditor.core.scope import Scope
 from sec_auditor.engine.events import EventLog
 from sec_auditor.knowledge.catalog import Catalog
 from sec_auditor.models import (
+    Category,
     Confidence,
     Evidence,
     EvidenceLevel,
@@ -377,7 +379,11 @@ class CheckContext:
             severity=severity,
         )
         self.findings.append(finding)
-        self.scan.events.emit(
-            "finding", finding.title, check_id=self.check.id, severity=finding.severity.value
-        )
+        title = finding.title
+        if self.check.category is Category.CODE:
+            # Подія одразу йде на екран, а повне маскування звіту — після всіх перевірок: тут
+            # ховаємо те, що відомо вже зараз (формати, «випадкові» рядки, знайдені секрети).
+            known = self.scan.code.known_secrets if self.scan.code is not None else None
+            title = mask_secrets(title, known=known)
+        self.scan.events.emit("finding", title, check_id=self.check.id, severity=finding.severity.value)
         return finding

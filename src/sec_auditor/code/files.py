@@ -4,6 +4,9 @@
   там чужий код або згенеровані файли, а не те, що написав власник проєкту.
 * Символьні посилання й «з'єднання» (junctions у Windows) не відкриваються: так обхід не вийде
   за межі папки, яку вказав користувач.
+* Файли з кількома жорсткими посиланнями (`st_nlink > 1`) теж пропускаються з приміткою: жорстке
+  посилання — це той самий файл під іншим іменем, і за ним може стояти файл поза папкою
+  (`~/.ssh/id_rsa`). Звідки саме — система не каже, тож не читаємо жодного такого файлу.
 * Читаються лише ЗВИЧАЙНІ файли: не канали (FIFO), не пристрої, не сокети; на Windows — не
   зарезервовані імена (`CON`, `NUL`, `COM1`…: відкриття такого «файлу» відкриває пристрій).
 * Файли OneDrive / «Файли на вимогу», яких немає на диску (атрибути RECALL_ON_DATA_ACCESS,
@@ -106,7 +109,9 @@ class ProjectFile:
 class WalkStats:
     files: int = 0
     skipped_large: int = 0
-    skipped_links: int = 0
+    skipped_links: int = 0  # символьні посилання й junction
+    skipped_hardlinks: int = 0  # st_nlink > 1: той самий файл може лежати й поза папкою
+    hardlink_examples: list[str] = field(default_factory=list)  # перші кілька (для примітки)
     skipped_cloud: int = 0  # файли OneDrive «на вимогу» — не завантажуємо
     skipped_special: int = 0  # пристрої, канали, зарезервовані імена Windows
     skipped_deep: int = 0  # теки глибше MAX_DEPTH
@@ -123,6 +128,19 @@ class WalkStats:
             notes.append(f"у папці понад {self.files} файлів — переглянуто лише частину")
         if self.skipped_large:
             notes.append(f"пропущено великих файлів (> {MAX_FILE_BYTES // 10**6} МБ): {self.skipped_large}")
+        if self.skipped_links:
+            notes.append(
+                f"пропущено символьних посилань і з'єднань (junction): {self.skipped_links} — вони можуть вести "
+                "за межі папки, тож не відкриваємо"
+            )
+        if self.skipped_hardlinks:
+            shown = ", ".join(self.hardlink_examples)
+            more = self.skipped_hardlinks - len(self.hardlink_examples)
+            notes.append(
+                f"пропущено файлів із кількома жорсткими посиланнями (hardlink): {self.skipped_hardlinks} "
+                f"({shown}{f', і ще {more}' if more > 0 else ''}) — це може бути файл поза папкою, тож не "
+                "читаємо; перевірте їх самі"
+            )
         if self.skipped_cloud:
             notes.append(
                 f"пропущено файлів OneDrive, яких немає на диску (лише в хмарі): {self.skipped_cloud} — "
@@ -144,6 +162,20 @@ def _is_link(path: str) -> bool:
         return True
     isjunction = getattr(os.path, "isjunction", None)  # Python 3.12+
     return bool(isjunction and isjunction(path))
+
+
+_HARDLINK_EXAMPLES = 5
+
+
+def _link_count(full: str, info: os.stat_result) -> int:
+    """Кількість жорстких посилань на файл. На Windows `scandir` завжди дає 0 — тоді питаємо
+    систему окремо (`lstat` читає лише метадані, вміст файлу не відкривається)."""
+    if info.st_nlink:
+        return info.st_nlink
+    try:
+        return os.lstat(fs_path(full)).st_nlink or 1
+    except OSError:
+        return 1  # не вдалося дізнатися — далі файл однаково читається через звичайні перевірки
 
 
 def _entry_is_link(entry: os.DirEntry[str]) -> bool:
@@ -229,6 +261,11 @@ class ProjectTree:
                     continue
                 if not stat_mod.S_ISREG(info.st_mode) or (_WINDOWS and reserved_name(name)):
                     self.stats.skipped_special += 1
+                    continue
+                if _link_count(full, info) > 1:
+                    self.stats.skipped_hardlinks += 1
+                    if len(self.stats.hardlink_examples) < _HARDLINK_EXAMPLES:
+                        self.stats.hardlink_examples.append(printable(os.path.relpath(full, root).replace(os.sep, "/")))
                     continue
                 if count >= self._max_files:
                     self.stats.truncated = True

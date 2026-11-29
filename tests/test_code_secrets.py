@@ -110,14 +110,122 @@ def test_github_checksum() -> None:
     assert base62(0) == "000000" and base62(61, 1) == "z"
 
 
+HEX = "0123456789abcdef"
+# Префікси складаємо з частин, щоб у вихідному коді тестів не було рядка, схожого на токен.
+GITHUB_PREFIXES = tuple("gh" + c for c in "pousr")
+
+
+def gh_token(prefix: str, *, valid: bool = True) -> str:
+    """Синтетичний токен формату GitHub: prefix_ + 30 символів + CRC32 у base62 (або зламана сума)."""
+    body = rnd(30)
+    tail = base62(zlib.crc32(body.encode("ascii")))
+    if not valid:
+        tail = tail[:-1] + ("A" if tail[-1] != "A" else "B")
+    return f"{prefix}_{body}{tail}"
+
+
 def test_github_token_confirmed_only_with_valid_checksum() -> None:
     stats = ScanStats()
     token = github_token()
     broken = token[:-1] + ("A" if token[-1] != "A" else "B")
     hits = scan(f'GITHUB_TOKEN = "{token}"\nOLD_TOKEN = "{broken}"\n', "settings.py", stats)
-    assert [(h.detector.code, h.validated, h.line) for h in hits] == [("SEC-GITHUB-TOKEN", True, 1)]
-    # Зламана сума: це не токен GitHub — і НЕ показуємо його вдруге як «схожий на секрет».
+    # Зламана сума НЕ зникає: це знахідка «Виявлено» з позначкою, а не «схожий на секрет рядок».
+    assert [(h.detector.code, h.line, h.validated, h.checksum_failed) for h in hits] == [
+        ("SEC-GITHUB-TOKEN", 1, True, False),
+        ("SEC-GITHUB-TOKEN", 2, False, True),
+    ]
     assert stats.bad_checksum == 1
+
+
+@pytest.mark.parametrize("prefix", GITHUB_PREFIXES)
+def test_github_all_prefixes_good_and_broken_checksum(prefix: str) -> None:
+    stats = ScanStats()
+    good, bad = gh_token(prefix), gh_token(prefix, valid=False)
+    hits = scan(f"TOKEN={good}\nOLD={bad}\n", "deploy.env", stats)
+    assert [(h.detector.id, h.line, h.validated, h.checksum_failed) for h in hits] == [
+        ("github_token", 1, True, False),
+        ("github_token", 2, False, True),
+    ]
+    assert stats.bad_checksum == 1 and not stats.skipped
+    assert all(good not in repr(h) and bad not in repr(h) for h in hits)
+
+
+def test_github_fine_grained_is_detected_without_checksum() -> None:
+    token = "github" + "_pat_" + rnd(22) + "_" + rnd(59)
+    hits = scan(f"token: {token}\n", "ci.yml")
+    assert [(h.detector.id, h.validated, h.checksum_failed) for h in hits] == [("github_fine_grained", False, False)]
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        'GITHUB_TOKEN = "{v}"',
+        "gh_pat: {v}",
+        "export GH_TOKEN={v}",
+        "github.oauth-token = {v}",
+        "git clone https://{v}@github.com/org/repo.git",
+        "remote = https://x-access-token:{v}@github.com/org/repo",
+    ],
+)
+def test_github_legacy_40_hex_tokens_are_not_lost(template: str) -> None:
+    value = rnd(40, HEX)
+    hits = scan(template.format(v=value) + "\n", "config.txt")
+    assert len(hits) == 1, hits
+    assert hits[0].detector.code == "SEC-GITHUB-TOKEN" and hits[0].detector.id.startswith("github_legacy")
+    assert not hits[0].validated and hits[0].length == 40
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        'commit = "{v}"',  # SHA-1 коміту без контексту GitHub — не токен
+        "GITHUB_SHA={v}",  # змінна GitHub Actions із SHA коміту
+        "github_path = {v}",  # «pat» тут — частина слова «path»
+        "see https://github.com/org/repo/commit/{v}",
+        "uses: actions/checkout@{v}",
+    ],
+)
+def test_github_legacy_traps(template: str) -> None:
+    assert scan(template.format(v=rnd(40, HEX)) + "\n", "config.txt") == []
+
+
+def test_github_legacy_hash_name_leaves_trace() -> None:
+    stats = ScanStats()
+    assert scan(f'github_token_sha = "{rnd(40, HEX)}"\n', "config.txt", stats) == []
+    # Не секрет (назва каже «хеш»), але й не мовчимо: причина й місце — у статистиці для звіту.
+    assert stats.skipped == {"not_secret_name": 1}
+    assert stats.skipped_places == {"not_secret_name": ["config.txt:1"]}
+
+
+@pytest.mark.parametrize(
+    ("line", "reason"),
+    [
+        ("aws = AK" + "IA" + "IOSFODNN7" + "EXAMPLE", "doc_example"),
+        ("url = postgres://user:password@localhost/db", "placeholder"),
+        ('api_key = "your_api_key_here"', "placeholder"),
+        ('token = "${SERVICE_TOKEN}"', "placeholder"),
+        ('API_KEY = "' + rnd(40) + '"  # sec-auditor: ignore', "suppressed"),
+        ('password_hash = "' + rnd(40) + '"', "not_secret_name"),
+        # Приклади коду в YAML/Markdown (власні правила SAST): вираз чи «…», а не значення.
+        ("const token = Math.random().toString(36).slice(2);", "placeholder"),
+        ("token := fmt.Sprint(rand.Int63())", "placeholder"),
+        ("POSTGRES_PASSWORD: …значення…", "placeholder"),
+    ],
+)
+def test_filtered_matches_always_leave_a_trace(line: str, reason: str) -> None:
+    stats = ScanStats()
+    assert scan(line + "\n", "settings.cfg", stats) == []
+    assert stats.skipped.get(reason) == 1, stats.skipped
+    assert stats.skipped_places[reason] == ["settings.cfg:1"]
+
+
+def test_skip_trace_keeps_only_a_few_places_and_never_values() -> None:
+    stats = ScanStats()
+    value = "AK" + "IA" + "IOSFODNN7" + "EXAMPLE"
+    scan("".join(f"k{i} = {value}\n" for i in range(12)), "many.cfg", stats)
+    assert stats.skipped["doc_example"] == 12
+    assert len(stats.skipped_places["doc_example"]) == 5
+    assert value not in repr(stats)
 
 
 # --- пастки: те, що НЕ є секретом ----------------------------------------------------------------------
@@ -152,6 +260,8 @@ def test_suppressed_lines_are_counted() -> None:
 
 def test_generic_entropy() -> None:
     value = rnd(40)
+    # Пароль із дужками — не «виклик методу»: фільтр виразів не має його ховати.
+    assert codes(scan('db_password: "Qx7(pL2)vR9!mZ"\n', "config.yml")) == {"SEC-GENERIC"}
     hits = scan(f'API_SECRET = "{value}"\n', "settings.py")
     assert codes(hits) == {"SEC-GENERIC"} and hits[0].generic and hits[0].entropy > 4
     assert scan("API_SECRET = some_function(arg)\n", "settings.py") == []  # код без лапок

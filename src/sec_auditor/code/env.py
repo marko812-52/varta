@@ -20,7 +20,7 @@ from sec_auditor.code.files import ProjectTree
 from sec_auditor.code.freshness import DepsDevClient, FreshnessResult, offline_dates
 from sec_auditor.code.inventory import Inventory
 from sec_auditor.code.osv import LookupResult, OfflineOsv, OnlineOsv, VulnSource
-from sec_auditor.code.redact import mask_sbom
+from sec_auditor.code.redact import KnownSecrets, mask_sbom
 from sec_auditor.code.sbom import build_sbom
 from sec_auditor.code.secrets import Fingerprinter
 from sec_auditor.net.base import NetworkGuard
@@ -78,6 +78,8 @@ class CodeEnv:
         self.tree = ProjectTree(root, stop=guard.stop.check)
         # Ключ відбитків — у профілі користувача (Settings.key_dir), не поруч із кодом.
         self.fingerprint = Fingerprinter.for_dir(key_dir if key_dir is not None else profile_dir())
+        # Відбитки секретів, знайдених у цьому скані: звіт ховає саме ці значення будь-де.
+        self.known_secrets = KnownSecrets(self.fingerprint)
         budget = guard.budget.limit
         if vuln_source is not None:  # тести: заглушка замість мережі
             self.vuln_source: VulnSource | None = vuln_source
@@ -147,4 +149,6 @@ class CodeEnv:
         lookup = self._cache.get("vulns")
         advisories = lookup.advisories if isinstance(lookup, LookupResult) else None
         # Назви/purl уже очищені в Dependency; mask_sbom — друга лінія захисту.
-        return mask_sbom(build_sbom(inventory, advisories, project_name=self.root.name))
+        return mask_sbom(
+            build_sbom(inventory, advisories, project_name=self.root.name), known=self.known_secrets
+        )

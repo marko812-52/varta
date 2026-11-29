@@ -23,7 +23,7 @@ from sec_auditor.code.consent import ConsentStore
 from sec_auditor.config import Settings
 from sec_auditor.engine.planner import PlanError, Planner, ScanPlan, ScanRequest
 from sec_auditor.engine.runner import Scanner
-from sec_auditor.models import CheckStatus, EvidenceLevel, Finding, ScanReport, Severity
+from sec_auditor.models import CheckStatus, Confidence, EvidenceLevel, Finding, ScanReport, Severity
 from sec_auditor.nlp.dialog import Conversation
 from sec_auditor.targets import TargetKind
 from tests.conftest import codes
@@ -109,16 +109,28 @@ async def test_lab_offline_full_scan(settings: Settings, lab, tmp_path: Path) ->
         "SEC-GITHUB-TOKEN", "SEC-AWS-KEY", "SEC-STRIPE-TEST", "SEC-SLACK-WEBHOOK", "SEC-URL-PASSWORD",
         "SEC-PRIVATE-KEY", "SEC-GENERIC", "CODE-SECRET-FILE-TRACKED", "CODE-GITIGNORE-MISSING",
     } <= found  # fmt: skip
-    gh = [f for f in by_code(report, "SEC-GITHUB-TOKEN") if f.location.startswith("shop/")]
-    assert gh and gh[0].evidence_level is EvidenceLevel.CONFIRMED  # контрольна сума збіглася
+    gh = {f.location: f for f in by_code(report, "SEC-GITHUB-TOKEN") if f.location.startswith("shop/")}
+    good = gh["shop/settings.py:6"]
+    assert good.evidence_level is EvidenceLevel.CONFIRMED  # контрольна сума збіглася
+    assert "Формат справжній, чи діє токен, не перевірялося." in good.summary
+    # Зламана сума: не ховаємо, а показуємо як «Виявлено» з низькою впевненістю і приміткою.
+    bad = gh["shop/settings.py:8"]
+    assert bad.evidence_level is EvidenceLevel.DETECTED and bad.confidence is Confidence.LOW
+    assert bad.severity is Severity.LOW and "Контрольна сума не збігається" in bad.summary
+    assert "контрольна сума не збігається" in bad.evidence[0].summary
     generic = {f.location for f in by_code(report, "SEC-GENERIC")}
     assert "shop/settings.py:8" not in generic  # токен зі зламаною сумою не «перетік» в ентропійний
+    # Відкинуті фільтрами збіги лишають слід у звіті (причина й місце, без значення).
+    secrets_check = next(c for c in report.checks if c.check_id == "code.secrets")
+    notes = " ".join(secrets_check.good + secrets_check.limits)
+    assert "приклад із документації" in notes and "shop/settings.py:13" in notes
+    assert "заглушка чи підстановка" in notes
     test_key = [f for f in by_code(report, "SEC-AWS-KEY") if f.location.startswith("tests/")]
     assert test_key and test_key[0].severity is Severity.LOW
     assert by_code(report, "SEC-STRIPE-TEST")[0].severity is Severity.LOW
     # Пастки не показані детектором секретів (SAST — окрема тема: див. нижче).
     locations = {f.location for f in report.all_findings() if f.check_id != "code.sast"}
-    for line in (8, 14, 23, 24, 25, 26, 27, 28):  # OLD_TOKEN, DOCS_KEY, os.environ, ${…}, приклад URL, UUID, changeme, ignore
+    for line in (13, 23, 24, 25, 26, 27, 28):  # DOCS_KEY, os.environ, ${…}, приклад URL, UUID, changeme, ignore
         assert f"shop/settings.py:{line}" not in locations, line
     assert ".env.example" not in " ".join(locations)
     # Для SAST `SECRET_KEY = "changeme"` — не секрет, а відомий усім ключ Django в коді: це знахідка.
