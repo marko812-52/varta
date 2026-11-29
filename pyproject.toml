@@ -24,7 +24,7 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://varta.pages.dev/"
+Homepage = "https://varta-bld.pages.dev/"
 Repository = "https://github.com/marko812-52/varta"
 Issues = "https://github.com/marko812-52/varta/issues"
 

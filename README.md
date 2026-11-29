@@ -409,7 +409,7 @@ Varta не має власного рушія виявлення шкідлив�
   вирішите. Збірки для macOS і Linux локально на Windows не перевірено, лише в CI.
 * **Підпис коду** платний, тому застосунки непідписані, і SmartScreen/Gatekeeper попередять під час
   першого запуску. Поруч із кожним файлом релізу лежить `.sha256`.
-* **Сторінка проєкту** опублікована на Cloudflare Pages: <https://varta.pages.dev/> (проєкт
+* **Сторінка проєкту** опублікована на Cloudflare Pages: <https://varta-bld.pages.dev/> (проєкт
   Pages `varta`, без підключення до Git). Статична: опис, зразок звіту, статуси можливостей;
   без сканера, трекерів і форм збору даних. Скриншоти й зразок — лише з `lab/` або пасивної
   перевірки google.com. Заголовки безпеки (суворий CSP, `nosniff`, `X-Frame-Options: DENY`,
@@ -427,7 +427,7 @@ Varta не має власного рушія виявлення шкідлив�
 * Як долучитися — [CONTRIBUTING.md](CONTRIBUTING.md); задачі для початку — з міткою [good first issue](https://github.com/marko812-52/varta/labels/good%20first%20issue).
 * Вразливість у самій Varta — приватно, див. [SECURITY.md](SECURITY.md).
 * Етика й межі — [ETHICS.md](ETHICS.md), методологія — [METHODOLOGY.md](METHODOLOGY.md).
-* Сторінка проєкту: <https://varta.pages.dev/>.
+* Сторінка проєкту: <https://varta-bld.pages.dev/>.
 
 ### Ліцензія
 
