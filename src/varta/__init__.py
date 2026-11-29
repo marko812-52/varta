@@ -4,7 +4,7 @@
 Правила етики (розділ 1 ТЗ) зашиті в мережевий шар — див. `varta.core` і `varta.net`.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 # Чесний User-Agent: ціль має бачити, що це інструмент аудиту, а не «браузер».
 USER_AGENT = f"varta/{__version__} (security assessment)"

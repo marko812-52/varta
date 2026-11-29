@@ -397,8 +397,10 @@ class UiOptions:
     lan_ip: Callable[[], str | None] = detect_lan_ip
     lan: LanControl | None = None  # None — справжній слухач uvicorn
     wake_nonce: str | None = None  # застосунок: друге вікно просить перше відкрити браузер
-    on_wake: Callable[[], None] | None = None
+    # Повертає необов'язкові дані для другого запуску (напр. pid вікна, щоб вивести його вперед).
+    on_wake: Callable[[bool], object] | None = None
     on_quit: Callable[[], None] | None = None
+    on_heartbeat: Callable[[], None] | None = None  # вікно програми: сторінка ще відкрита
 
 
 # --- стан ------------------------------------------------------------------------
@@ -829,6 +831,7 @@ def create_app(
             "via_lan": lan,  # інтерфейс на телефоні ховає те, що доступне лише на комп'ютері
             "device": request.scope.get("varta.device"),
             "can_quit": state.options.on_quit is not None and not lan,
+            "heartbeat": state.options.on_heartbeat is not None and not lan,
             "remote": state.remote.brief(),
         }
 
@@ -1120,7 +1123,7 @@ def create_app(
     # --- застосунок для робочого столу ----------------------------------------------------
 
     @app.post("/__desktop/wake", include_in_schema=False)
-    async def desktop_wake(request: Request) -> dict[str, bool]:
+    async def desktop_wake(request: Request) -> dict[str, Any]:
         """Друге подвійне клацання по .exe: перше вікно відкриває браузер, друге завершується.
 
         Ключ (nonce) — не токен сесії: він дозволяє лише попросити відкрити вкладку.
@@ -1132,8 +1135,21 @@ def create_app(
             or not secrets.compare_digest(supplied.encode(), nonce.encode())
         ):
             raise HTTPException(404, "Не знайдено")
+        extra: object = None
         if state.options.on_wake is not None:
-            state.options.on_wake()
+            # ?new=1 — другий запуск не зміг вивести наявне вікно вперед: відкрити нове.
+            extra = state.options.on_wake(request.query_params.get("new") == "1")
+        info = (
+            {k: v for k, v in extra.items() if k == "window_pid"} if isinstance(extra, dict) else {}
+        )
+        return {"ok": True, **info}
+
+    @app.post("/api/heartbeat")
+    async def heartbeat() -> dict[str, bool]:
+        """Вікно програми ще відкрите. Без серцебиття застосунок вважає вікно закритим."""
+        if state.options.on_heartbeat is None:
+            raise HTTPException(404, "Не знайдено")
+        state.options.on_heartbeat()
         return {"ok": True}
 
     @app.post("/api/quit")

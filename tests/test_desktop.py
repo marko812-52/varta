@@ -101,7 +101,9 @@ def test_second_launch_wakes_the_running_instance(settings: Settings, tmp_path: 
     """Справжній сервер у потоці, як у .exe: другий запуск лише просить відкрити вкладку."""
     woke = threading.Event()
     server = UiServer(
-        settings, options=UiOptions(wake_nonce="n-1", on_wake=woke.set), quiet_logs=True
+        settings,
+        options=UiOptions(wake_nonce="n-1", on_wake=lambda _new: woke.set()),
+        quiet_logs=True,
     )
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()

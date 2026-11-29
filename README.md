@@ -113,16 +113,22 @@ uv run varta scan http://127.0.0.1:8088 -i deep
 Get-FileHash .\varta-windows-x64.exe -Algorithm SHA256
 ```
 
-Звіти, дозволи й журнал програми лежать у `%LOCALAPPDATA%\varta` (macOS —
-`~/Library/Application Support/varta`, Linux — `~/.local/share/varta`). Закрити
-програму — «Вийти» в іконці в треї або «Налаштування» → «Закрити програму». Повторний запуск не
-створює другу копію, а відкриває вкладку з уже запущеною. Для macOS (Apple Silicon) і Linux у
+Інтерфейс відкривається в **окремому вікні програми** (Edge, а якщо його немає — Chrome, у режимі
+`--app` з власним профілем, без адресного рядка). Закриття вікна зупиняє програму. Якщо ні Edge,
+ні Chrome не знайдено — інтерфейс відкриється в браузері за замовчуванням; так само з прапорцем
+`--no-window`. Команда `varta ui` (термінал, Docker) вікна не відкриває.
+
+Звіти, дозволи, журнал програми (`logs\desktop.log`) і профіль вікна (`browser-profile`) лежать
+у `%LOCALAPPDATA%\varta` (macOS — `~/Library/Application Support/varta`, Linux —
+`~/.local/share/varta`). Закрити програму — закрити вікно, «Вийти» в іконці в треї або
+«Налаштування» → «Закрити програму». Повторний запуск не створює другу копію, а відкриває вікно
+вже запущеної. Для macOS (Apple Silicon) і Linux у
 релізі є такі самі збірки.
 
 **pipx** (будь-яка ОС з Python 3.12+):
 
 ```powershell
-pipx install ".\varta-0.1.0-py3-none-any.whl[desktop]"   # wheel з релізу
+pipx install ".\varta-0.1.1-py3-none-any.whl[desktop]"   # wheel з релізу
 audit                 # інтерфейс з терміналу, як `uv run varta`
 Varta           # те саме без терміналу, з іконкою в треї
 ```

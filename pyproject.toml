@@ -1,6 +1,6 @@
 [project]
 name = "varta"
-version = "0.1.0"
+version = "0.1.1"
 description = "Varta — відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери. Знаходить і пояснює вразливості, не атакує."
 readme = "README.md"
 license = "MIT"

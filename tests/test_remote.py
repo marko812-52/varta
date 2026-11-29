@@ -286,7 +286,7 @@ async def env(settings: Settings) -> AsyncIterator[Env]:
         lan=lan,
         lan_ip=lambda: LAN_IP,
         wake_nonce="wake-nonce",
-        on_wake=lambda: wakes.append(1),
+        on_wake=lambda _new: wakes.append(1),
         on_quit=lambda: quits.append(1),
     )
     app = create_app(settings, token=PC_TOKEN, options=options)

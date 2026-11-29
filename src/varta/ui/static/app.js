@@ -1128,6 +1128,12 @@
     state.viaLan = Boolean(initial.via_lan);
     if (state.viaLan) applyPhoneMode(initial.device);
     $("#quit-row").hidden = !initial.can_quit;
+    // Вікно програми: серцебиття, щоб після закриття вікна застосунок зупинив сервер.
+    if (initial.heartbeat) {
+      const beat = () => api("/api/heartbeat", { method: "POST" }).catch(() => {});
+      beat();
+      setInterval(beat, 2000);
+    }
     if (!state.viaLan && initial.remote && initial.remote.enabled) loadRemote();
     $("#version").textContent = `версія ${initial.version}`;
     state.lastScanId = initial.last_scan_id;
