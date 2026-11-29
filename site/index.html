@@ -748,6 +748,15 @@ docker run --rm -p 127.0.0.1:8765:8765 -v varta-data:/data varta</code></pre>
           <h2 class="h2" id="faq-title">Часті питання.</h2>
         </header>
         <div class="faq reveal">
+          <details id="smartscreen">
+            <summary>Windows показує попередження?</summary>
+            <div class="faq-body"><p>Так, SmartScreen попереджає про програми без цифрового підпису коду.
+              Varta його ще не має: підпис коштує грошей і потребує перевірки особи. Це попередження не
+              означає, що в файлі знайдено загрозу.</p>
+              <p>Спершу переконайтеся, що файл справжній: <code>(Get-FileHash .\varta-windows-x64.exe).Hash</code>
+              має збігатися з <code>varta-windows-x64.exe.sha256</code> зі сторінки релізу на GitHub. Якщо збігається —
+              «Докладніше» → «Виконати однаково». Якщо ні — не запускайте файл і завантажте його знову.</p></div>
+          </details>
           <details>
             <summary>Чи можна перевірити чужий сайт?</summary>
             <div class="faq-body"><p>Пасивно — так: програма побачить те саме, що й будь-який відвідувач.

@@ -28,6 +28,15 @@
 Інші способи: `pipx install git+https://github.com/marko812-52/varta` · Docker:
 `git clone https://github.com/marko812-52/varta && cd varta && docker build -t varta .`
 
+### Windows показує попередження?
+
+SmartScreen попереджає про програми без цифрового підпису коду. Varta його ще не має (підпис
+платний і потребує перевірки особи), тож попередження не означає, що у файлі знайдено загрозу.
+
+1. Перевірте, що файл справжній: `(Get-FileHash .\varta-windows-x64.exe).Hash` має збігатися з
+   `varta-windows-x64.exe.sha256` зі сторінки релізу.
+2. Збігається — «Докладніше» → «Виконати однаково». Не збігається — не запускайте, завантажте знову.
+
 ## Швидкий старт за 60 секунд (з вихідного коду)
 
 Потрібні [uv](https://docs.astral.sh/uv/getting-started/installation/) і git (Python uv поставить сам).

@@ -2908,3 +2908,33 @@ strong {
 .quickstart code {
   overflow-wrap: anywhere;
 }
+
+/* Кнопки на дотик: мінімум 44 px заввишки й 8–12 px між кнопками, що стоять одна під одною. */
+.btn-sm {
+  min-height: 2.75rem;
+}
+.dl .btn-block + .btn-block {
+  margin-top: 0.75rem;
+}
+@media (max-width: 30rem) {
+  .cta-row {
+    gap: 0.75rem;
+  }
+  .cta-row .btn {
+    width: 100%;
+  }
+}
+.sim-steps {
+  gap: 0.5rem;
+}
+.tab,
+.copy-btn,
+.feed-toggle {
+  min-height: 2.75rem;
+}
+.copy-btn {
+  min-width: 2.75rem;
+}
+.tablist {
+  gap: 0.5rem;
+}
