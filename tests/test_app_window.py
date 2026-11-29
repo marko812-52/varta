@@ -36,6 +36,7 @@ def _never(_name: str) -> str | None:
 # --- вибір браузера ----------------------------------------------------------------------
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="шляхи Windows — лише на Windows")
 def test_windows_prefers_edge() -> None:
     found = find_app_browser(
         platform="win32", env=WIN_ENV, is_file=lambda p: p in {EDGE_X86, CHROME}, which=_never
@@ -43,6 +44,7 @@ def test_windows_prefers_edge() -> None:
     assert found == Path(EDGE_X86)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="шляхи Windows — лише на Windows")
 def test_windows_falls_back_to_chrome() -> None:
     found = find_app_browser(
         platform="win32", env=WIN_ENV, is_file=lambda p: p == CHROME, which=_never
