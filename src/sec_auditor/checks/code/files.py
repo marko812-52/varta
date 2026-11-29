@@ -21,7 +21,9 @@ class SecretFilesCheck(Check):
     category = Category.CODE
     severity = Severity.HIGH
     target_kinds = frozenset({TargetKind.CODE})
-    description = "чи не потрапили в git файли .env, ключі й облікові дані і чи ігнорує їх .gitignore"
+    description = (
+        "чи не потрапили в git файли .env, ключі й облікові дані і чи ігнорує їх .gitignore"
+    )
     why_safe = "Лише читаю список файлів і `git ls-files` / `git check-ignore` / `git log` — нічого не змінюю."
     codes = ("CODE-SECRET-FILE-TRACKED", "CODE-SECRET-FILE-HISTORY", "CODE-GITIGNORE-MISSING")
     timeout_s = 180.0
@@ -44,9 +46,9 @@ class SecretFilesCheck(Check):
             tracked, ignored, added = await asyncio.gather(
                 asyncio.to_thread(git.tracked_files, root),
                 asyncio.to_thread(git.ignored, root, [rel for rel, _ in found]),
-                asyncio.to_thread(
-                    git.added_paths, root, max_commits=env.settings.max_commits
-                ) if env.settings.history else asyncio.sleep(0, {}),
+                asyncio.to_thread(git.added_paths, root, max_commits=env.settings.max_commits)
+                if env.settings.history
+                else asyncio.sleep(0, {}),
             )
         except git.GitUnavailable as exc:
             ctx.limit(f"git не відповів — перевірку .gitignore пропущено: {exc}")
@@ -70,13 +72,18 @@ class SecretFilesCheck(Check):
                     location=rel,
                     evidence=[
                         file_evidence(rel, f"{label}: файл є, git його не ігнорує"),
-                        Evidence(source="git:check-ignore", summary=f"жодне правило .gitignore не покриває {rel}"),
+                        Evidence(
+                            source="git:check-ignore",
+                            summary=f"жодне правило .gitignore не покриває {rel}",
+                        ),
                     ],
                     params={
                         "file": rel,
                         "label": label,
                         "name": PurePosixPath(rel).name,
-                        "gitignore": "" if has_gitignore else " У корені проєкту немає файлу .gitignore.",
+                        "gitignore": ""
+                        if has_gitignore
+                        else " У корені проєкту немає файлу .gitignore.",
                     },
                     key=rel,
                 )
@@ -94,7 +101,10 @@ class SecretFilesCheck(Check):
                 "CODE-SECRET-FILE-HISTORY",
                 location=f"{rel} (коміт {commit[:10]})",
                 evidence=[
-                    Evidence(source=f"git:{commit[:12]}", summary=f"{history_label} {rel} додано в коміті {commit[:10]}")
+                    Evidence(
+                        source=f"git:{commit[:12]}",
+                        summary=f"{history_label} {rel} додано в коміті {commit[:10]}",
+                    )
                 ],
                 params={"file": rel, "label": history_label, "name": name, "commit": commit[:10]},
                 key=rel,
@@ -102,4 +112,6 @@ class SecretFilesCheck(Check):
         if not found:
             ctx.ok("Файлів .env, ключів чи облікових даних у папці немає")
         elif all(rel in ignored for rel, _ in found):
-            ctx.ok("Усі файли з секретами (.env тощо) ігноруються .gitignore і не відстежуються git")
+            ctx.ok(
+                "Усі файли з секретами (.env тощо) ігноруються .gitignore і не відстежуються git"
+            )

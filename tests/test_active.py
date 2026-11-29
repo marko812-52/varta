@@ -177,6 +177,18 @@ def test_passive_only_wins_over_permit(settings: Settings) -> None:
     assert plan.mode is Mode.PASSIVE
 
 
+def test_passive_only_skip_reason_names_the_choice_not_intensity(settings: Settings) -> None:
+    # Регресія smoke-тесту: у пасивному скані звіт радив «потрібна інтенсивність «глибоко»», хоча
+    # «глибоко» нічого б не змінило — активні перевірки вимкнув сам користувач (--passive).
+    plan = Planner(settings).build(
+        ScanRequest(targets=["example.com"], intensity=Intensity.STANDARD, passive_only=True)
+    )
+    reasons = {
+        cls.mode: reason for cls, reason in plan.targets[0].skipped if cls.mode is Mode.SAFE_ACTIVE
+    }
+    assert reasons == {Mode.SAFE_ACTIVE: "обрано лише пасивні перевірки"}
+
+
 def test_owner_exclusions_apply_even_in_passive_mode(settings: Settings) -> None:
     write_permit(
         settings.permits_dir,

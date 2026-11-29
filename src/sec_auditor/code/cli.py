@@ -1,10 +1,10 @@
 """`audit deps ...` — згода на онлайн-бази пакетів і офлайн-знімок OSV.
 
-    audit deps status                         → що дозволено і який знімок є
-    audit deps consent osv                    → показати, що буде надіслано, і спитати згоду
-    audit deps consent osv --revoke           → відкликати
-    audit deps update-db -e PyPI -e npm       → завантажити й проіндексувати знімок (явна команда)
-    audit deps remove-db -e npm               → прибрати екосистему зі знімка
+audit deps status                         → що дозволено і який знімок є
+audit deps consent osv                    → показати, що буде надіслано, і спитати згоду
+audit deps consent osv --revoke           → відкликати
+audit deps update-db -e PyPI -e npm       → завантажити й проіндексувати знімок (явна команда)
+audit deps remove-db -e npm               → прибрати екосистему зі знімка
 """
 
 from __future__ import annotations
@@ -32,7 +32,9 @@ deps_app = typer.Typer(
 )
 console = Console()
 
-DataDir = Annotated[Path, typer.Option("--data", help="Папка даних (згоди, знімок OSV, сіль відбитків)")]
+DataDir = Annotated[
+    Path, typer.Option("--data", help="Папка даних (згоди, знімок OSV, сіль відбитків)")
+]
 
 
 def _db_path(data: Path) -> Path:
@@ -58,7 +60,9 @@ def ask_consent(store: ConsentStore, service_id: str, *, assume_yes: bool = Fals
         return False
     if typer.confirm(f"Дозволити запити до {SERVICES[service_id].name}?", default=False):
         store.grant(service_id, via="cli")
-        console.print("[green]Згоду записано.[/] Відкликати: audit deps consent " + service_id + " --revoke")
+        console.print(
+            "[green]Згоду записано.[/] Відкликати: audit deps consent " + service_id + " --revoke"
+        )
         return True
     console.print("Добре, без онлайн-запитів.")
     return False
@@ -89,7 +93,12 @@ def status(data: DataDir = DATA_DIR) -> None:
     snap.add_column("Записів")
     snap.add_column("SHA-256 архіву")
     for eco, meta in sorted(snapshots.items()):
-        snap.add_row(eco, meta.get("downloaded_at", "?"), meta.get("records", "?"), meta.get("sha256", "?")[:16] + "…")
+        snap.add_row(
+            eco,
+            meta.get("downloaded_at", "?"),
+            meta.get("records", "?"),
+            meta.get("sha256", "?")[:16] + "…",
+        )
     console.print(snap)
 
 
@@ -97,17 +106,23 @@ def status(data: DataDir = DATA_DIR) -> None:
 def consent(
     service: Annotated[str, typer.Argument(help="osv | depsdev")],
     revoke: Annotated[bool, typer.Option("--revoke", help="Відкликати згоду")] = False,
-    yes: Annotated[bool, typer.Option("--yes", help="Погоджуюсь (текст однаково буде показано)")] = False,
+    yes: Annotated[
+        bool, typer.Option("--yes", help="Погоджуюсь (текст однаково буде показано)")
+    ] = False,
     data: DataDir = DATA_DIR,
 ) -> None:
     """Дати або відкликати згоду на запити до OSV.dev (osv) чи deps.dev (depsdev)."""
     if service not in SERVICES:
-        console.print(f"[red]Невідомий сервіс «{escape(service)}». Доступні: {', '.join(SERVICES)}[/]")
+        console.print(
+            f"[red]Невідомий сервіс «{escape(service)}». Доступні: {', '.join(SERVICES)}[/]"
+        )
         raise typer.Exit(EXIT_USAGE)
     store = ConsentStore(data)
     if revoke:
         store.revoke(service)
-        console.print(f"Згоду на {SERVICES[service].name} відкликано — запитів туди більше не буде.")
+        console.print(
+            f"Згоду на {SERVICES[service].name} відкликано — запитів туди більше не буде."
+        )
         return
     if not ask_consent(store, service, assume_yes=yes):
         raise typer.Exit(EXIT_USAGE if not sys.stdin.isatty() and not yes else 0)
@@ -128,7 +143,10 @@ def _ecosystems(values: list[str] | None) -> list[Ecosystem]:
 @deps_app.command("update-db")
 def update_db(
     ecosystem: Annotated[
-        list[str] | None, typer.Option("--ecosystem", "-e", help="PyPI, npm, Go, crates.io, Maven, RubyGems, Packagist")
+        list[str] | None,
+        typer.Option(
+            "--ecosystem", "-e", help="PyPI, npm, Go, crates.io, Maven, RubyGems, Packagist"
+        ),
     ] = None,
     yes: Annotated[bool, typer.Option("--yes", help="Не питати підтвердження")] = False,
     data: DataDir = DATA_DIR,
@@ -158,6 +176,7 @@ def update_db(
             except osv_db.SnapshotError as exc:
                 console.print(f"[red]{eco.value}: {exc}[/]")
                 continue
+
             def on_records(count: int, eco: Ecosystem = eco) -> None:
                 spinner.update(f"{eco.value}: записів {count}…")
 

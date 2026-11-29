@@ -152,8 +152,8 @@ _T: dict[str, tuple[str, str]] = {
         "your next message: “check folder …”.",
     ),
     "quote_hint": (
-        "Якщо в шляху є пробіли — візьміть його в лапки: \"D:\\My Projects\\shop\".",
-        "If the path contains spaces, put it in quotes: \"D:\\My Projects\\shop\".",
+        'Якщо в шляху є пробіли — візьміть його в лапки: "D:\\My Projects\\shop".',
+        'If the path contains spaces, put it in quotes: "D:\\My Projects\\shop".',
     ),
     "consent_ask": (
         "{text}\n\nДозволити?",
@@ -180,7 +180,7 @@ _T: dict[str, tuple[str, str]] = {
         "docker-compose у папці проєкту вже перевіряю — напишіть «перевір папку …». Також можу "
         "перевірити сайт, пошту й домен.",
         "Scanning Docker images themselves (layers and packages) is not done yet. Dockerfile and "
-        "docker-compose in a project folder are already checked — write \"check folder …\". I can "
+        'docker-compose in a project folder are already checked — write "check folder …". I can '
         "also check a website, a mail domain or a domain.",
     ),
     "need_report": (
@@ -503,7 +503,9 @@ class Conversation:
             return Reply(text=self._t("image_later"), actions=self._examples())
         base = self._awaiting_target
         wants_code = p.kind is TargetKind.CODE or (
-            bool(p.paths) and not p.targets and (p.kind is None or (base is not None and base.kind is TargetKind.CODE))
+            bool(p.paths)
+            and not p.targets
+            and (p.kind is None or (base is not None and base.kind is TargetKind.CODE))
         )
         if wants_code and not p.targets:
             return self._scan_code(p)
@@ -544,7 +546,9 @@ class Conversation:
         base = self._awaiting_target
         intensity = p.intensity or (base.intensity if base is not None else Intensity.STANDARD)
         if not p.paths:
-            self._awaiting_target = ScanRequest(targets=[], kind=TargetKind.CODE, intensity=intensity)
+            self._awaiting_target = ScanRequest(
+                targets=[], kind=TargetKind.CODE, intensity=intensity
+            )
             return Reply(text=self._t("ask_folder"))
         if len(p.paths) > MAX_TARGETS:
             return Reply(text=self._t("too_many"))
@@ -553,8 +557,12 @@ class Conversation:
                 # У розмові — лише повний шлях: відносний залежав би від того, звідки запущено програму.
                 parse_code_target(path, require_absolute=True)
             except ValueError as exc:
-                self._awaiting_target = ScanRequest(targets=[], kind=TargetKind.CODE, intensity=intensity)
-                hint = " " + self._t("quote_hint") if not p.raw.count('"') and "«" not in p.raw else ""
+                self._awaiting_target = ScanRequest(
+                    targets=[], kind=TargetKind.CODE, intensity=intensity
+                )
+                hint = (
+                    " " + self._t("quote_hint") if not p.raw.count('"') and "«" not in p.raw else ""
+                )
                 return Reply(text=str(exc) + hint)
         self._awaiting_target = None
         lower = p.raw.lower()
@@ -590,10 +598,15 @@ class Conversation:
         ConsentStore(self.planner.settings.data_dir).grant(sid, via="ui")
         req = self.pending_request
         if req is None or req.kind is not TargetKind.CODE:
-            return Reply(text=self._t("consent_done", service=SERVICES[sid].name, sid=sid).split(".")[0] + ".")
+            return Reply(
+                text=self._t("consent_done", service=SERVICES[sid].name, sid=sid).split(".")[0]
+                + "."
+            )
         update = {"vulns": "online"} if sid == "osv" and req.vulns in ("auto", "online") else {}
         reply = self._plan_reply(req.model_copy(update=update))
-        reply.text = self._t("consent_done", service=SERVICES[sid].name, sid=sid) + "\n\n" + reply.text
+        reply.text = (
+            self._t("consent_done", service=SERVICES[sid].name, sid=sid) + "\n\n" + reply.text
+        )
         return reply
 
     def _consent_declined(self) -> Reply:

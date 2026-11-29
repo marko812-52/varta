@@ -240,6 +240,28 @@ def test_add_stores_copy_hash_and_journal(tmp_path: Path) -> None:
     assert store.status(auth, TODAY) is PermitStatus.ACTIVE
 
 
+@pytest.mark.parametrize(
+    "reply",
+    [
+        "ну ок, напевно",  # знайдено ручним проходом майстра: ставало чинним дозволом
+        "From: director@example.com\n\nНі, не дозволяю перевірку example.com.",
+        "From: director@example.com\n\n> Підтверджую ... і дозволяю її.\n",  # лише цитата
+    ],
+)
+def test_readable_reply_without_consent_is_not_saved(tmp_path: Path, reply: str) -> None:
+    store = PermitStore(tmp_path)
+    with pytest.raises(EvidenceRejected, match="немає згоди"):
+        add_permit(store, reply.encode())
+    assert store.list() == []
+
+
+def test_weak_but_consenting_reply_is_still_saved(tmp_path: Path) -> None:
+    # Інший домен / безкоштовна пошта — попередження, але рішення за користувачем (ETHICS.md).
+    store = PermitStore(tmp_path)
+    auth = add_permit(store, "From: boss@gmail.com\n\nДозволяю перевірку example.com".encode())
+    assert auth.evidence.assessment.strength == "weak"
+
+
 def test_editing_permit_file_by_hand_voids_it(tmp_path: Path) -> None:
     store = PermitStore(tmp_path)
     auth = add_permit(store)

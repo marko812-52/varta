@@ -185,7 +185,11 @@ class _Parser:
                 block.attrs[name] = self.expression(name, tok.line)
                 continue
             labels: list[str] = []
-            while (nxt := self.peek()) is not None and nxt.kind in ("string", "ident") and nxt.text != "{":
+            while (
+                (nxt := self.peek()) is not None
+                and nxt.kind in ("string", "ident")
+                and nxt.text != "{"
+            ):
                 labels.append(_unquote(nxt) if nxt.kind == "string" else nxt.text)
                 self.pos += 1
             if nxt is not None and nxt.text == "{":

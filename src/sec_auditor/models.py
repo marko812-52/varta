@@ -184,6 +184,7 @@ class Finding(BaseModel):
     def _http_only(cls, value: list[str]) -> list[str]:
         # Посилання з чужих баз (OSV) у звіті стають <a href>: лише http(s), без пробілів і лапок.
         return [r for r in value if re.fullmatch(r"https?://[^\s\"'<>`]{1,2000}", r)]
+
     grade_cap: str | None = None  # жорстке обмеження оцінки, напр. "F"
     effort: str = "low"  # наскільки складно виправити: low / medium / high
     params: dict[str, Any] = Field(default_factory=dict)

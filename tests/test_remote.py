@@ -379,7 +379,9 @@ async def test_phone_cannot_confirm_code_plan_made_on_pc(env: Env, tmp_path: Pat
     project = tmp_path / "project"
     project.mkdir()
     (project / "requirements.txt").write_text("flask==3.0.0\n", encoding="utf-8")
-    reply = (await env.pc.post("/api/chat", json={"text": f'перевір папку "{project}"'})).json()["reply"]
+    reply = (await env.pc.post("/api/chat", json={"text": f'перевір папку "{project}"'})).json()[
+        "reply"
+    ]
     assert any(a["id"] == "confirm" for a in reply["actions"]), reply
     token = await env.pair()
     async with env.phone(token=token) as phone:

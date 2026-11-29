@@ -110,7 +110,9 @@ class DepsDevClient:
         supported = [d for d in deps if self.path_for(d) is not None]
         unsupported = len(deps) - len(supported)
         if unsupported:
-            result.limits.append(f"deps.dev не знає цих екосистем — пропущено пакетів: {unsupported}")
+            result.limits.append(
+                f"deps.dev не знає цих екосистем — пропущено пакетів: {unsupported}"
+            )
         if len(supported) > self.max_packages:
             result.limits.append(
                 f"дати релізів перевірено для перших {self.max_packages} з {len(supported)} пакетів"

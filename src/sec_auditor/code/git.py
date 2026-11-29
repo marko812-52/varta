@@ -137,7 +137,9 @@ def _command(root: Path, args: list[str]) -> list[str]:
     return [binary, "-C", str(root), *SAFE_CONFIG, "--no-pager", *args]
 
 
-def run_git(root: Path, args: list[str], *, input_text: str | None = None, timeout: float = 60) -> str:
+def run_git(
+    root: Path, args: list[str], *, input_text: str | None = None, timeout: float = 60
+) -> str:
     try:
         proc = subprocess.run(  # noqa: S603 — фіксований бінарний файл і білий список команд
             _command(root, args),
@@ -192,7 +194,9 @@ def git_dir_problem(root: Path) -> str | None:
         if not target.is_absolute():
             target = root / target
         if not _inside(target.resolve(), root.resolve()):
-            return ".git вказує на репозиторій поза папкою (worktree чи submodule) — історію не читаю"
+            return (
+                ".git вказує на репозиторій поза папкою (worktree чи submodule) — історію не читаю"
+            )
     return None
 
 
@@ -202,11 +206,18 @@ _INCLUDE = re.compile(r"^\s*\[\s*include(?:if)?\b", re.I | re.M)
 _OUTSIDE_KEYS = re.compile(r"^\s*(?:worktree|gitdir|orderfile)\s*=", re.I | re.M)
 
 
-def _git_dir_contents_problem(dot_git: Path, root: Path, is_link: Callable[[Path], bool]) -> str | None:
+def _git_dir_contents_problem(
+    dot_git: Path, root: Path, is_link: Callable[[Path], bool]
+) -> str | None:
     """Усе в `.git`, що змусило б git читати поза папкою: посилання/junction усередині,
     `commondir`, `objects/info/alternates`, `[include]`/`[includeIf]` і `core.worktree` у конфігу."""
     real_root = root.resolve()
-    for child in (dot_git, *dot_git.iterdir(), *(dot_git / "objects").glob("*"), *(dot_git / "refs").glob("*")):
+    for child in (
+        dot_git,
+        *dot_git.iterdir(),
+        *(dot_git / "objects").glob("*"),
+        *(dot_git / "refs").glob("*"),
+    ):
         if child != dot_git and is_link(child):
             return f".git/{child.relative_to(dot_git).as_posix()} — посилання; історію не читаю"
     for name in ("commondir", "objects/info/alternates", "objects/info/http-alternates"):
@@ -249,7 +260,9 @@ def ignored(root: Path, paths: list[str]) -> set[str]:
     """Які з шляхів (навіть неіснуючих) ігнорує .gitignore."""
     if not paths:
         return set()
-    out = run_git(root, ["check-ignore", "--no-index", "--stdin", "-z"], input_text="\0".join(paths) + "\0")
+    out = run_git(
+        root, ["check-ignore", "--no-index", "--stdin", "-z"], input_text="\0".join(paths) + "\0"
+    )
     return {p for p in out.split("\0") if p}
 
 
@@ -329,7 +342,9 @@ def added_lines(
         for raw in proc.stdout:
             read += len(raw)
             if read > MAX_HISTORY_BYTES:
-                stats.truncated = f"історія завелика (> {MAX_HISTORY_BYTES // 10**6} МБ) — переглянуто частину"
+                stats.truncated = (
+                    f"історія завелика (> {MAX_HISTORY_BYTES // 10**6} МБ) — переглянуто частину"
+                )
                 break
             line = raw.rstrip("\n")
             if line.startswith("\0commit "):

@@ -145,7 +145,9 @@ def _repo(tmp_path: Path) -> Path:
         ("config.worktree", "[include]\n\tpath = ../x\n", "[include]"),
     ],
 )
-def test_git_data_pointing_outside_is_refused(tmp_path: Path, rel: str, content: str, expected: str) -> None:
+def test_git_data_pointing_outside_is_refused(
+    tmp_path: Path, rel: str, content: str, expected: str
+) -> None:
     """C3/C5: commondir, alternates, include і worktree змусили б git читати чужі файли (і SMB)."""
     root = _repo(tmp_path)
     target = root / ".git" / rel
@@ -165,7 +167,11 @@ def test_junction_inside_dot_git_is_refused(tmp_path: Path) -> None:
     outside = tmp_path / "outside"
     outside.mkdir()
     link = root / ".git" / "refs" / "evil"
-    subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(outside)], check=True, capture_output=True)  # noqa: S603, S607
+    subprocess.run(  # noqa: S603 — фіксований список аргументів
+        ["cmd", "/c", "mklink", "/J", str(link), str(outside)],  # noqa: S607
+        check=True,
+        capture_output=True,
+    )
     problem = gitmod.git_dir_problem(root)
     assert problem is not None and "посилання" in problem
 
@@ -235,14 +241,18 @@ async def test_depsdev_unknown_package_is_not_counted_as_checked(tmp_path: Path)
     consent = ConsentStore(tmp_path / "consent")
     consent.grant("depsdev", via="test")
     client = DepsDevClient(make_guard(tmp_path), consent, transport=ExternalStub().transport)
-    result = await client.lookup([Dependency(Ecosystem.PYPI, "zz-no-such-package", "1.0", "requirements.txt")])
+    result = await client.lookup(
+        [Dependency(Ecosystem.PYPI, "zz-no-such-package", "1.0", "requirements.txt")]
+    )
     assert (result.checked, result.unknown, result.dates) == (0, 1, {})
 
 
 # --- телефон і мережева помилка ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("action", ["confirm", "passive", "intensity:active", "consent:osv", "consent_yes:osv"])
+@pytest.mark.parametrize(
+    "action", ["confirm", "passive", "intensity:active", "consent:osv", "consent_yes:osv"]
+)
 def test_phone_cannot_drive_code_plan(settings: Settings, tmp_path: Path, action: str) -> None:
     project = tmp_path / "project"
     project.mkdir()
@@ -258,13 +268,19 @@ def test_phone_cannot_drive_code_plan(settings: Settings, tmp_path: Path, action
     assert not reply.start_scan and conversation.confirmed_plan is None
 
 
-async def test_network_error_is_reported_as_network_error(settings: Settings, tmp_path: Path) -> None:
+async def test_network_error_is_reported_as_network_error(
+    settings: Settings, tmp_path: Path
+) -> None:
     project = tmp_path / "project"
     project.mkdir()
     (project / "requirements.txt").write_text("django==3.2.0\n", encoding="utf-8")
     ConsentStore(settings.data_dir).grant("osv", via="test")
-    plan = Planner(settings).build(ScanRequest(targets=[str(project)], kind=TargetKind.CODE, vulns="online"))
-    report = await Scanner(settings, external_transport=ExternalStub(fail_status=502).transport).run(plan)
+    plan = Planner(settings).build(
+        ScanRequest(targets=[str(project)], kind=TargetKind.CODE, vulns="online")
+    )
+    report = await Scanner(
+        settings, external_transport=ExternalStub(fail_status=502).transport
+    ).run(plan)
     result = next(r for r in report.checks if r.check_id == "code.vulns")
     assert result.status is CheckStatus.ERROR and result.error
     assert result.error.startswith("мережева помилка") and "Traceback" not in result.error
@@ -294,7 +310,10 @@ def test_documentation_examples_and_placeholders_are_not_secrets() -> None:
         ".env.example": "SECRET_KEY=changeme\nAPI_KEY=<your-api-key>\nPASSWORD=xxxxxxxxxxxx\n"
         "DB_PASSWORD=${DB_PASSWORD}\nTOKEN=your_token_here\n",
         # Заглушку складаємо під час тесту — у файлі немає нічого схожого на токен GitHub.
-        "docs/guide.md": "```\nexport GITHUB_TOKEN=" + "ghp_" + "x" * 36 + '\npassword = "your-password"\n```\n',
+        "docs/guide.md": "```\nexport GITHUB_TOKEN="
+        + "ghp_"
+        + "x" * 36
+        + '\npassword = "your-password"\n```\n',
     }
     for rel, text in cases.items():
         stats = ScanStats()
@@ -316,7 +335,9 @@ def test_hashes_uuids_and_minified_files_are_not_secrets() -> None:
         f'session_token = "{uuid.uuid4()}"\ncommit = "{os.urandom(20).hex()}"\n'
     )
     assert scan_text(code, "app.py", FP) == []
-    lock = json.dumps({"packages": {"node_modules/x": {"version": "1.0.0", "integrity": integrity}}})
+    lock = json.dumps(
+        {"packages": {"node_modules/x": {"version": "1.0.0", "integrity": integrity}}}
+    )
     assert scan_text(lock, "package-lock.json", FP) == []
     minified = f'var a="{base64.b64encode(os.urandom(30)).decode()}";function b(){{return "{os.urandom(20).hex()}"}}'
     assert scan_text(minified, "static/app.min.js", FP) == []
@@ -325,7 +346,9 @@ def test_hashes_uuids_and_minified_files_are_not_secrets() -> None:
 
 
 def _finding(code: str, n: int, severity: Severity) -> Finding:
-    f = builtin_catalog().build(code, check_id="t", location=f"f{n}.py:1", evidence=[Evidence(source=f"s{n}", summary="x")])
+    f = builtin_catalog().build(
+        code, check_id="t", location=f"f{n}.py:1", evidence=[Evidence(source=f"s{n}", summary="x")]
+    )
     return f.model_copy(update={"severity": severity})
 
 
@@ -339,9 +362,13 @@ def _result(findings: list[Finding]) -> CheckResult:
 def test_one_noisy_detector_does_not_sink_the_grade() -> None:
     noisy = [_finding("SEC-GENERIC", n, Severity.MEDIUM) for n in range(30)]
     grade = compute_grade([_result(noisy)])
-    assert grade.score is not None and grade.score >= 60, "30 однакових знахідок важать як одна група"
+    assert grade.score is not None and grade.score >= 60, (
+        "30 однакових знахідок важать як одна група"
+    )
     # Але критична знахідка все одно дає F — жорсткі обмеження не послаблено.
-    critical = compute_grade([_result([*noisy, _finding("SEC-GITHUB-TOKEN", 99, Severity.CRITICAL)])])
+    critical = compute_grade(
+        [_result([*noisy, _finding("SEC-GITHUB-TOKEN", 99, Severity.CRITICAL)])]
+    )
     assert critical.grade == "F"
 
 
@@ -362,7 +389,9 @@ def _nasty_project(tmp_path: Path) -> Path:
     project.mkdir()
     deps = {name: "1.0.0" for name in NASTY}
     # json.dumps з ensure_ascii=True пише «\ud800» як escape — так у файл потрапляє «самотній» сурогат.
-    (project / "package.json").write_text(json.dumps({"name": "x", "dependencies": deps}), encoding="ascii")
+    (project / "package.json").write_text(
+        json.dumps({"name": "x", "dependencies": deps}), encoding="ascii"
+    )
     return project
 
 
@@ -375,7 +404,9 @@ def test_reports_are_safe_with_hostile_package_names(settings: Settings, tmp_pat
     json.loads(raw)
     assert "\x1b" not in raw and "\u202e" not in raw
     out = io.StringIO()
-    console = Console(file=out, width=200, force_terminal=True, color_system=None, legacy_windows=False)
+    console = Console(
+        file=out, width=200, force_terminal=True, color_system=None, legacy_windows=False
+    )
     print_report(report, console, show_info=True)  # без MarkupError від «[bold red]»
     text = out.getvalue()
     assert "\x1b]0;" not in text and "\x07" not in text and "\u202e" not in text
@@ -396,8 +427,12 @@ def test_sbom_with_hostile_names_is_valid_json(settings: Settings, tmp_path: Pat
     assert "\x1b" not in names and "\ud800" not in names
 
 
-@pytest.mark.skipif(not WINDOWS, reason="самотній сурогат у назві файлу можливий лише у Windows (WTF-16)")
-def test_lone_surrogate_file_name_does_not_break_reports(settings: Settings, tmp_path: Path) -> None:
+@pytest.mark.skipif(
+    not WINDOWS, reason="самотній сурогат у назві файлу можливий лише у Windows (WTF-16)"
+)
+def test_lone_surrogate_file_name_does_not_break_reports(
+    settings: Settings, tmp_path: Path
+) -> None:
     project = tmp_path / "surrogate"
     project.mkdir()
     try:
@@ -410,9 +445,16 @@ def test_lone_surrogate_file_name_does_not_break_reports(settings: Settings, tmp
 
 
 def test_references_are_http_only() -> None:
-    f = builtin_catalog().build("SEC-GENERIC", check_id="t", location="a.py:1", evidence=[Evidence(source="s", summary="x")])
+    f = builtin_catalog().build(
+        "SEC-GENERIC", check_id="t", location="a.py:1", evidence=[Evidence(source="s", summary="x")]
+    )
     data = f.model_dump(mode="json")
-    data["references"] = ["javascript:alert(1)", "https://ok.example/a", "https://a b", "data:text/html,x"]
+    data["references"] = [
+        "javascript:alert(1)",
+        "https://ok.example/a",
+        "https://a b",
+        "data:text/html,x",
+    ]
     assert type(f).model_validate(data).references == ["https://ok.example/a"]
 
 
@@ -433,9 +475,13 @@ def test_mask_finding_hides_secrets_in_any_field() -> None:
     assert token not in dumped and MASK in dumped
     assert masked.fingerprint == f.fingerprint and masked.code == f.code
     assert masked.references == f.references, "посилання каталогу не ламаємо"
-    assert masked.remediation == f.remediation, "приклади виправлень із каталогу лишаються читабельними"
+    assert masked.remediation == f.remediation, (
+        "приклади виправлень із каталогу лишаються читабельними"
+    )
     # Чиста знахідка не змінюється взагалі.
-    clean = builtin_catalog().build("SEC-GENERIC", check_id="t", location="a.py:1", evidence=[Evidence(source="s", summary="x")])
+    clean = builtin_catalog().build(
+        "SEC-GENERIC", check_id="t", location="a.py:1", evidence=[Evidence(source="s", summary="x")]
+    )
     assert mask_finding(clean) is clean
 
 
@@ -456,13 +502,20 @@ PATHS_AND_NAMES = (
 @pytest.mark.parametrize("text", PATHS_AND_NAMES)
 def test_paths_and_names_are_shown_fully(text: str) -> None:
     assert mask_secrets(text) == text
-    f = builtin_catalog().build("SEC-GENERIC", check_id="t", location=text, evidence=[Evidence(source="s", summary=text)])
+    f = builtin_catalog().build(
+        "SEC-GENERIC", check_id="t", location=text, evidence=[Evidence(source="s", summary=text)]
+    )
     assert mask_finding(f) is f
 
 
 def _old_rule(token: str) -> bool:
     """Колишнє грубе правило — для порівняння: літери + цифри + ентропія ≥ 3, від 20 символів."""
-    return len(token) >= 20 and any(c.isalpha() for c in token) and any(c.isdigit() for c in token) and shannon_entropy(token) >= 3.0
+    return (
+        len(token) >= 20
+        and any(c.isalpha() for c in token)
+        and any(c.isdigit() for c in token)
+        and shannon_entropy(token) >= 3.0
+    )
 
 
 @pytest.mark.parametrize(
@@ -493,7 +546,12 @@ def test_random_tokens_are_masked_at_least_as_often_as_before(alphabet: str, len
 
 def test_found_secret_masked_exactly_even_if_not_random() -> None:
     fp = Fingerprinter(b"k" * 32)
-    value = "Winter" + str(random.randrange(1000, 9999)) + "Garden" + str(random.randrange(100000, 999999))
+    value = (
+        "Winter"
+        + str(random.randrange(1000, 9999))
+        + "Garden"
+        + str(random.randrange(100000, 999999))
+    )
     assert not looks_random(value)  # евристика його не бачить…
     known = KnownSecrets(fp)
     known.add(fp(value), len(value))
@@ -521,4 +579,3 @@ def test_mask_sbom_second_line_of_defence() -> None:
                             "hashes": [{"alg": "SHA-256", "content": "ab" * 32}]}]}  # fmt: skip
     out = json.dumps(mask_sbom(sbom))
     assert token not in out and "ab" * 32 in out
-

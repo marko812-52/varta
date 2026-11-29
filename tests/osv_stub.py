@@ -71,14 +71,38 @@ RECORDS: list[dict[str, Any]] = [
     _record("LAB-2021-0001", "PyPI", "Django", fixed="3.2.1", cvss=HIGH),
     _record("LAB-2022-0002", "PyPI", "django", fixed="3.2.14", introduced="3.2", cvss=CRITICAL),
     # requests: явний перелік версій замість діапазону.
-    _record("LAB-2018-0003", "PyPI", "requests", versions=["2.19.0", "2.19.1"], db_severity="MODERATE"),
+    _record(
+        "LAB-2018-0003", "PyPI", "requests", versions=["2.19.0", "2.19.1"], db_severity="MODERATE"
+    ),
     # PyYAML: виправлення немає взагалі.
     _record("LAB-2020-0004", "PyPI", "PyYAML", cvss=CRITICAL),
     # Відкликаний запис — не показувати.
-    _record("LAB-2019-0005", "PyPI", "urllib3", fixed="1.24.2", cvss=HIGH, withdrawn="2020-01-01T00:00:00Z"),
+    _record(
+        "LAB-2019-0005",
+        "PyPI",
+        "urllib3",
+        fixed="1.24.2",
+        cvss=HIGH,
+        withdrawn="2020-01-01T00:00:00Z",
+    ),
     _record("LAB-2019-0006", "npm", "lodash", fixed="4.17.21", cvss=HIGH),
-    _record("LAB-2020-0007", "npm", "minimist", fixed="1.2.6", introduced="1.0.0", range_type="SEMVER", cvss=MEDIUM),
-    _record("LAB-2021-0008", "Go", "golang.org/x/text", fixed="0.3.8", range_type="SEMVER", db_severity="HIGH"),
+    _record(
+        "LAB-2020-0007",
+        "npm",
+        "minimist",
+        fixed="1.2.6",
+        introduced="1.0.0",
+        range_type="SEMVER",
+        cvss=MEDIUM,
+    ),
+    _record(
+        "LAB-2021-0008",
+        "Go",
+        "golang.org/x/text",
+        fixed="0.3.8",
+        range_type="SEMVER",
+        db_severity="HIGH",
+    ),
     _record(
         "LAB-2021-0009",
         "Maven",
@@ -166,7 +190,11 @@ class ExternalStub:
                 json={
                     "packageKey": {"system": system.upper(), "name": name},
                     "versions": [
-                        {"versionKey": {"version": v}, "publishedAt": d, "isDefault": i == len(versions) - 1}
+                        {
+                            "versionKey": {"version": v},
+                            "publishedAt": d,
+                            "isDefault": i == len(versions) - 1,
+                        }
                         for i, (v, d) in enumerate(versions)
                     ],
                 },

@@ -43,7 +43,9 @@ class CodeSettings:
     max_commits: int
     sast: bool = True  # аналіз коду (етап 6)
     iac: bool = True  # Dockerfile, compose, Kubernetes, Terraform, GitHub Actions, nginx/Apache
-    baseline: str | None = None  # шлях до baseline поза папкою (інакше — .sec-auditor-baseline.json у ній)
+    baseline: str | None = (
+        None  # шлях до baseline поза папкою (інакше — .sec-auditor-baseline.json у ній)
+    )
 
     def as_config(self) -> dict[str, Any]:
         return {
@@ -112,7 +114,9 @@ class CodeEnv:
             return value
 
     async def inventory(self) -> Inventory:
-        return await self._cached("inventory", lambda: asyncio.to_thread(build_inventory, self.tree))
+        return await self._cached(
+            "inventory", lambda: asyncio.to_thread(build_inventory, self.tree)
+        )
 
     async def vulns(self) -> LookupResult | None:
         source = self.vuln_source

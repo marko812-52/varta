@@ -159,7 +159,9 @@ async def test_sbom_download(client: httpx.AsyncClient, harness: ScanHarness, tm
     )
     report = await Scanner(harness.settings).run(plan)
     r = await client.get(f"/api/reports/{report.scan_id}/sbom")
-    assert r.status_code == 200 and r.headers["content-type"].startswith("application/vnd.cyclonedx+json")
+    assert r.status_code == 200 and r.headers["content-type"].startswith(
+        "application/vnd.cyclonedx+json"
+    )
     assert "pkg:pypi/django@3.2.0" in r.text
     # Звіт без SBOM (сайт) — 404, а не чужий файл.
     web = await harness.run("example.com")

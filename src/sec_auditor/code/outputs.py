@@ -53,7 +53,9 @@ def clashes(settings: Settings, root: Path) -> list[str]:
     return found
 
 
-def relocated(settings: Settings, roots: list[Path], *, explicit: set[str]) -> tuple[Settings, list[str]]:
+def relocated(
+    settings: Settings, roots: list[Path], *, explicit: set[str]
+) -> tuple[Settings, list[str]]:
     """Перенести неявні теки, що потрапили в перевірювану папку, у профіль користувача.
 
     `explicit` — які теки людина вказала сама (`--out`, `--data`): їх не чіпаємо, і
@@ -68,7 +70,9 @@ def relocated(settings: Settings, roots: list[Path], *, explicit: set[str]) -> t
         current = getattr(settings, attr)
         if not any(is_inside(_resolved(current), _resolved(r)) for r in roots):
             continue
-        target = home if attr == "key_dir" else home / ("reports" if attr == "reports_dir" else "data")
+        target = (
+            home if attr == "key_dir" else home / ("reports" if attr == "reports_dir" else "data")
+        )
         if any(is_inside(_resolved(target), _resolved(r)) for r in roots):
             continue  # профіль теж у цій папці — нехай планувальник відмовить
         updates[attr] = target

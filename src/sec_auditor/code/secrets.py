@@ -35,23 +35,82 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
 # Позначки в рядку, що вимикають знахідку (усвідомлений виняток власника коду).
-SUPPRESS_MARKERS = ("sec-auditor: ignore", "sec-auditor:ignore", "pragma: allowlist secret", "gitleaks:allow")
+SUPPRESS_MARKERS = (
+    "sec-auditor: ignore",
+    "sec-auditor:ignore",
+    "pragma: allowlist secret",
+    "gitleaks:allow",
+)
 # Теки з тестами, прикладами й документацією: там багато навмисно «фальшивих» ключів.
 TEST_DIRS = frozenset(
-    {"test", "tests", "__tests__", "spec", "specs", "fixtures", "fixture", "testdata", "test-data",
-     "examples", "example", "samples", "docs", "doc", "mocks", "__mocks__"}
+    {
+        "test",
+        "tests",
+        "__tests__",
+        "spec",
+        "specs",
+        "fixtures",
+        "fixture",
+        "testdata",
+        "test-data",
+        "examples",
+        "example",
+        "samples",
+        "docs",
+        "doc",
+        "mocks",
+        "__mocks__",
+    }
 )
 # Файли, у яких «ентропійний» пошук дав би лише шум (хеші цілісності, мінімізований код).
 NO_GENERIC_NAMES = frozenset(
-    {"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock",
-     "uv.lock", "pipfile.lock", "cargo.lock", "composer.lock", "gemfile.lock", "go.sum",
-     "pdm.lock", "bun.lock"}
+    {
+        "package-lock.json",
+        "npm-shrinkwrap.json",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+        "poetry.lock",
+        "uv.lock",
+        "pipfile.lock",
+        "cargo.lock",
+        "composer.lock",
+        "gemfile.lock",
+        "go.sum",
+        "pdm.lock",
+        "bun.lock",
+    }
 )
 NO_GENERIC_SUFFIXES = (".min.js", ".min.css", ".map", ".svg", ".lock", ".sum", ".snap")
 CODE_SUFFIXES = frozenset(
-    {".py", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".go", ".rs", ".java", ".kt", ".rb",
-     ".php", ".cs", ".swift", ".scala", ".c", ".h", ".cpp", ".hpp", ".dart", ".lua", ".pl", ".sh",
-     ".ps1", ".vue", ".svelte"}
+    {
+        ".py",
+        ".js",
+        ".jsx",
+        ".ts",
+        ".tsx",
+        ".mjs",
+        ".cjs",
+        ".go",
+        ".rs",
+        ".java",
+        ".kt",
+        ".rb",
+        ".php",
+        ".cs",
+        ".swift",
+        ".scala",
+        ".c",
+        ".h",
+        ".cpp",
+        ".hpp",
+        ".dart",
+        ".lua",
+        ".pl",
+        ".sh",
+        ".ps1",
+        ".vue",
+        ".svelte",
+    }
 )
 
 _BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
@@ -212,7 +271,9 @@ DETECTORS: tuple[Detector, ...] = (
         "slack_webhook",
         "SEC-SLACK-WEBHOOK",
         "вебхук Slack",
-        _re(r"(https://hooks\.slack\.com/(?:services|workflows|triggers)/T[A-Z0-9]{6,}/[A-Z0-9]{6,}/[A-Za-z0-9]{16,})"),
+        _re(
+            r"(https://hooks\.slack\.com/(?:services|workflows|triggers)/T[A-Z0-9]{6,}/[A-Z0-9]{6,}/[A-Za-z0-9]{16,})"
+        ),
         keywords=("hooks.slack.com",),
     ),
     Detector(
@@ -284,13 +345,61 @@ ASSIGN_RE = re.compile(
     """
 )
 _PLACEHOLDER_WORDS = (
-    "example", "sample", "dummy", "changeme", "change_me", "change-me", "placeholder", "your",
-    "xxx", "redacted", "todo", "fixme", "null", "none", "undefined", "insert", "replace", "fake",
-    "test", "secret", "password", "token", "default", "empty", "demo", "<", ">", "****",
+    "example",
+    "sample",
+    "dummy",
+    "changeme",
+    "change_me",
+    "change-me",
+    "placeholder",
+    "your",
+    "xxx",
+    "redacted",
+    "todo",
+    "fixme",
+    "null",
+    "none",
+    "undefined",
+    "insert",
+    "replace",
+    "fake",
+    "test",
+    "secret",
+    "password",
+    "token",
+    "default",
+    "empty",
+    "demo",
+    "<",
+    ">",
+    "****",
 )
-_DYNAMIC_MARKERS = ("${", "{{", "%(", "process.env", "os.environ", "getenv", "env(", "env[", "vault:", "arn:aws:")
+_DYNAMIC_MARKERS = (
+    "${",
+    "{{",
+    "%(",
+    "process.env",
+    "os.environ",
+    "getenv",
+    "env(",
+    "env[",
+    "vault:",
+    "arn:aws:",
+)
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
-_URL_PASSWORD_PLACEHOLDERS = {"password", "pass", "passwd", "pwd", "secret", "changeme", "xxx", "****", "user", "username", "admin"}
+_URL_PASSWORD_PLACEHOLDERS = {
+    "password",
+    "pass",
+    "passwd",
+    "pwd",
+    "secret",
+    "changeme",
+    "xxx",
+    "****",
+    "user",
+    "username",
+    "admin",
+}
 
 
 _PEM_BODY = re.compile(r"[A-Za-z0-9+/=:-]+")
@@ -348,6 +457,10 @@ def _is_placeholder(value: str) -> bool:
     if _is_dynamic(value) or _is_trivial(value):
         return True
     if any(word in lowered for word in _PLACEHOLDER_WORDS) or "…" in value or "..." in value:
+        return True
+    if "приховано" in lowered or "‹" in value:
+        # Наш власний маркер маскування (redact.MASK): інакше сканування папки зі звітами
+        # sec-auditor бачило «POSTGRES_PASSWORD: ‹приховано›» як пароль (знайдено на реальному прогоні).
         return True
     if _CODE_CALL.match(value):
         return True
@@ -413,7 +526,9 @@ class Fingerprinter:
 def path_flags(rel: str) -> tuple[bool, bool, bool]:
     """(тестова тека?, дозволено «ентропійний» пошук?, файл коду — вимагати лапки?)."""
     path = PurePosixPath(rel.lower())
-    in_test = any(part in TEST_DIRS for part in path.parts[:-1]) or path.name.startswith(("test_", "test."))
+    in_test = any(part in TEST_DIRS for part in path.parts[:-1]) or path.name.startswith(
+        ("test_", "test.")
+    )
     name = path.name
     generic = not (name in NO_GENERIC_NAMES or name.endswith(NO_GENERIC_SUFFIXES) or in_test)
     return in_test, generic, path.suffix in CODE_SUFFIXES
@@ -507,12 +622,20 @@ def scan_text(
                     skip("abbreviated", span[0])
                     continue
             elif det.id == "url_password":
-                if value.lower() in _URL_PASSWORD_PLACEHOLDERS or _is_dynamic(value) or _is_trivial(value):
-                    skip("placeholder", span[0], span)  # postgres://user:password@localhost — приклад
+                if (
+                    value.lower() in _URL_PASSWORD_PLACEHOLDERS
+                    or _is_dynamic(value)
+                    or _is_trivial(value)
+                ):
+                    skip(
+                        "placeholder", span[0], span
+                    )  # postgres://user:password@localhost — приклад
                     continue
                 value = f"{value}@{match.group(4).lower()}"
             elif det.id.startswith("aws") and "EXAMPLE" in value:
-                skip("doc_example", span[0], span)  # приклад із документації AWS (AKIAIOSFODNN7EXAMPLE)
+                skip(
+                    "doc_example", span[0], span
+                )  # приклад із документації AWS (AKIAIOSFODNN7EXAMPLE)
                 continue
             elif det.id == "github_legacy" and _NOT_SECRET_KEY.search(match.group("key")):
                 skip("not_secret_name", span[0], span)  # github_token_sha = <40 hex> — це хеш
@@ -521,7 +644,9 @@ def scan_text(
                 skip("structure", span[0])
                 continue
             if is_known_example(value):
-                skip("doc_example", span[0], span)  # приклад із документації (jwt.io), а не чийсь ключ
+                skip(
+                    "doc_example", span[0], span
+                )  # приклад із документації (jwt.io), а не чийсь ключ
                 continue
             validated = checksum_failed = False
             if det.checksum is not None and _is_trivial(value.partition("_")[2][:30]):
@@ -549,7 +674,9 @@ def scan_text(
                 )
             )
 
-    if allow_generic and any(k in lowered for k in ("secret", "token", "pass", "pwd", "key", "credential")):
+    if allow_generic and any(
+        k in lowered for k in ("secret", "token", "pass", "pwd", "key", "credential")
+    ):
         for match in ASSIGN_RE.finditer(text):
             span = match.span("value")
             if overlaps(match.span()):
@@ -564,12 +691,16 @@ def scan_text(
                 skip("placeholder", span[0])
                 continue
             if _NOT_SECRET_KEY.search(key):
-                skip("not_secret_name", span[0])  # хеш, сума чи ідентифікатор (UUID відсіює _is_trivial)
+                skip(
+                    "not_secret_name", span[0]
+                )  # хеш, сума чи ідентифікатор (UUID відсіює _is_trivial)
                 continue
             entropy = shannon_entropy(value)
             is_password = re.search(r"pass|pwd", key, re.I) is not None
             hexlike = re.fullmatch(r"[0-9a-fA-F]+", value) is not None
-            strong = (len(value) >= 16 and entropy >= 3.5) or (hexlike and len(value) >= 32 and entropy >= 3.0)
+            strong = (len(value) >= 16 and entropy >= 3.5) or (
+                hexlike and len(value) >= 32 and entropy >= 3.0
+            )
             if not strong and not (is_password and len(value) >= 6 and entropy >= 2.5):
                 continue
             taken.append(match.span())

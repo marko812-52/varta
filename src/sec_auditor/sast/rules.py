@@ -116,7 +116,9 @@ def parse_rules(text: str, *, origin: str = "") -> list[Rule]:
         if not isinstance(body, dict) or "rule" not in body:
             continue
         if not isinstance(rule_id, str) or not ID_RE.match(rule_id):
-            raise RuleError(f"{origin}: id {rule_id!r} має виглядати як SAST-PY-SQL чи IAC-K8S-PRIVILEGED")
+            raise RuleError(
+                f"{origin}: id {rule_id!r} має виглядати як SAST-PY-SQL чи IAC-K8S-PRIVILEGED"
+            )
         try:
             spec = RuleSpec.model_validate(body["rule"])
         except ValidationError as exc:

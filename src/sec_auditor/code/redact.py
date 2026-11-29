@@ -135,7 +135,9 @@ def _run_spans(run: str) -> list[tuple[int, int]]:
                 hidden = [
                     m.span()
                     for m in segments
-                    if len(m.group()) >= 8 and any(c.isalpha() for c in m.group()) and _random_content(m.group())
+                    if len(m.group()) >= 8
+                    and any(c.isalpha() for c in m.group())
+                    and _random_content(m.group())
                 ]
                 if hidden:
                     return hidden
@@ -227,7 +229,11 @@ def secret_spans(
 
 
 def mask_secrets(
-    text: str, *, max_len: int = MAX_TEXT, assignments: bool = True, known: KnownSecrets | None = None
+    text: str,
+    *,
+    max_len: int = MAX_TEXT,
+    assignments: bool = True,
+    known: KnownSecrets | None = None,
 ) -> str:
     """Текст без значень, схожих на секрети (замість них — «‹приховано›»)."""
     if not text:
@@ -247,16 +253,31 @@ def mask_secrets(
 # --- остання лінія захисту для звітів перевірки коду ---------------------------------------------
 
 _KEEP = frozenset(
-    {"fingerprint", "code", "check_id", "id", "severity", "evidence_level", "confidence", "references"}
+    {
+        "fingerprint",
+        "code",
+        "check_id",
+        "id",
+        "severity",
+        "evidence_level",
+        "confidence",
+        "references",
+    }
 )  # references — лише http(s) з каталогу й OSV, не з проєкту: маскування зламало б посилання
 # Усередині (params тощо) не маскуємо лише наші власні відбитки — не `code`: там рядок коду з проєкту.
 _KEEP_NESTED = frozenset({"stable_id", "fingerprint"})
-_TEMPLATE_FIELDS = frozenset({"simple", "technical", "impact", "remediation", "references", "classification", "cvss"})
+_TEMPLATE_FIELDS = frozenset(
+    {"simple", "technical", "impact", "remediation", "references", "classification", "cvss"}
+)
 
 
 def _is_digest(value: Any) -> bool:
     """Наш відбиток: 16–64 шістнадцяткові символи (інше під цими ключами маскується як завжди)."""
-    return isinstance(value, str) and 16 <= len(value) <= 64 and all(c in "0123456789abcdef" for c in value)
+    return (
+        isinstance(value, str)
+        and 16 <= len(value) <= 64
+        and all(c in "0123456789abcdef" for c in value)
+    )
 
 
 def _mask_tree(value: Any, *, assignments: bool, known: KnownSecrets | None = None) -> Any:

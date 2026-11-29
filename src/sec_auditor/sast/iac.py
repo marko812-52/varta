@@ -18,9 +18,32 @@ from sec_auditor.code.safe_yaml import LineMap
 from sec_auditor.sast import hcl
 from sec_auditor.sast.common import Hit, snippet
 
-SECRET_NAME = re.compile(r"(?i)(passw(?:or)?d|passwd|secret|token|api[_-]?key|private[_-]?key|access[_-]?key|credential|auth[_-]?key)")
-DB_PORTS = {3306: "MySQL", 5432: "PostgreSQL", 27017: "MongoDB", 6379: "Redis", 9200: "Elasticsearch", 11211: "Memcached", 1433: "SQL Server", 5984: "CouchDB", 9042: "Cassandra"}
-WORKLOADS = frozenset({"Pod", "Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "Job", "CronJob", "ReplicationController"})
+SECRET_NAME = re.compile(
+    r"(?i)(passw(?:or)?d|passwd|secret|token|api[_-]?key|private[_-]?key|access[_-]?key|credential|auth[_-]?key)"
+)
+DB_PORTS = {
+    3306: "MySQL",
+    5432: "PostgreSQL",
+    27017: "MongoDB",
+    6379: "Redis",
+    9200: "Elasticsearch",
+    11211: "Memcached",
+    1433: "SQL Server",
+    5984: "CouchDB",
+    9042: "Cassandra",
+}
+WORKLOADS = frozenset(
+    {
+        "Pod",
+        "Deployment",
+        "StatefulSet",
+        "DaemonSet",
+        "ReplicaSet",
+        "Job",
+        "CronJob",
+        "ReplicationController",
+    }
+)
 SHA_REF = re.compile(r"^[0-9a-f]{40}$")
 UNTRUSTED_EXPR = re.compile(
     r"\$\{\{\s*(?:github\.event\.(?:issue\.(?:title|body)|pull_request\.(?:title|body|head\.ref|head\.label|head\.repo\.default_branch)"
@@ -37,7 +60,12 @@ def _is_secret_literal(name: str, value: object) -> bool:
     if not SECRET_NAME.search(name) or value is None or isinstance(value, bool):
         return False
     text = str(value).strip()
-    return bool(text) and not text.startswith("$") and "{{" not in text and text.lower() not in ("changeme", "xxx", "")
+    return (
+        bool(text)
+        and not text.startswith("$")
+        and "{{" not in text
+        and text.lower() not in ("changeme", "xxx", "")
+    )
 
 
 # --- визначення типу файлу ------------------------------------------------------------------------
@@ -47,7 +75,11 @@ def kind_of(rel: str, text_head: str = "") -> str | None:
     path = PurePosixPath(rel)
     name = path.name.lower()
     parts = [p.lower() for p in path.parts]
-    if name in ("dockerfile", "containerfile") or name.startswith("dockerfile.") or name.endswith((".dockerfile", ".containerfile")):
+    if (
+        name in ("dockerfile", "containerfile")
+        or name.startswith("dockerfile.")
+        or name.endswith((".dockerfile", ".containerfile"))
+    ):
         return "dockerfile"
     if name.endswith(".tf"):
         return "terraform"
@@ -56,12 +88,23 @@ def kind_of(rel: str, text_head: str = "") -> str | None:
             return "github-actions"
         if re.match(r"^(docker-)?compose([.-][\w.-]+)?\.ya?ml$", name):
             return "compose"
-        if re.search(r"^\s*apiVersion\s*:", text_head, re.M) and re.search(r"^\s*kind\s*:", text_head, re.M):
+        if re.search(r"^\s*apiVersion\s*:", text_head, re.M) and re.search(
+            r"^\s*kind\s*:", text_head, re.M
+        ):
             return "kubernetes"
         return None
-    if name in ("nginx.conf",) or (name.endswith(".conf") and any(p in ("nginx", "sites-available", "sites-enabled", "conf.d") for p in parts[:-1])):
-        return "nginx" if "nginx" in rel.lower() or re.search(r"^\s*server\s*\{", text_head, re.M) else _apache_or_none(text_head)
-    if name in (".htaccess", "httpd.conf", "apache2.conf") or (name.endswith(".conf") and any(p in ("apache", "apache2", "httpd") for p in parts[:-1])):
+    if name in ("nginx.conf",) or (
+        name.endswith(".conf")
+        and any(p in ("nginx", "sites-available", "sites-enabled", "conf.d") for p in parts[:-1])
+    ):
+        return (
+            "nginx"
+            if "nginx" in rel.lower() or re.search(r"^\s*server\s*\{", text_head, re.M)
+            else _apache_or_none(text_head)
+        )
+    if name in (".htaccess", "httpd.conf", "apache2.conf") or (
+        name.endswith(".conf") and any(p in ("apache", "apache2", "httpd") for p in parts[:-1])
+    ):
         return "apache"
     return None
 
@@ -83,7 +126,9 @@ class IacFile:
         if rule_id not in self.rule_ids:
             return
         raw = self.lines[line - 1] if 0 < line <= len(self.lines) else ""
-        self.hits.append(Hit(rule_id=rule_id, rel=self.rel, line=line, code=snippet(raw), detail=detail))
+        self.hits.append(
+            Hit(rule_id=rule_id, rel=self.rel, line=line, code=snippet(raw), detail=detail)
+        )
 
     def run(self) -> list[Hit]:
         handler: Callable[[], None] = getattr(self, f"_{self.kind.replace('-', '_')}")
@@ -126,16 +171,27 @@ class IacFile:
                     stages.append(parts[2].lower())
                 last_from, user = line, None
                 low = image.lower()
-                if low != "scratch" and low not in stages and "$" not in image and "@sha256:" not in low:
+                if (
+                    low != "scratch"
+                    and low not in stages
+                    and "$" not in image
+                    and "@sha256:" not in low
+                ):
                     tag = image.rsplit("/", 1)[-1]
                     if ":" not in tag or tag.endswith(":latest"):
                         self.add("IAC-DOCKER-LATEST", line, image.split("@")[0])
             elif instr == "USER":
                 user = (line, args.split(":")[0].strip().lower())
-            elif instr == "ADD" and re.search(r"(?i)(^|\s)https?://", args) and not re.search(r"(?i)--checksum=", args):
+            elif (
+                instr == "ADD"
+                and re.search(r"(?i)(^|\s)https?://", args)
+                and not re.search(r"(?i)--checksum=", args)
+            ):
                 # ADD --checksum=sha256:… перевіряє цілісність (BuildKit) — це вже безпечний варіант.
                 self.add("IAC-DOCKER-ADD-URL", line)
-            elif instr == "RUN" and re.search(r"(?i)\b(?:curl|wget)\b[^|;&]{0,400}\|\s*(?:sudo\s+)?(?:ba|z|da|k)?sh\b", args):
+            elif instr == "RUN" and re.search(
+                r"(?i)\b(?:curl|wget)\b[^|;&]{0,400}\|\s*(?:sudo\s+)?(?:ba|z|da|k)?sh\b", args
+            ):
                 self.add("IAC-DOCKER-CURL-SH", line)
             elif instr in ("ENV", "ARG"):
                 for name, value in _env_pairs(args, arg=instr == "ARG"):
@@ -183,10 +239,16 @@ class IacFile:
                 if isinstance(env, dict):
                     pairs = [(str(k), v) for k, v in env.items()]
                 elif isinstance(env, list):
-                    pairs = [(str(e).partition("=")[0], str(e).partition("=")[2] or None) for e in env]
+                    pairs = [
+                        (str(e).partition("=")[0], str(e).partition("=")[2] or None) for e in env
+                    ]
                 for key, value in pairs:
                     if _is_secret_literal(key, value):
-                        self.add("IAC-COMPOSE-SECRET-ENV", _find_line(self.lines, key, svc.line_of("environment")), key)
+                        self.add(
+                            "IAC-COMPOSE-SECRET-ENV",
+                            _find_line(self.lines, key, svc.line_of("environment")),
+                            key,
+                        )
 
     # --- Kubernetes -------------------------------------------------------------------------------
 
@@ -196,7 +258,9 @@ class IacFile:
                 continue
             spec = doc.get("spec") or {}
             if doc.get("kind") == "CronJob":
-                spec = ((spec.get("jobTemplate") or {}).get("spec") or {}).get("template", {}).get("spec") or {}
+                spec = ((spec.get("jobTemplate") or {}).get("spec") or {}).get("template", {}).get(
+                    "spec"
+                ) or {}
             elif doc.get("kind") != "Pod":
                 spec = (spec.get("template") or {}).get("spec") or {}
             if not isinstance(spec, LineMap):
@@ -224,18 +288,42 @@ class IacFile:
             if sc.get("privileged") is True:
                 self.add("IAC-K8S-PRIVILEGED", sc.line_of("privileged"), cname)
             root = sc.get("runAsUser") == 0 or (pod_root and "runAsUser" not in sc)
-            nonroot = sc.get("runAsNonRoot") is True or (pod_nonroot and sc.get("runAsNonRoot") is not False)
+            nonroot = sc.get("runAsNonRoot") is True or (
+                pod_nonroot and sc.get("runAsNonRoot") is not False
+            )
             if root or not nonroot:
                 self.add("IAC-K8S-RUN-AS-ROOT", sc.line_of("runAsUser") if root else where, cname)
             if sc.get("allowPrivilegeEscalation") is not False:
-                self.add("IAC-K8S-PRIV-ESC", sc.line_of("allowPrivilegeEscalation") if "allowPrivilegeEscalation" in sc else where, cname)
-            caps = (sc.get("capabilities") or {}).get("add") if isinstance(sc.get("capabilities"), dict) else None
+                self.add(
+                    "IAC-K8S-PRIV-ESC",
+                    sc.line_of("allowPrivilegeEscalation")
+                    if "allowPrivilegeEscalation" in sc
+                    else where,
+                    cname,
+                )
+            caps = (
+                (sc.get("capabilities") or {}).get("add")
+                if isinstance(sc.get("capabilities"), dict)
+                else None
+            )
             extra = [str(x) for x in caps or [] if str(x).upper() not in ("NET_BIND_SERVICE",)]
             if extra:
-                self.add("IAC-K8S-CAPABILITIES", sc.line_of("capabilities"), f"{cname}: {', '.join(extra)[:80]}")
-            limits = (c.get("resources") or {}).get("limits") if isinstance(c.get("resources"), dict) else None
+                self.add(
+                    "IAC-K8S-CAPABILITIES",
+                    sc.line_of("capabilities"),
+                    f"{cname}: {', '.join(extra)[:80]}",
+                )
+            limits = (
+                (c.get("resources") or {}).get("limits")
+                if isinstance(c.get("resources"), dict)
+                else None
+            )
             if not limits or not ({"cpu", "memory"} & set(limits)):
-                self.add("IAC-K8S-NO-LIMITS", c.line_of("resources") if "resources" in c else c.line, cname)
+                self.add(
+                    "IAC-K8S-NO-LIMITS",
+                    c.line_of("resources") if "resources" in c else c.line,
+                    cname,
+                )
             image = str(c.get("image", ""))
             if image and "@sha256:" not in image:
                 tag = image.rsplit("/", 1)[-1]
@@ -267,8 +355,16 @@ class IacFile:
                     uses = step.get("uses")
                     if isinstance(uses, str):
                         self._uses(uses, step.line_of("uses"))
-                        ref = str((step.get("with") or {}).get("ref", "")) if isinstance(step.get("with"), dict) else ""
-                        if prt and uses.lower().startswith("actions/checkout") and PR_HEAD.search(ref):
+                        ref = (
+                            str((step.get("with") or {}).get("ref", ""))
+                            if isinstance(step.get("with"), dict)
+                            else ""
+                        )
+                        if (
+                            prt
+                            and uses.lower().startswith("actions/checkout")
+                            and PR_HEAD.search(ref)
+                        ):
                             self.add("IAC-GHA-PRT-CHECKOUT", step.line_of("with"), str(job_name))
                     script = step.get("run")
                     if not isinstance(script, str) and isinstance(step.get("with"), dict):
@@ -297,7 +393,9 @@ class IacFile:
             elif block.type == "data" and block.labels[:1] == ["aws_iam_policy_document"]:
                 for st in block.children("statement"):
                     effect = st.get("effect")
-                    if (effect is None or str(effect).lower() == "allow") and "*" in (st.attrs["actions"].strings if "actions" in st.attrs else []):
+                    if (effect is None or str(effect).lower() == "allow") and "*" in (
+                        st.attrs["actions"].strings if "actions" in st.attrs else []
+                    ):
                         self.add("IAC-TF-IAM-WILDCARD", st.attrs["actions"].line, block.labels[-1])
 
     def _tf_resource(self, rtype: str, b: hcl.Block) -> None:
@@ -314,15 +412,29 @@ class IacFile:
                 if port:
                     self.add("IAC-TF-OPEN-ADMIN-PORT", b.line, f"{name}: {port}")
         elif rtype == "azurerm_network_security_rule":
-            if str(b.get("direction")).lower() == "inbound" and str(b.get("access")).lower() == "allow":
-                prefixes = {str(b.get("source_address_prefix"))} | set(b.attrs["source_address_prefixes"].strings if "source_address_prefixes" in b.attrs else [])
-                ranges = [str(b.get("destination_port_range") or "")] + (b.attrs["destination_port_ranges"].strings if "destination_port_ranges" in b.attrs else [])
+            if (
+                str(b.get("direction")).lower() == "inbound"
+                and str(b.get("access")).lower() == "allow"
+            ):
+                prefixes = {str(b.get("source_address_prefix"))} | set(
+                    b.attrs["source_address_prefixes"].strings
+                    if "source_address_prefixes" in b.attrs
+                    else []
+                )
+                ranges = [str(b.get("destination_port_range") or "")] + (
+                    b.attrs["destination_port_ranges"].strings
+                    if "destination_port_ranges" in b.attrs
+                    else []
+                )
                 port = next((p for r in ranges for p in _range_admin(r)), None)
                 if prefixes & OPEN_CIDRS and port:
                     self.add("IAC-TF-OPEN-ADMIN-PORT", b.line, f"{name}: {port}")
         elif rtype == "google_compute_firewall":
             ranges = b.attrs["source_ranges"].strings if "source_ranges" in b.attrs else []
-            if str(b.get("direction") or "INGRESS").upper() == "INGRESS" and set(ranges) & OPEN_CIDRS:
+            if (
+                str(b.get("direction") or "INGRESS").upper() == "INGRESS"
+                and set(ranges) & OPEN_CIDRS
+            ):
                 for allow in b.children("allow"):
                     ports = allow.attrs["ports"].strings if "ports" in allow.attrs else ["0-65535"]
                     port = next((p for r in ports for p in _range_admin(r)), None)
@@ -333,30 +445,87 @@ class IacFile:
             if acl in ("public-read", "public-read-write", "authenticated-read"):
                 self.add("IAC-TF-PUBLIC-STORAGE", b.attrs["acl"].line, f"{name}: acl = {acl}")
         elif rtype == "aws_s3_bucket_public_access_block":
-            off = [k for k in ("block_public_acls", "block_public_policy", "ignore_public_acls", "restrict_public_buckets") if b.get(k) is False]
+            off = [
+                k
+                for k in (
+                    "block_public_acls",
+                    "block_public_policy",
+                    "ignore_public_acls",
+                    "restrict_public_buckets",
+                )
+                if b.get(k) is False
+            ]
             if off:
-                self.add("IAC-TF-PUBLIC-STORAGE", b.attrs[off[0]].line, f"{name}: {', '.join(off)} = false")
-        elif rtype in ("google_storage_bucket_iam_member", "google_storage_bucket_iam_binding", "google_storage_bucket_access_control"):
-            members = [str(b.get("member") or b.get("entity") or "")] + (b.attrs["members"].strings if "members" in b.attrs else [])
+                self.add(
+                    "IAC-TF-PUBLIC-STORAGE",
+                    b.attrs[off[0]].line,
+                    f"{name}: {', '.join(off)} = false",
+                )
+        elif rtype in (
+            "google_storage_bucket_iam_member",
+            "google_storage_bucket_iam_binding",
+            "google_storage_bucket_access_control",
+        ):
+            members = [str(b.get("member") or b.get("entity") or "")] + (
+                b.attrs["members"].strings if "members" in b.attrs else []
+            )
             if any(m in ("allUsers", "allAuthenticatedUsers") for m in members):
                 self.add("IAC-TF-PUBLIC-STORAGE", b.line, f"{name}: allUsers")
-        elif rtype == "azurerm_storage_container" and str(b.get("container_access_type")) in ("blob", "container"):
-            self.add("IAC-TF-PUBLIC-STORAGE", b.attrs["container_access_type"].line, f"{name}: {b.get('container_access_type')}")
+        elif rtype == "azurerm_storage_container" and str(b.get("container_access_type")) in (
+            "blob",
+            "container",
+        ):
+            self.add(
+                "IAC-TF-PUBLIC-STORAGE",
+                b.attrs["container_access_type"].line,
+                f"{name}: {b.get('container_access_type')}",
+            )
         elif rtype == "azurerm_storage_account":
             for key in ("allow_nested_items_to_be_public", "allow_blob_public_access"):
                 if b.get(key) is True:
                     self.add("IAC-TF-PUBLIC-STORAGE", b.attrs[key].line, f"{name}: {key} = true")
         elif rtype == "aws_ebs_volume" and b.get("encrypted") is not True:
-            self.add("IAC-TF-UNENCRYPTED-DISK", b.attrs["encrypted"].line if "encrypted" in b.attrs else b.line, name)
-        elif rtype in ("aws_db_instance", "aws_rds_cluster", "aws_docdb_cluster", "aws_neptune_cluster") and b.get("storage_encrypted") is not True:
-            self.add("IAC-TF-UNENCRYPTED-DISK", b.attrs["storage_encrypted"].line if "storage_encrypted" in b.attrs else b.line, name)
+            self.add(
+                "IAC-TF-UNENCRYPTED-DISK",
+                b.attrs["encrypted"].line if "encrypted" in b.attrs else b.line,
+                name,
+            )
+        elif (
+            rtype
+            in ("aws_db_instance", "aws_rds_cluster", "aws_docdb_cluster", "aws_neptune_cluster")
+            and b.get("storage_encrypted") is not True
+        ):
+            self.add(
+                "IAC-TF-UNENCRYPTED-DISK",
+                b.attrs["storage_encrypted"].line if "storage_encrypted" in b.attrs else b.line,
+                name,
+            )
         elif rtype in ("aws_instance", "aws_launch_template", "aws_launch_configuration"):
-            for dev in [*b.children("root_block_device"), *b.children("ebs_block_device"), *(e for m in b.children("block_device_mappings") for e in m.children("ebs"))]:
+            for dev in [
+                *b.children("root_block_device"),
+                *b.children("ebs_block_device"),
+                *(e for m in b.children("block_device_mappings") for e in m.children("ebs")),
+            ]:
                 if dev.get("encrypted") is False:
-                    self.add("IAC-TF-UNENCRYPTED-DISK", dev.attrs["encrypted"].line, f"{name}: {dev.type}")
-        elif rtype in ("aws_iam_policy", "aws_iam_role_policy", "aws_iam_user_policy", "aws_iam_group_policy") and "policy" in b.attrs:
+                    self.add(
+                        "IAC-TF-UNENCRYPTED-DISK",
+                        dev.attrs["encrypted"].line,
+                        f"{name}: {dev.type}",
+                    )
+        elif (
+            rtype
+            in (
+                "aws_iam_policy",
+                "aws_iam_role_policy",
+                "aws_iam_user_policy",
+                "aws_iam_group_policy",
+            )
+            and "policy" in b.attrs
+        ):
             raw = b.attrs["policy"].raw
-            if re.search(r'"?Action"?\s*[:=]\s*\[?\s*"\*"', raw) and not re.search(r'"?Effect"?\s*[:=]\s*"Deny"', raw):
+            if re.search(r'"?Action"?\s*[:=]\s*\[?\s*"\*"', raw) and not re.search(
+                r'"?Effect"?\s*[:=]\s*"Deny"', raw
+            ):
                 self.add("IAC-TF-IAM-WILDCARD", b.attrs["policy"].line, name)
 
     def _tf_open_port(self, rule: hcl.Block, name: str) -> None:
@@ -374,7 +543,9 @@ class IacFile:
     # --- nginx / Apache: ті самі поради, що й для перевірки сайту --------------------------------
 
     def _nginx(self) -> None:
-        has_hsts = re.search(r"(?im)^\s*add_header\s+Strict-Transport-Security\b", self.text) is not None
+        has_hsts = (
+            re.search(r"(?im)^\s*add_header\s+Strict-Transport-Security\b", self.text) is not None
+        )
         for number, raw in enumerate(self.lines, start=1):
             line = raw.split("#", 1)[0]
             if re.search(r"^\s*server_tokens\s+on\s*;", line):
@@ -384,14 +555,23 @@ class IacFile:
             m = re.search(r"^\s*ssl_protocols\s+([^;]{1,200});", line)
             if m and re.search(r"\b(?:SSLv3|TLSv1|TLSv1\.1)\b(?!\.[23])", m.group(1)):
                 self.add("IAC-WEBSRV-OLD-TLS", number, m.group(1).strip())
-            if not has_hsts and re.search(r"^\s*listen\s+[^;]{0,100}\b443\b[^;]{0,60}\bssl\b", line):
+            if not has_hsts and re.search(
+                r"^\s*listen\s+[^;]{0,100}\b443\b[^;]{0,60}\bssl\b", line
+            ):
                 self.add("IAC-WEBSRV-NO-HSTS", number)
 
     def _apache(self) -> None:
-        has_hsts = re.search(r"(?im)^\s*Header\s+(?:always\s+)?set\s+Strict-Transport-Security\b", self.text) is not None
+        has_hsts = (
+            re.search(
+                r"(?im)^\s*Header\s+(?:always\s+)?set\s+Strict-Transport-Security\b", self.text
+            )
+            is not None
+        )
         for number, raw in enumerate(self.lines, start=1):
             line = raw.split("#", 1)[0]
-            if re.search(r"(?i)^\s*ServerTokens\s+(?:Full|OS|Minor|Major|Min(?:imal)?)\b", line) or re.search(r"(?i)^\s*ServerSignature\s+On\b", line):
+            if re.search(
+                r"(?i)^\s*ServerTokens\s+(?:Full|OS|Minor|Major|Min(?:imal)?)\b", line
+            ) or re.search(r"(?i)^\s*ServerSignature\s+On\b", line):
                 self.add("IAC-WEBSRV-VERSION", number, line.strip()[:60])
             if re.search(r"(?i)^\s*Options\s+(?:[^#\n]{0,100}\s)?\+?Indexes\b", line):
                 self.add("IAC-WEBSRV-LISTING", number, "Options Indexes")
@@ -399,7 +579,9 @@ class IacFile:
             if m:
                 value = m.group(1)
                 old = re.search(r"(?i)(?<![-\w.])\+?(?:SSLv3|TLSv1|TLSv1\.1)\b(?!\.[23])", value)
-                all_without = re.search(r"(?i)\ball\b", value) and not re.search(r"(?i)-TLSv1(?!\.)", value)
+                all_without = re.search(r"(?i)\ball\b", value) and not re.search(
+                    r"(?i)-TLSv1(?!\.)", value
+                )
                 if old or all_without:
                     self.add("IAC-WEBSRV-OLD-TLS", number, value.strip()[:60])
             if not has_hsts and re.search(r"(?i)^\s*SSLEngine\s+on\b", line):
@@ -415,7 +597,9 @@ def _env_pairs(args: str, *, arg: bool) -> list[tuple[str, str | None]]:
         name, _, value = args.partition(" ")
         return [(name, value.strip() or None)]
     pairs = []
-    for m in re.finditer(r'([A-Za-z_][\w.-]{0,100})(?:=("(?:[^"\\]|\\.){0,500}"|\'[^\']{0,500}\'|\S{0,500}))?', args):
+    for m in re.finditer(
+        r'([A-Za-z_][\w.-]{0,100})(?:=("(?:[^"\\]|\\.){0,500}"|\'[^\']{0,500}\'|\S{0,500}))?', args
+    ):
         value = m.group(2)
         pairs.append((m.group(1), value.strip("\"'") if value else None))
     return pairs

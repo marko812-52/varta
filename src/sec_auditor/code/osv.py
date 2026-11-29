@@ -164,7 +164,9 @@ def affects(record: dict[str, Any], dep: Dependency) -> bool:
     return False
 
 
-def _severity(record: dict[str, Any], affected: list[dict[str, Any]]) -> tuple[Severity, str | None, str]:
+def _severity(
+    record: dict[str, Any], affected: list[dict[str, Any]]
+) -> tuple[Severity, str | None, str]:
     entries = list(record.get("severity") or [])
     for item in affected:
         entries += list(item.get("severity") or [])
@@ -185,7 +187,11 @@ def _severity(record: dict[str, Any], affected: list[dict[str, Any]]) -> tuple[S
         if sev is not None:
             return sev, None, f"оцінка бази ({label.strip().upper()})"
     has_v4 = any(str(e.get("type", "")) == "CVSS_V4" for e in entries)
-    note = "у базі лише CVSS 4.0 — типово Medium" if has_v4 else "рівень у базі не вказано — типово Medium"
+    note = (
+        "у базі лише CVSS 4.0 — типово Medium"
+        if has_v4
+        else "рівень у базі не вказано — типово Medium"
+    )
     return Severity.MEDIUM, None, note
 
 
@@ -209,9 +215,10 @@ def advisory_for(record: dict[str, Any], dep: Dependency) -> Advisory | None:
         severity, vector, source = Severity.CRITICAL, None, "шкідливий пакет (MAL-)"
     informational = str((record.get("database_specific") or {}).get("informational", "")).lower()
     for item in affected:
-        informational = informational or str(
-            (item.get("database_specific") or {}).get("informational", "")
-        ).lower()
+        informational = (
+            informational
+            or str((item.get("database_specific") or {}).get("informational", "")).lower()
+        )
     summary = str(record.get("summary") or record.get("details") or "").strip().splitlines()
     return Advisory(
         id=vid,
@@ -342,7 +349,9 @@ class OnlineOsv:
                 results = data.get("results")
                 if not isinstance(results, list) or len(results) != len(chunk):
                     # Неповна відповідь: пакети без результату НЕ можна вважати «чистими».
-                    raise NetworkError("protocol", "OSV.dev повернув неповну відповідь — перевірку не завершено")
+                    raise NetworkError(
+                        "protocol", "OSV.dev повернув неповну відповідь — перевірку не завершено"
+                    )
                 for dep, item in zip(chunk, results, strict=True):
                     item = item if isinstance(item, dict) else {}
                     ids_by_dep[dep.key] = [

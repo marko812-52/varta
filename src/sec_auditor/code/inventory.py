@@ -141,7 +141,11 @@ class Dependency:
         self.spec = printable(safe_spec(str(self.spec or ""))[:500])
         if self.version is not None:
             self.version = printable(safe_spec(str(self.version))[:200]) or None
-        self.source_url = safe_url(self.source_url) if self.source_url and "://" in self.source_url else self.source_url
+        self.source_url = (
+            safe_url(self.source_url)
+            if self.source_url and "://" in self.source_url
+            else self.source_url
+        )
 
     @property
     def key(self) -> tuple[str, str, str]:
@@ -214,7 +218,9 @@ class Inventory:
             if not dep.version or dep.source == "path":
                 continue
             current = best.get(dep.key)
-            if current is None or (dep.manifest in lock_paths and current.manifest not in lock_paths):
+            if current is None or (
+                dep.manifest in lock_paths and current.manifest not in lock_paths
+            ):
                 best[dep.key] = dep
         return sorted(best.values(), key=lambda d: (d.ecosystem.value, d.name.lower(), d.version))
 

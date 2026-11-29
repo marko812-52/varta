@@ -241,7 +241,9 @@ def code(
         Path | None, typer.Option("--sbom", help="Зберегти SBOM (CycloneDX JSON) ще й у цей файл")
     ] = None,
     out: Annotated[Path, typer.Option("--out", "-o", help="Папка звітів")] = REPORTS_DIR,
-    data: Annotated[Path, typer.Option("--data", help="Папка даних (згоди, знімок OSV)")] = DATA_DIR,
+    data: Annotated[
+        Path, typer.Option("--data", help="Папка даних (згоди, знімок OSV)")
+    ] = DATA_DIR,
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="Показати план, нічого не запускаючи")
     ] = False,
@@ -253,18 +255,27 @@ def code(
         bool, typer.Option("--show-info", help="Показати й примітки (Info)")
     ] = False,
     sast: Annotated[
-        bool, typer.Option("--sast/--no-sast", help="Аналіз коду: ін'єкції, слабка криптографія тощо")
+        bool,
+        typer.Option("--sast/--no-sast", help="Аналіз коду: ін'єкції, слабка криптографія тощо"),
     ] = True,
     iac: Annotated[
-        bool, typer.Option("--iac/--no-iac", help="Dockerfile, compose, Kubernetes, Terraform, Actions, nginx")
+        bool,
+        typer.Option(
+            "--iac/--no-iac", help="Dockerfile, compose, Kubernetes, Terraform, Actions, nginx"
+        ),
     ] = True,
     baseline: Annotated[
         Path | None,
-        typer.Option("--baseline", help="Файл відомих знахідок (типово — .sec-auditor-baseline.json у папці)"),
+        typer.Option(
+            "--baseline", help="Файл відомих знахідок (типово — .sec-auditor-baseline.json у папці)"
+        ),
     ] = None,
     write_baseline: Annotated[
         Path | None,
-        typer.Option("--write-baseline", help="Записати знайдене SAST/IaC як baseline у цей файл (поза папкою)"),
+        typer.Option(
+            "--write-baseline",
+            help="Записати знайдене SAST/IaC як baseline у цей файл (поза папкою)",
+        ),
     ] = None,
 ) -> None:
     """Залежності, вразливості, секрети, аналіз коду й IaC у папці проєкту — лише читання."""
@@ -311,11 +322,16 @@ def stop(
 ) -> None:
     """Зупинити всі запущені скани (створює stop-файл)."""
     settings = Settings(reports_dir=reports)
-    settings.stop_file.parent.mkdir(parents=True, exist_ok=True)
-    settings.stop_file.write_text(
-        f"stop requested at {datetime.now(UTC).isoformat()}\n", encoding="utf-8"
+    stamp = f"stop requested at {datetime.now(UTC).isoformat()}\n"
+    # Обидва файли: у теці звітів (як і раніше) і спільний у профілі — його бачать усі скани,
+    # навіть запущені з іншою текою звітів (-o).
+    for path in (settings.stop_file, settings.global_stop_file):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(stamp, encoding="utf-8")
+    console.print(
+        f"Створено {settings.stop_file} і {settings.global_stop_file} — "
+        "усі скани зупиняться на наступному запиті."
     )
-    console.print(f"Створено {settings.stop_file} — скани зупиняться на наступному запиті.")
 
 
 @app.command()
@@ -407,12 +423,23 @@ def _run_code(
             roots.append(Path(parse_code_target(raw).path or raw))
         except ValueError:
             continue  # про неіснуючу папку скаже планувальник
-    explicit = {name for name, value, default in (("reports_dir", out, REPORTS_DIR), ("data_dir", data, DATA_DIR)) if value != default}
+    explicit = {
+        name
+        for name, value, default in (
+            ("reports_dir", out, REPORTS_DIR),
+            ("data_dir", data, DATA_DIR),
+        )
+        if value != default
+    }
     settings, moved = relocated(settings, roots, explicit=explicit)
     if sbom is not None and any(is_inside(sbom.expanduser().resolve(), r.resolve()) for r in roots):
-        console.print("[red]--sbom вказує всередину папки, яку перевіряю: перевірка — лише читання, тож туди нічого не пишу.[/]")
+        console.print(
+            "[red]--sbom вказує всередину папки, яку перевіряю: перевірка — лише читання, тож туди нічого не пишу.[/]"
+        )
         raise typer.Exit(EXIT_USAGE)
-    if write_baseline is not None and any(is_inside(write_baseline.expanduser().resolve(), r.resolve()) for r in roots):
+    if write_baseline is not None and any(
+        is_inside(write_baseline.expanduser().resolve(), r.resolve()) for r in roots
+    ):
         console.print(
             "[red]--write-baseline вказує всередину папки, яку перевіряю: туди нічого не пишу. "
             "Запишіть файл деінде, а в проєкт скопіюйте самі (як .sec-auditor-baseline.json).[/]"
@@ -475,7 +502,9 @@ def _run_code(
         )
         write_baseline.parent.mkdir(parents=True, exist_ok=True)
         write_baseline.write_text(baseline_mod.dump(ids), encoding="utf-8")
-        console.print(f"Baseline ({len(ids)} знахідок SAST/IaC, без коду й секретів): {write_baseline}")
+        console.print(
+            f"Baseline ({len(ids)} знахідок SAST/IaC, без коду й секретів): {write_baseline}"
+        )
     raise typer.Exit(_exit_code(report, fail_on))
 
 

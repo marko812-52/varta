@@ -117,7 +117,9 @@ def parse_cargo_lock(text: str, rel: str) -> tuple[Manifest, list[Dependency]]:
             registries.add(source.split("+", 1)[1])
         deps.append(dep)
     for url in sorted(registries):
-        manifest.registries.append(RegistryRef(url=safe_url(url) or url, manifest=rel, option="registry"))
+        manifest.registries.append(
+            RegistryRef(url=safe_url(url) or url, manifest=rel, option="registry")
+        )
     return manifest, deps
 
 
@@ -125,7 +127,11 @@ def parse_cargo_toml(text: str, rel: str) -> tuple[Manifest, list[Dependency]]:
     data = tomllib.loads(text)
     manifest = Manifest(path=rel, kind="Cargo.toml", ecosystem=Ecosystem.CARGO, is_lock=False)
     deps: list[Dependency] = []
-    for section, dev in (("dependencies", False), ("dev-dependencies", True), ("build-dependencies", True)):
+    for section, dev in (
+        ("dependencies", False),
+        ("dev-dependencies", True),
+        ("build-dependencies", True),
+    ):
         for name, spec in (data.get(section) or {}).items():
             if isinstance(spec, dict):
                 if "git" in spec:
@@ -147,7 +153,9 @@ def parse_cargo_toml(text: str, rel: str) -> tuple[Manifest, list[Dependency]]:
                 if "path" in spec:
                     continue
                 spec = spec.get("version", "*")
-            deps.append(Dependency(Ecosystem.CARGO, name, None, rel, spec=str(spec), direct=True, dev=dev))
+            deps.append(
+                Dependency(Ecosystem.CARGO, name, None, rel, spec=str(spec), direct=True, dev=dev)
+            )
     return manifest, deps
 
 
@@ -215,7 +223,11 @@ def parse_pom(text: str, rel: str) -> tuple[Manifest, list[Dependency]]:
             if not group or not artifact:
                 continue
             name = f"{group}:{artifact}"
-            exact = version if version and not re.search(r"[\[\](),$]|LATEST|RELEASE|SNAPSHOT", version) else None
+            exact = (
+                version
+                if version and not re.search(r"[\[\](),$]|LATEST|RELEASE|SNAPSHOT", version)
+                else None
+            )
             deps.append(
                 Dependency(
                     Ecosystem.MAVEN,
@@ -264,7 +276,12 @@ def parse_gemfile_lock(text: str, rel: str) -> tuple[Manifest, list[Dependency]]
                 remote = stripped.split(":", 1)[1].strip()
                 if section == "GEM":
                     manifest.registries.append(
-                        RegistryRef(url=safe_url(remote) or remote, manifest=rel, option="source", line=number)
+                        RegistryRef(
+                            url=safe_url(remote) or remote,
+                            manifest=rel,
+                            option="source",
+                            line=number,
+                        )
                     )
             elif stripped.startswith("revision:"):
                 revision = stripped.split(":", 1)[1].strip()
@@ -272,7 +289,9 @@ def parse_gemfile_lock(text: str, rel: str) -> tuple[Manifest, list[Dependency]]
             if match:
                 name, version = match.group(1), match.group(2).split("-")[0]
                 if section == "PATH":
-                    pending.append(Dependency(Ecosystem.RUBYGEMS, name, None, rel, line=number, source="path"))
+                    pending.append(
+                        Dependency(Ecosystem.RUBYGEMS, name, None, rel, line=number, source="path")
+                    )
                 elif section == "GIT":
                     pending.append(
                         Dependency(
@@ -313,7 +332,9 @@ def parse_gemfile(text: str, rel: str) -> tuple[Manifest, list[Dependency]]:
         source = re.match(r"""source\s+['"]([^'"]+)['"]""", line)
         if source:
             manifest.registries.append(
-                RegistryRef(url=safe_url(source.group(1)) or "", manifest=rel, option="source", line=number)
+                RegistryRef(
+                    url=safe_url(source.group(1)) or "", manifest=rel, option="source", line=number
+                )
             )
             continue
         gem = re.match(r"""gem\s+['"]([^'"]+)['"](.*)""", line)
@@ -338,8 +359,22 @@ def parse_gemfile(text: str, rel: str) -> tuple[Manifest, list[Dependency]]:
                 )
                 continue
             spec = ", ".join(versions)
-            exact = versions[0].strip().lstrip("= ").strip() if len(versions) == 1 and re.fullmatch(r"=?\s*\d[\w.]*", versions[0].strip()) else None
-            deps.append(Dependency(Ecosystem.RUBYGEMS, gem.group(1), exact, rel, spec=spec, line=number, direct=True))
+            exact = (
+                versions[0].strip().lstrip("= ").strip()
+                if len(versions) == 1 and re.fullmatch(r"=?\s*\d[\w.]*", versions[0].strip())
+                else None
+            )
+            deps.append(
+                Dependency(
+                    Ecosystem.RUBYGEMS,
+                    gem.group(1),
+                    exact,
+                    rel,
+                    spec=spec,
+                    line=number,
+                    direct=True,
+                )
+            )
     return manifest, deps
 
 
@@ -372,20 +407,28 @@ def parse_composer_lock(text: str, rel: str) -> tuple[Manifest, list[Dependency]
                 dep.hashes = [("sha1", str(dist["shasum"]))]
             url = str(dist.get("url", ""))
             if url.startswith("http://"):
-                manifest.registries.append(RegistryRef(url=safe_url(url) or url, manifest=rel, option="resolved"))
+                manifest.registries.append(
+                    RegistryRef(url=safe_url(url) or url, manifest=rel, option="resolved")
+                )
             deps.append(dep)
     return manifest, deps
 
 
 def parse_composer_json(text: str, rel: str) -> tuple[Manifest, list[Dependency]]:
     data = json.loads(text)
-    manifest = Manifest(path=rel, kind="composer.json", ecosystem=Ecosystem.PACKAGIST, is_lock=False)
+    manifest = Manifest(
+        path=rel, kind="composer.json", ecosystem=Ecosystem.PACKAGIST, is_lock=False
+    )
     deps: list[Dependency] = []
     for section, dev in (("require", False), ("require-dev", True)):
         for name, spec in (data.get(section) or {}).items():
             if "/" not in name:
                 continue  # php, ext-json — платформа, а не пакети
-            deps.append(Dependency(Ecosystem.PACKAGIST, name, None, rel, spec=str(spec), direct=True, dev=dev))
+            deps.append(
+                Dependency(
+                    Ecosystem.PACKAGIST, name, None, rel, spec=str(spec), direct=True, dev=dev
+                )
+            )
     repos = data.get("repositories") or []
     if isinstance(repos, dict):
         repos = list(repos.values())
@@ -397,6 +440,8 @@ def parse_composer_json(text: str, rel: str) -> tuple[Manifest, list[Dependency]
     config = data.get("config") or {}
     if isinstance(config, dict) and config.get("secure-http") is False:
         manifest.registries.append(
-            RegistryRef(url="secure-http: false", manifest=rel, option="trusted-host", insecure_tls=True)
+            RegistryRef(
+                url="secure-http: false", manifest=rel, option="trusted-host", insecure_tls=True
+            )
         )
     return manifest, deps

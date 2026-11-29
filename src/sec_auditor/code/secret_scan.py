@@ -36,7 +36,9 @@ TEMPLATE_SUFFIXES = (".example", ".sample", ".template", ".dist", ".tpl", ".defa
 class SecretGroup:
     fingerprint: str
     hits: list[Hit] = field(default_factory=list)  # поточні файли
-    history: list[Hit] = field(default_factory=list)  # лише в історії git (у файлах цього вже немає)
+    history: list[Hit] = field(
+        default_factory=list
+    )  # лише в історії git (у файлах цього вже немає)
     committed: list[str] = field(default_factory=list)  # коміти, де з'явився той, що досі у файлі
 
     @property

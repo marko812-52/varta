@@ -32,7 +32,9 @@ from tests.osv_stub import RECORDS, ExternalStub, build_snapshot, make_archive
 PY, NPM, GO, MAVEN = Ecosystem.PYPI, Ecosystem.NPM, Ecosystem.GO, Ecosystem.MAVEN
 
 
-def dep(eco: Ecosystem, name: str, version: str | None, manifest: str = "requirements.txt") -> Dependency:
+def dep(
+    eco: Ecosystem, name: str, version: str | None, manifest: str = "requirements.txt"
+) -> Dependency:
     return Dependency(eco, name, version, manifest)
 
 
@@ -82,16 +84,24 @@ def consent(tmp_path: Path) -> ConsentStore:
 
 
 def test_affects_ranges_versions_and_withdrawn() -> None:
-    assert affects(record("LAB-2021-0001"), dep(PY, "django", "3.2.0"))  # назва без урахування регістру
+    assert affects(
+        record("LAB-2021-0001"), dep(PY, "django", "3.2.0")
+    )  # назва без урахування регістру
     assert not affects(record("LAB-2021-0001"), dep(PY, "Django", "3.2.1"))
     assert affects(record("LAB-2022-0002"), dep(PY, "Django", "3.2.13"))
     assert not affects(record("LAB-2022-0002"), dep(PY, "Django", "3.1.9"))  # до introduced
     assert affects(record("LAB-2018-0003"), dep(PY, "requests", "2.19.0"))  # явний перелік версій
     assert not affects(record("LAB-2018-0003"), dep(PY, "requests", "2.20.0"))
     assert not affects(record("LAB-2019-0005"), dep(PY, "urllib3", "1.24.1"))  # відкликаний запис
-    assert affects(record("LAB-2021-0009"), dep(MAVEN, "org.apache.logging.log4j:log4j-core", "2.14.1"))
-    assert not affects(record("LAB-2021-0009"), dep(MAVEN, "org.apache.logging.log4j:log4j-core", "2.15.0"))
-    assert affects(record("LAB-2021-0008"), dep(GO, "golang.org/x/text", "v0.3.0"))  # «v» не заважає
+    assert affects(
+        record("LAB-2021-0009"), dep(MAVEN, "org.apache.logging.log4j:log4j-core", "2.14.1")
+    )
+    assert not affects(
+        record("LAB-2021-0009"), dep(MAVEN, "org.apache.logging.log4j:log4j-core", "2.15.0")
+    )
+    assert affects(
+        record("LAB-2021-0008"), dep(GO, "golang.org/x/text", "v0.3.0")
+    )  # «v» не заважає
     assert not affects(record("LAB-2019-0006"), dep(PY, "lodash", "4.17.4"))  # інша екосистема
     assert not affects(record("LAB-2019-0006"), dep(NPM, "lodash", None))  # без точної версії
 
@@ -102,12 +112,21 @@ def test_advisory_severity_sources() -> None:
     assert critical.severity is Severity.CRITICAL and critical.cvss_vector
     assert critical.fixed == ["3.2.14"] and "LAB-2022-0002-ALIAS" in critical.aliases
     moderate = advisory_for(record("LAB-2018-0003"), dep(PY, "requests", "2.19.0"))
-    assert moderate is not None and moderate.severity is Severity.MEDIUM and moderate.cvss_vector is None
+    assert (
+        moderate is not None
+        and moderate.severity is Severity.MEDIUM
+        and moderate.cvss_vector is None
+    )
     assert "MODERATE" in moderate.severity_source
     malicious = advisory_for(record("MAL-2024-0010"), dep(NPM, "evil-lab-pkg", "1.0.0"))
     assert malicious is not None and malicious.malicious and malicious.severity is Severity.CRITICAL
-    bare = advisory_for({"id": "LAB-1", "affected": [{"package": {"ecosystem": "PyPI", "name": "x"}}]}, dep(PY, "x", "1"))
-    assert bare is not None and bare.severity is Severity.MEDIUM  # рівня в базі немає — типово Medium
+    bare = advisory_for(
+        {"id": "LAB-1", "affected": [{"package": {"ecosystem": "PyPI", "name": "x"}}]},
+        dep(PY, "x", "1"),
+    )
+    assert (
+        bare is not None and bare.severity is Severity.MEDIUM
+    )  # рівня в базі немає — типово Medium
     assert advisory_for({"id": "../etc/passwd", "affected": []}, dep(PY, "x", "1")) is None
 
 
@@ -122,8 +141,12 @@ async def test_offline_snapshot_lookup(tmp_path: Path) -> None:
     assert snapshots["PyPI"]["records"] == "5"
     source = OfflineOsv(db)
     assert all("офлайн-знімок" in v for v in source.database_info().values())
-    result = await source.lookup([*LAB_DEPS, dep(Ecosystem.CARGO, "smallvec", "1.6.0", "Cargo.lock")])
-    found = {key[1]: sorted(a.id for a in advisories) for key, advisories in result.advisories.items()}
+    result = await source.lookup(
+        [*LAB_DEPS, dep(Ecosystem.CARGO, "smallvec", "1.6.0", "Cargo.lock")]
+    )
+    found = {
+        key[1]: sorted(a.id for a in advisories) for key, advisories in result.advisories.items()
+    }
     assert found["django"] == ["LAB-2021-0001", "LAB-2022-0002"]
     assert found["requests"] == ["LAB-2018-0003"]
     assert found["pyyaml"] == ["LAB-2020-0004"]
@@ -143,7 +166,9 @@ def test_build_index_rejects_non_zip_and_replaces_old(tmp_path: Path) -> None:
     db = tmp_path / "db.sqlite3"
     build_index(db, PY, make_archive(tmp_path / "a.zip", "PyPI"), source="test")
     only_one = [r for r in RECORDS if r["id"] == "LAB-2020-0004"]
-    assert build_index(db, PY, make_archive(tmp_path / "b.zip", "PyPI", only_one), source="test") == 1
+    assert (
+        build_index(db, PY, make_archive(tmp_path / "b.zip", "PyPI", only_one), source="test") == 1
+    )
     assert OfflineOsv.snapshots(db)["PyPI"]["records"] == "1"
     assert parse_ecosystem("pypi") is PY and parse_ecosystem("NPM") is NPM
 
@@ -174,7 +199,9 @@ async def test_online_sends_only_names_and_versions(tmp_path: Path, consent: Con
     assert "Django" not in (tmp_path / "audit.jsonl").read_text(encoding="utf-8")
     # Опис записів кешується: удруге GET-ів немає.
     before = len([r for r in stub.requests if r.method == "GET"])
-    await OnlineOsv(make_guard(tmp_path), consent, cache_dir=tmp_path / "cache", transport=stub.transport).lookup(LAB_DEPS)
+    await OnlineOsv(
+        make_guard(tmp_path), consent, cache_dir=tmp_path / "cache", transport=stub.transport
+    ).lookup(LAB_DEPS)
     assert len([r for r in stub.requests if r.method == "GET"]) == before
 
 
@@ -190,7 +217,9 @@ async def test_online_without_consent_sends_nothing(tmp_path: Path) -> None:
 
 async def test_external_client_allowlist(tmp_path: Path, consent: ConsentStore) -> None:
     stub = ExternalStub()
-    async with ExternalClient("osv", OnlineOsv.ALLOWED, make_guard(tmp_path), consent, transport=stub.transport) as client:
+    async with ExternalClient(
+        "osv", OnlineOsv.ALLOWED, make_guard(tmp_path), consent, transport=stub.transport
+    ) as client:
         with pytest.raises(ExternalRefused):
             await client.request("POST", "/v1/query", body={}, why="тест")
         with pytest.raises(ExternalRefused):
@@ -232,20 +261,29 @@ def test_consent_text_and_reconsent(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 async def test_depsdev_dates_and_paths(tmp_path: Path, consent: ConsentStore) -> None:
     stub = ExternalStub()
     client = DepsDevClient(make_guard(tmp_path), consent, transport=stub.transport)
-    deps = [dep(PY, "Django", "3.2.0"), dep(PY, "PyYAML", "5.3"), dep(Ecosystem.PACKAGIST, "monolog/monolog", "1.0.0")]
+    deps = [
+        dep(PY, "Django", "3.2.0"),
+        dep(PY, "PyYAML", "5.3"),
+        dep(Ecosystem.PACKAGIST, "monolog/monolog", "1.0.0"),
+    ]
     result = await client.lookup(deps)
     django = result.dates[deps[0].key]
     assert django.latest_version == "5.2.0" and django.used is not None
     assert is_stale(result.dates[deps[1].key])
     assert any("пропущено пакетів: 1" in limit for limit in result.limits)
-    assert DepsDevClient.path_for(dep(NPM, "@babel/core", "7.0.0")) == "/v3/systems/npm/packages/%40babel%2Fcore"
+    assert (
+        DepsDevClient.path_for(dep(NPM, "@babel/core", "7.0.0"))
+        == "/v3/systems/npm/packages/%40babel%2Fcore"
+    )
     assert {r.url.host for r in stub.requests} == {"api.deps.dev"}
     assert all(r.method == "GET" and not r.content for r in stub.requests)
 
 
 async def test_depsdev_without_consent(tmp_path: Path) -> None:
     stub = ExternalStub()
-    client = DepsDevClient(make_guard(tmp_path), ConsentStore(tmp_path / "none"), transport=stub.transport)
+    client = DepsDevClient(
+        make_guard(tmp_path), ConsentStore(tmp_path / "none"), transport=stub.transport
+    )
     with pytest.raises(ExternalRefused):
         await client.lookup([dep(PY, "Django", "3.2.0")])
     assert stub.requests == []
@@ -254,7 +292,11 @@ async def test_depsdev_without_consent(tmp_path: Path) -> None:
 def test_dates_from_package_and_staleness() -> None:
     data = {
         "versions": [
-            {"versionKey": {"version": "1.0.0"}, "publishedAt": "2019-01-01T00:00:00Z", "isDeprecated": True},
+            {
+                "versionKey": {"version": "1.0.0"},
+                "publishedAt": "2019-01-01T00:00:00Z",
+                "isDeprecated": True,
+            },
             {"versionKey": {"version": "2.0.0"}, "publishedAt": "2020-06-01T00:00:00Z"},
             {"versionKey": {"version": "broken"}, "publishedAt": "не дата"},
         ]

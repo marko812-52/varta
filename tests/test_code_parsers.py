@@ -72,7 +72,9 @@ def test_requirements_strip_credentials_from_urls() -> None:
 
 def test_pipfile_lock_poetry_lock_uv_lock() -> None:
     pipfile_lock = {
-        "_meta": {"sources": [{"name": "pypi", "url": "https://pypi.org/simple", "verify_ssl": True}]},
+        "_meta": {
+            "sources": [{"name": "pypi", "url": "https://pypi.org/simple", "verify_ssl": True}]
+        },
         "default": {"django": {"version": "==3.2.0", "hashes": ["sha256:" + "b" * 64]}},
         "develop": {"pytest": {"version": "==6.0.0", "hashes": []}},
     }
@@ -93,7 +95,8 @@ def test_pipfile_lock_poetry_lock_uv_lock() -> None:
         'version = 1\n[[package]]\nname = "pyyaml"\nversion = "5.3"\n'
         'source = { registry = "https://pypi.org/simple" }\n'
         'sdist = { url = "https://files.invalid/pyyaml-5.3.tar.gz", hash = "sha256:'
-        + "d" * 64
+        + "d"
+        * 64
         + '", upload-time = "2020-01-06T00:00:00Z" }\n'
         '[[package]]\nname = "myapp"\nversion = "0.1.0"\nsource = { editable = "." }\n'
     )
@@ -128,8 +131,16 @@ def test_package_json_and_lock_v3() -> None:
             "node_modules/lodash": {"version": "4.17.4", "integrity": "sha512-" + "A" * 86 + "=="},
             "node_modules/@scope/pkg": {"version": "1.0.0", "integrity": "sha1-" + "B" * 27 + "="},
             "node_modules/a/node_modules/lodash": {"version": "3.0.0"},
-            "node_modules/sass": {"version": "1.0.0", "hasInstallScript": True, "integrity": INTEGRITY},
-            "node_modules/old": {"version": "2.0.0", "deprecated": "use new", "integrity": INTEGRITY},
+            "node_modules/sass": {
+                "version": "1.0.0",
+                "hasInstallScript": True,
+                "integrity": INTEGRITY,
+            },
+            "node_modules/old": {
+                "version": "2.0.0",
+                "deprecated": "use new",
+                "integrity": INTEGRITY,
+            },
             "node_modules/linked": {"link": True, "resolved": "../linked"},
         },
     }
@@ -179,7 +190,8 @@ def test_yarn_lock_v1_and_pnpm_lock() -> None:
 
 def test_npmrc_registry_and_tls() -> None:
     manifest = parsers_js.parse_npmrc(
-        "registry=http://npm.invalid/\nstrict-ssl=false\n//npm.invalid/:_authToken=${NPM_TOKEN}\n", ".npmrc"
+        "registry=http://npm.invalid/\nstrict-ssl=false\n//npm.invalid/:_authToken=${NPM_TOKEN}\n",
+        ".npmrc",
     )
     assert any(r.url.startswith("http://") for r in manifest.registries)
     assert any(r.insecure_tls for r in manifest.registries)
@@ -342,7 +354,9 @@ def test_inventory_prefers_lock_and_reports_missing_locks(tmp_path: Path) -> Non
     _write(
         tmp_path,
         "web/package-lock.json",
-        json.dumps({"lockfileVersion": 3, "packages": {"node_modules/lodash": {"version": "4.17.4"}}}),
+        json.dumps(
+            {"lockfileVersion": 3, "packages": {"node_modules/lodash": {"version": "4.17.4"}}}
+        ),
     )
     _write(tmp_path, "svc/go.mod", "module x\n\nrequire golang.org/x/text v0.3.0\n")
     _write(tmp_path, "broken/package-lock.json", "{not json")

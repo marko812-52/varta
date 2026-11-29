@@ -89,7 +89,9 @@ def build_index(
                 continue
             total += info.file_size
             if total > MAX_TOTAL_UNCOMPRESSED:
-                raise SnapshotError("архів завеликий після розпакування — схоже на пошкоджений файл")
+                raise SnapshotError(
+                    "архів завеликий після розпакування — схоже на пошкоджений файл"
+                )
             try:
                 record = json.loads(zf.read(info))
             except (ValueError, zipfile.BadZipFile, zlib.error):

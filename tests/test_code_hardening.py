@@ -105,7 +105,9 @@ def _evil(tmp: Path, name: str) -> str:
     markers.mkdir(exist_ok=True)
     script = tmp / "bin" / f"evil-{name}"
     script.parent.mkdir(exist_ok=True)
-    script.write_text(f"#!/bin/sh\n: > '{(markers / name).as_posix()}'\nexit 0\n", encoding="utf-8", newline="\n")
+    script.write_text(
+        f"#!/bin/sh\n: > '{(markers / name).as_posix()}'\nexit 0\n", encoding="utf-8", newline="\n"
+    )
     script.chmod(0o755)
     return script.as_posix()
 
@@ -118,7 +120,13 @@ def _armed_repo(tmp: Path) -> Path:
     (root / ".gitattributes").write_text("* diff=evil filter=evil\n", encoding="utf-8")
     hooks = tmp / "hooks"
     hooks.mkdir()
-    for hook in ("pre-commit", "post-checkout", "post-index-change", "reference-transaction", "fsmonitor-watchman"):
+    for hook in (
+        "pre-commit",
+        "post-checkout",
+        "post-index-change",
+        "reference-transaction",
+        "fsmonitor-watchman",
+    ):
         shutil.copy(_evil(tmp, f"hook-{hook}"), hooks / hook)
     plain_git(root, "add", "-A")
     plain_git(root, "commit", "-qm", "1")
@@ -147,10 +155,17 @@ def _armed_repo(tmp: Path) -> Path:
     # Підписаний коміт (фальшивий підпис): з log.showSignature=true git викликав би gpg.program.
     raw = plain_git(root, "cat-file", "commit", "HEAD")
     head, _, message = raw.partition("\n\n")
-    signed = head + "\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEzBAABCAAdFiEE\n -----END PGP SIGNATURE-----\n\n" + message
+    signed = (
+        head
+        + "\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEzBAABCAAdFiEE\n -----END PGP SIGNATURE-----\n\n"
+        + message
+    )
     proc = subprocess.run(  # noqa: S603
         [GIT or "git", "-C", str(root), "hash-object", "-t", "commit", "-w", "--stdin"],
-        input=signed.encode(), capture_output=True, check=True, env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1"},
+        input=signed.encode(),
+        capture_output=True,
+        check=True,
+        env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1"},
     )  # fmt: skip — байти, а не текст: Windows у текстовому режимі замінив би LF на CRLF
     plain_git(root, "update-ref", "refs/heads/main", proc.stdout.decode().strip())
     return root
@@ -181,7 +196,9 @@ async def test_malicious_repo_runs_nothing(settings: Settings, tmp_path: Path) -
     assert "app.py" in gitmod.tracked_files(root)
     gitmod.ignored(root, ["app.py", ".env"])
     assert gitmod.added_paths(root, max_commits=10)
-    added = list(gitmod.added_lines(root, max_commits=10, stop=lambda: None, stats=gitmod.HistoryStats()))
+    added = list(
+        gitmod.added_lines(root, max_commits=10, stop=lambda: None, stats=gitmod.HistoryStats())
+    )
     assert any(a.path == "app.py" for a in added)
     # І повна перевірка папки з історією.
     report = await Scanner(settings).run(
@@ -223,7 +240,9 @@ def test_partial_clone_lazy_fetch_is_blocked(tmp_path: Path) -> None:
     assert _markers(tmp_path) == set()
 
 
-def test_git_binary_never_from_cwd_or_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_git_binary_never_from_cwd_or_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     project = tmp_path / "project"
     project.mkdir()
     fake_dir = tmp_path / "fake-bin"
@@ -235,14 +254,18 @@ def test_git_binary_never_from_cwd_or_project(tmp_path: Path, monkeypatch: pytes
     monkeypatch.chdir(project)
     # PATH: відносний запис, сама поточна тека абсолютним шляхом, тека проєкту — усе має бути пропущено.
     monkeypatch.setenv("PATH", os.pathsep.join([".", "", str(project), str(fake_dir)]))
-    assert gitmod.git_binary(avoid=project) == str(fake_dir / ("git.exe" if sys.platform == "win32" else "git"))
+    assert gitmod.git_binary(avoid=project) == str(
+        fake_dir / ("git.exe" if sys.platform == "win32" else "git")
+    )
     monkeypatch.setenv("PATH", os.pathsep.join([".", str(project)]))
     assert gitmod.git_binary(avoid=project) is None
     with pytest.raises(gitmod.GitUnavailable):
         gitmod.run_git(project, ["rev-parse", "--git-dir"])
 
 
-def test_git_env_blocks_network_and_global_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_git_env_blocks_network_and_global_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("GIT_DIR", str(tmp_path / "elsewhere"))
     monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
     monkeypatch.setenv("GIT_SSH_COMMAND", "evil")
@@ -295,7 +318,18 @@ def _leak_project(tmp_path: Path) -> tuple[Path, list[str]]:
     """Навчальний проєкт з lab/ плюс секрети в місцях, де вони могли б «протекти» іншим шляхом."""
     root = tmp_path / "leaky-project"
     values: Synthetic = generate(root, with_git=GIT is not None)
-    names = ("req", "npm_git", "registry", "auth", "yaml", "json", "toml", "bare", "port_l", "port_r")
+    names = (
+        "req",
+        "npm_git",
+        "registry",
+        "auth",
+        "yaml",
+        "json",
+        "toml",
+        "bare",
+        "port_l",
+        "port_r",
+    )
     extra = {name: rnd() for name in names}
     sha = "a" * 40
     (root / "requirements-private.txt").write_text(
@@ -307,7 +341,14 @@ def _leak_project(tmp_path: Path) -> tuple[Path, list[str]]:
     )
     (root / "web").mkdir()
     (root / "web" / "package.json").write_text(
-        json.dumps({"name": "web", "dependencies": {"priv": f"git+https://u:{extra['npm_git']}@github.com/a/b.git#{sha}"}}),
+        json.dumps(
+            {
+                "name": "web",
+                "dependencies": {
+                    "priv": f"git+https://u:{extra['npm_git']}@github.com/a/b.git#{sha}"
+                },
+            }
+        ),
         encoding="utf-8",
     )
     (root / "web" / ".npmrc").write_text(
@@ -319,8 +360,12 @@ def _leak_project(tmp_path: Path) -> tuple[Path, list[str]]:
     (root / "web" / "pnpm-lock.yaml").write_text(
         f"lockfileVersion: '6.0'\npackages:\n  token: [{extra['yaml']}\n  : : :\n", encoding="utf-8"
     )
-    (root / "web" / "package-lock.json").write_text('{"packages": {"x": "' + extra["json"] + '", ', encoding="utf-8")
-    (root / "poetry.lock").write_text(f'[[package]]\nname = "x"\nversion = {extra["toml"]}\n', encoding="utf-8")
+    (root / "web" / "package-lock.json").write_text(
+        '{"packages": {"x": "' + extra["json"] + '", ', encoding="utf-8"
+    )
+    (root / "poetry.lock").write_text(
+        f'[[package]]\nname = "x"\nversion = {extra["toml"]}\n', encoding="utf-8"
+    )
     secrets_list = [
         values.github_ok, values.github_bad, values.aws_id, values.aws_secret, values.stripe_test,
         values.slack_webhook, values.db_password, values.generic_secret, values.history_token,
@@ -350,7 +395,9 @@ def _assert_no_leak(texts: dict[str, str], secrets_list: list[str]) -> None:
     for value in secrets_list:
         for variant in _variants(value):
             for where, text in texts.items():
-                assert variant not in text, f"значення секрету (чи його кодування) знайдено в {where}"
+                assert variant not in text, (
+                    f"значення секрету (чи його кодування) знайдено в {where}"
+                )
 
 
 @needs_git
@@ -363,7 +410,10 @@ def test_secret_values_never_leave_the_scanner(
     work = tmp_path / "work"
     work.mkdir()
     settings = Settings(
-        reports_dir=work / "reports", data_dir=work / "data", key_dir=work / "profile", permits_dir=work / "permits"
+        reports_dir=work / "reports",
+        data_dir=work / "data",
+        key_dir=work / "profile",
+        permits_dir=work / "permits",
     )
     build_snapshot(settings.osv_db, tmp_path / "zips")
     caplog.set_level(logging.DEBUG)
@@ -383,7 +433,9 @@ def test_secret_values_never_leave_the_scanner(
     store = ConsentStore(settings.data_dir)
     store.grant("osv", via="test")
     stub = ExternalStub()
-    plan = Planner(settings).build(ScanRequest(targets=[str(root)], kind=TargetKind.CODE, vulns="online"))
+    plan = Planner(settings).build(
+        ScanRequest(targets=[str(root)], kind=TargetKind.CODE, vulns="online")
+    )
     report = asyncio.run(Scanner(settings, external_transport=stub.transport).run(plan))
     assert stub.requests, "онлайн-шлях мав надіслати запити до заглушки"
     # (в) розмова: відповідь після скану.
@@ -404,7 +456,11 @@ def test_secret_values_never_leave_the_scanner(
     tmp_root = Path(tempfile.gettempdir())
     for path in tmp_root.glob("*"):
         try:
-            if path.is_file() and path.stat().st_mtime >= started and path.stat().st_size < 5_000_000:
+            if (
+                path.is_file()
+                and path.stat().st_mtime >= started
+                and path.stat().st_size < 5_000_000
+            ):
                 texts[str(path)] = path.read_bytes().decode("utf-8", errors="replace")
         except OSError:
             continue
@@ -417,7 +473,10 @@ def test_secret_values_never_leave_the_scanner(
 
 
 async def test_exception_messages_are_masked(
-    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Збій перевірки з секретом у тексті винятку: у звіті й журналі лише ‹приховано›."""
     token = github_token()
@@ -433,7 +492,9 @@ async def test_exception_messages_are_masked(
     monkeypatch.setattr(DependencyHygieneCheck, "run", boom)
     caplog.set_level(logging.DEBUG)
     report = await Scanner(settings).run(
-        Planner(settings).build(ScanRequest(targets=[str(project)], kind=TargetKind.CODE, vulns="off"))
+        Planner(settings).build(
+            ScanRequest(targets=[str(project)], kind=TargetKind.CODE, vulns="off")
+        )
     )
     failed = [r for r in report.checks if r.status is CheckStatus.ERROR]
     assert failed and all(token not in (r.error or "") for r in failed)
@@ -447,7 +508,9 @@ def test_mask_secrets_rules() -> None:
     text = f"tok {token} url postgres://app:{password}@db.local/x key={rnd()} uuid ok"
     masked = mask_secrets(text)
     assert token not in masked and password not in masked and masked.count(MASK) >= 3
-    assert mask_secrets("звичайний текст 1.2.3 без секретів") == "звичайний текст 1.2.3 без секретів"
+    assert (
+        mask_secrets("звичайний текст 1.2.3 без секретів") == "звичайний текст 1.2.3 без секретів"
+    )
     started = time.perf_counter()
     mask_secrets("a" * 200_000 + "password=" + "b" * 100_000)
     assert time.perf_counter() - started < 2.0
@@ -461,7 +524,9 @@ def test_fingerprint_key_lives_in_profile(tmp_path: Path, monkeypatch: pytest.Mo
     settings = Settings()
     assert settings.key_dir == tmp_path / "home"
     monkeypatch.delenv("SEC_AUDITOR_HOME")
-    monkeypatch.setattr("sec_auditor.paths.user_data_dir", lambda: tmp_path / "AppData" / "sec-auditor")
+    monkeypatch.setattr(
+        "sec_auditor.paths.user_data_dir", lambda: tmp_path / "AppData" / "sec-auditor"
+    )
     assert Settings().key_dir == tmp_path / "AppData" / "sec-auditor"  # ніколи не поточна тека
     first = Fingerprinter.for_dir(tmp_path / "a")
     second = Fingerprinter.for_dir(tmp_path / "b")
@@ -471,16 +536,24 @@ def test_fingerprint_key_lives_in_profile(tmp_path: Path, monkeypatch: pytest.Mo
 # --- 3. лише читання ----------------------------------------------------------------------------------
 
 
-def test_outputs_inside_scanned_folder_are_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_outputs_inside_scanned_folder_are_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     project = tmp_path / "project"
     (project / "src").mkdir(parents=True)
     (project / "requirements.txt").write_text("flask==3.0.0\n", encoding="utf-8")
-    inside = Settings(reports_dir=project / "reports", data_dir=project / "data", key_dir=tmp_path / "k")
+    inside = Settings(
+        reports_dir=project / "reports", data_dir=project / "data", key_dir=tmp_path / "k"
+    )
     assert clashes(inside, project)
     with pytest.raises(PlanError, match="лише читанням"):
-        Planner(inside).build(ScanRequest(targets=[str(project)], kind=TargetKind.CODE, vulns="off"))
+        Planner(inside).build(
+            ScanRequest(targets=[str(project)], kind=TargetKind.CODE, vulns="off")
+        )
     # Регістр і «..» на Windows не допомагають обійти перевірку.
-    tricky = Settings(reports_dir=Path(str(project).upper()) / "src" / ".." / "out", key_dir=tmp_path / "k")
+    tricky = Settings(
+        reports_dir=Path(str(project).upper()) / "src" / ".." / "out", key_dir=tmp_path / "k"
+    )
     if sys.platform == "win32":
         assert clashes(tricky, project)
     moved, notes = relocated(inside, [project], explicit=set())
@@ -489,7 +562,9 @@ def test_outputs_inside_scanned_folder_are_refused(tmp_path: Path, monkeypatch: 
     assert clashes(kept, project)  # явно вказане --out не переносимо — планувальник відмовить
 
 
-def test_cli_from_project_folder_writes_outside(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cli_from_project_folder_writes_outside(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     project = tmp_path / "project"
     project.mkdir()
     (project / "requirements.txt").write_text("flask==3.0.0\n", encoding="utf-8")
@@ -498,7 +573,9 @@ def test_cli_from_project_folder_writes_outside(tmp_path: Path, monkeypatch: pyt
     monkeypatch.chdir(project)
     monkeypatch.setattr("sec_auditor.cli.REPORTS_DIR", Path("reports"))
     monkeypatch.setattr("sec_auditor.cli.DATA_DIR", Path("data"))
-    result = cli.invoke(app, ["code", ".", "--no-vulns"], env={"SEC_AUDITOR_HOME": str(home), "COLUMNS": "200"})
+    result = cli.invoke(
+        app, ["code", ".", "--no-vulns"], env={"SEC_AUDITOR_HOME": str(home), "COLUMNS": "200"}
+    )
     assert result.exit_code in (0, 1), result.output
     assert "поза папкою проєкту" in result.output
     assert tree_digest(project) == before, "звіт чи кеш з'явилися в папці проєкту"
@@ -511,10 +588,22 @@ async def test_project_code_is_never_executed(settings: Settings, tmp_path: Path
     project.mkdir()
     marker = tmp_path / "executed"
     py = f"open({str(marker)!r}, 'w').close()\n"
-    for name in ("setup.py", "conftest.py", "manage.py", "__init__.py", "sitecustomize.py", "noxfile.py"):
+    for name in (
+        "setup.py",
+        "conftest.py",
+        "manage.py",
+        "__init__.py",
+        "sitecustomize.py",
+        "noxfile.py",
+    ):
         (project / name).write_text(py, encoding="utf-8")
     (project / "package.json").write_text(
-        json.dumps({"name": "x", "scripts": {"preinstall": f"node -e \"{py}\"", "postinstall": "touch executed"}}),
+        json.dumps(
+            {
+                "name": "x",
+                "scripts": {"preinstall": f'node -e "{py}"', "postinstall": "touch executed"},
+            }
+        ),
         encoding="utf-8",
     )
     (project / "Makefile").write_text("all:\n\ttouch executed\n", encoding="utf-8")
@@ -535,13 +624,19 @@ async def test_project_code_is_never_executed(settings: Settings, tmp_path: Path
     before = tree_digest(project)
     scanner = Scanner(settings)
     report = await scanner.run(
-        Planner(settings).build(ScanRequest(targets=[str(project)], kind=TargetKind.CODE, vulns="off"))
+        Planner(settings).build(
+            ScanRequest(targets=[str(project)], kind=TargetKind.CODE, vulns="off")
+        )
     )
     assert report.checks
     assert not marker.exists()
     assert not (tmp_path / "escaped.txt").exists() and not (tmp_path / "escaped-tar.txt").exists()
     assert tree_digest(project) == before
-    components: list[dict[str, Any]] = [c for sbom in scanner.sboms for c in sbom.get("components", [])]  # type: ignore[attr-defined]
+    components: list[dict[str, Any]] = [
+        c
+        for sbom in scanner.sboms
+        for c in sbom.get("components", [])  # type: ignore[attr-defined]
+    ]
     names = {c.get("name") for c in components}
     assert "django" not in names, "вміст архіву не повинен ставати частиною складу проєкту"
 
@@ -556,8 +651,12 @@ def _code_project(tmp_path: Path) -> Path:
     return project
 
 
-async def _scan(settings: Settings, project: Path, transport: httpx.AsyncBaseTransport) -> ScanReport:
-    plan = Planner(settings).build(ScanRequest(targets=[str(project)], kind=TargetKind.CODE, vulns="online"))
+async def _scan(
+    settings: Settings, project: Path, transport: httpx.AsyncBaseTransport
+) -> ScanReport:
+    plan = Planner(settings).build(
+        ScanRequest(targets=[str(project)], kind=TargetKind.CODE, vulns="online")
+    )
     return await Scanner(settings, external_transport=transport).run(plan)
 
 
@@ -583,20 +682,31 @@ async def test_osv_incomplete_or_huge_response_is_error(settings: Settings, tmp_
     def short(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"results": [{}]})  # два пакети — одна відповідь
 
-    assert _vulns_result(await _scan(settings, project, httpx.MockTransport(short))).status is CheckStatus.ERROR
+    assert (
+        _vulns_result(await _scan(settings, project, httpx.MockTransport(short))).status
+        is CheckStatus.ERROR
+    )
 
     def huge(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=b"{" + b" " * (MAX_RESPONSE_BYTES + 10) + b"}")
 
-    assert _vulns_result(await _scan(settings, project, httpx.MockTransport(huge))).status is CheckStatus.ERROR
+    assert (
+        _vulns_result(await _scan(settings, project, httpx.MockTransport(huge))).status
+        is CheckStatus.ERROR
+    )
 
     def not_json(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=b"<html>")
 
-    assert _vulns_result(await _scan(settings, project, httpx.MockTransport(not_json))).status is CheckStatus.ERROR
+    assert (
+        _vulns_result(await _scan(settings, project, httpx.MockTransport(not_json))).status
+        is CheckStatus.ERROR
+    )
 
 
-async def test_osv_connect_error_is_retried_then_succeeds(settings: Settings, tmp_path: Path) -> None:
+async def test_osv_connect_error_is_retried_then_succeeds(
+    settings: Settings, tmp_path: Path
+) -> None:
     project = _code_project(tmp_path)
     ConsentStore(settings.data_dir).grant("osv", via="test")
     stub = ExternalStub()
@@ -613,8 +723,11 @@ async def test_osv_connect_error_is_retried_then_succeeds(settings: Settings, tm
     assert calls[0] == calls[1] == "/v1/querybatch"
 
 
-async def test_external_client_refuses_without_consent_and_other_hosts(settings: Settings, tmp_path: Path) -> None:
+async def test_external_client_refuses_without_consent_and_other_hosts(
+    settings: Settings, tmp_path: Path
+) -> None:
     sent: list[httpx.Request] = []
+
     def record(request: httpx.Request) -> httpx.Response:
         sent.append(request)
         return httpx.Response(200, json={})
@@ -624,7 +737,9 @@ async def test_external_client_refuses_without_consent_and_other_hosts(settings:
 
     guard = make_guard(tmp_path)
     store = ConsentStore(settings.data_dir)
-    async with ExternalClient("osv", OnlineOsv.ALLOWED, guard, store, transport=transport) as client:
+    async with ExternalClient(
+        "osv", OnlineOsv.ALLOWED, guard, store, transport=transport
+    ) as client:
         assert client._client.trust_env is False
         with pytest.raises(ExternalRefused):
             await client.request("POST", "/v1/querybatch", body={"queries": []}, why="t")
@@ -645,7 +760,10 @@ async def test_osv_sends_only_name_version_ecosystem(settings: Settings, tmp_pat
     queries = [q for b in stub.bodies if isinstance(b, dict) for q in b.get("queries", [])]
     assert queries
     for query in queries:
-        assert set(query) == {"package", "version"} and set(query["package"]) == {"name", "ecosystem"}
+        assert set(query) == {"package", "version"} and set(query["package"]) == {
+            "name",
+            "ecosystem",
+        }
     sent = json.dumps(stub.bodies) + " ".join(str(r.url) for r in stub.requests)
     for private in (str(root), root.name, "settings.py", "registry.example", values.db_password):
         assert private not in sent
@@ -656,7 +774,9 @@ async def test_osv_sends_only_name_version_ecosystem(settings: Settings, tmp_pat
             check_query(bad)
 
 
-def test_no_request_without_consent_from_any_entry_point(settings: Settings, tmp_path: Path) -> None:
+def test_no_request_without_consent_from_any_entry_point(
+    settings: Settings, tmp_path: Path
+) -> None:
     """CLI (людина відмовилась), розмова, телефон — жоден шлях не надсилає запиту без згоди."""
     project = _code_project(tmp_path)
     stub = ExternalStub()
@@ -673,7 +793,15 @@ def test_no_request_without_consent_from_any_entry_point(settings: Settings, tmp
         mp.setattr(runner_mod.Scanner, "__init__", patched)
         result = cli.invoke(
             app,
-            ["code", str(project), "--online", "-o", str(settings.reports_dir), "--data", str(settings.data_dir)],
+            [
+                "code",
+                str(project),
+                "--online",
+                "-o",
+                str(settings.reports_dir),
+                "--data",
+                str(settings.data_dir),
+            ],
             input="n\nn\n",
             env={"COLUMNS": "200"},
         )

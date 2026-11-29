@@ -57,7 +57,9 @@ def fake_jwt() -> str:
     def part(data: dict[str, str]) -> str:
         return base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("=")
 
-    return f"{part({'alg': 'HS256', 'typ': 'JWT'})}.{part({'sub': rnd(12)})}.{rnd(43, ALNUM + '-_')}"
+    return (
+        f"{part({'alg': 'HS256', 'typ': 'JWT'})}.{part({'sub': rnd(12)})}.{rnd(43, ALNUM + '-_')}"
+    )
 
 
 FORMATS: list[tuple[str, str]] = [
@@ -68,14 +70,26 @@ FORMATS: list[tuple[str, str]] = [
     ("SEC-GOOGLE-API-KEY", "key=AI" + "za" + rnd(35)),
     ("SEC-GOOGLE-OAUTH", "client_secret=GOC" + "SPX-" + rnd(28)),
     ("SEC-SLACK-TOKEN", "slack = xo" + "xb-" + rnd(11, string.digits) + "-" + rnd(24)),
-    ("SEC-SLACK-WEBHOOK", "hook = https://hooks.sl" + "ack.com/services/T" + rnd(9, "ABCDEFGHJK0123") + "/B" + rnd(9, "ABCDEFGHJK0123") + "/" + rnd(24)),
+    (
+        "SEC-SLACK-WEBHOOK",
+        "hook = https://hooks.sl"
+        + "ack.com/services/T"
+        + rnd(9, "ABCDEFGHJK0123")
+        + "/B"
+        + rnd(9, "ABCDEFGHJK0123")
+        + "/"
+        + rnd(24),
+    ),
     ("SEC-STRIPE-LIVE", "stripe = sk" + "_live_" + rnd(30)),
     ("SEC-STRIPE-TEST", "stripe = sk" + "_test_" + rnd(30)),
     ("SEC-NPM-TOKEN", "//registry.npmjs.org/:_authToken=np" + "m_" + rnd(36)),
     ("SEC-PYPI-TOKEN", "password = py" + "pi-AgEIcHlwaS5vcmc" + rnd(60, ALNUM + "-_")),
     ("SEC-TELEGRAM-BOT", "bot = " + rnd(9, string.digits) + ":A" + "A" + rnd(33)),
     ("SEC-JWT", "auth = " + fake_jwt()),
-    ("SEC-URL-PASSWORD", "DATABASE_URL=postgres://shop:" + rnd(16) + "@db.internal.invalid:5432/shop"),
+    (
+        "SEC-URL-PASSWORD",
+        "DATABASE_URL=postgres://shop:" + rnd(16) + "@db.internal.invalid:5432/shop",
+    ),
 ]
 
 
@@ -86,7 +100,10 @@ def test_known_formats(code: str, line: str) -> None:
 
 
 def test_private_key_block() -> None:
-    begin, end = "-----BEGIN " + "OPENSSH PRIVATE KEY-----", "-----END " + "OPENSSH PRIVATE KEY-----"
+    begin, end = (
+        "-----BEGIN " + "OPENSSH PRIVATE KEY-----",
+        "-----END " + "OPENSSH PRIVATE KEY-----",
+    )
     body = "\n".join(rnd(70, ALNUM + "+/") for _ in range(6))
     hits = scan(f"{begin}\n{body}\n{end}\n", "deploy/id_ed25519")
     assert codes(hits) == {"SEC-PRIVATE-KEY"}
@@ -153,7 +170,9 @@ def test_github_all_prefixes_good_and_broken_checksum(prefix: str) -> None:
 def test_github_fine_grained_is_detected_without_checksum() -> None:
     token = "github" + "_pat_" + rnd(22) + "_" + rnd(59)
     hits = scan(f"token: {token}\n", "ci.yml")
-    assert [(h.detector.id, h.validated, h.checksum_failed) for h in hits] == [("github_fine_grained", False, False)]
+    assert [(h.detector.id, h.validated, h.checksum_failed) for h in hits] == [
+        ("github_fine_grained", False, False)
+    ]
 
 
 @pytest.mark.parametrize(
@@ -171,7 +190,9 @@ def test_github_legacy_40_hex_tokens_are_not_lost(template: str) -> None:
     value = rnd(40, HEX)
     hits = scan(template.format(v=value) + "\n", "config.txt")
     assert len(hits) == 1, hits
-    assert hits[0].detector.code == "SEC-GITHUB-TOKEN" and hits[0].detector.id.startswith("github_legacy")
+    assert hits[0].detector.code == "SEC-GITHUB-TOKEN" and hits[0].detector.id.startswith(
+        "github_legacy"
+    )
     assert not hits[0].validated and hits[0].length == 40
 
 
@@ -298,7 +319,15 @@ def test_fingerprint_never_contains_value(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("name", "sensitive"),
-    [(".env", True), (".env.production", True), (".env.example", False), ("id_rsa", True), ("server.key", True), ("credentials.json", True), ("settings.py", False)],
+    [
+        (".env", True),
+        (".env.production", True),
+        (".env.example", False),
+        ("id_rsa", True),
+        ("server.key", True),
+        ("credentials.json", True),
+        ("settings.py", False),
+    ],
 )
 def test_sensitive_label(name: str, sensitive: bool) -> None:
     assert (sensitive_label(name) is not None) is sensitive
@@ -369,3 +398,14 @@ def test_git_is_read_only(lab_project) -> None:  # type: ignore[no-untyped-def]
     git.added_paths(root, max_commits=100)
     git.tracked_files(root)
     assert snapshot() == before
+
+
+def test_our_own_mask_marker_is_a_placeholder() -> None:
+    # Регресія з реального прогону: папка зі звітами sec-auditor містить рядки на кшталт
+    # «POSTGRES_PASSWORD: ‹приховано›» — це наш маркер маскування, а не пароль.
+    from sec_auditor.code.redact import MASK
+
+    stats = ScanStats()
+    hits = scan(f"POSTGRES_PASSWORD: {MASK}\nDB_PASSWORD = '{MASK}'\n", "report.html", stats)
+    assert hits == []
+    assert stats.skipped.get("placeholder") == 2, stats.skipped

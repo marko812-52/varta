@@ -74,7 +74,9 @@ class ExternalClient:
 
     def check(self, method: str, path: str) -> None:
         if not any(m == method and p.fullmatch(path) for m, p in self.allowed):
-            raise ExternalRefused(f"{self.service.name}: {method} {path} не дозволено цьому клієнту")
+            raise ExternalRefused(
+                f"{self.service.name}: {method} {path} не дозволено цьому клієнту"
+            )
 
     async def request(
         self,
@@ -143,24 +145,32 @@ class ExternalClient:
                 guard.breaker.record(host, False, time.monotonic() - started)
                 guard.audit.record("external_response", request=request_id, outcome="too_large")
                 raise NetworkError(
-                    "protocol", f"{name}: відповідь більша за {MAX_RESPONSE_BYTES // 10**6} МБ — обірвано", request_id
+                    "protocol",
+                    f"{name}: відповідь більша за {MAX_RESPONSE_BYTES // 10**6} МБ — обірвано",
+                    request_id,
                 ) from None
             except httpx.HTTPError as exc:
                 guard.breaker.record(host, False, time.monotonic() - started)
-                guard.audit.record("external_response", request=request_id, outcome=type(exc).__name__)
+                guard.audit.record(
+                    "external_response", request=request_id, outcome=type(exc).__name__
+                )
                 raise _Retryable(
                     NetworkError("connect", f"{name} недоступний: {type(exc).__name__}", request_id)
                 ) from None
         self.requests += 1
         guard.breaker.record(host, status < 500, time.monotonic() - started)
-        guard.audit.record("external_response", request=request_id, status=status, bytes=len(content))
+        guard.audit.record(
+            "external_response", request=request_id, status=status, bytes=len(content)
+        )
         if status == 404:
             return {}
         if status == 429 or status >= 500:
             pause = 10.0 if status == 429 else 0.0
             if status == 429:
                 guard.limiter.pause(host, pause)
-            raise _Retryable(NetworkError("protocol", f"{name} відповів {status}", request_id), pause)
+            raise _Retryable(
+                NetworkError("protocol", f"{name} відповів {status}", request_id), pause
+            )
         if status != 200:
             raise NetworkError("protocol", f"{name} відповів {status}", request_id)
         try:

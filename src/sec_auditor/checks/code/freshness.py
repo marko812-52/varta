@@ -81,13 +81,24 @@ class FreshnessCheck(Check):
             ctx.add(
                 "CODE-DEP-OLD-VERSIONS",
                 location=manifest,
-                evidence=[file_evidence(manifest, "дати завантаження версій з lock-файлу: " + ", ".join(old[:8]))],
-                params={"count": len(old), "packages": ", ".join(old[:8]) + (" …" if len(old) > 8 else "")},
+                evidence=[
+                    file_evidence(
+                        manifest, "дати завантаження версій з lock-файлу: " + ", ".join(old[:8])
+                    )
+                ],
+                params={
+                    "count": len(old),
+                    "packages": ", ".join(old[:8]) + (" …" if len(old) > 8 else ""),
+                },
             )
         if online and result.unknown:
-            ctx.limit(f"deps.dev не повернув дат релізів для пакетів: {result.unknown} — їхню давність не перевірено")
+            ctx.limit(
+                f"deps.dev не повернув дат релізів для пакетів: {result.unknown} — їхню давність не перевірено"
+            )
         if online and stale == 0 and result.checked:
-            ctx.ok(f"Усі {result.checked} перевірених прямих залежностей мали релізи за останні два роки")
+            ctx.ok(
+                f"Усі {result.checked} перевірених прямих залежностей мали релізи за останні два роки"
+            )
         if not online:
             ctx.limit(
                 "Офлайн видно лише дату ВАШОЇ версії (з uv.lock), а не останньої. Точніше — зі "

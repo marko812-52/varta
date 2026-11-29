@@ -32,7 +32,9 @@ from typing import Any
 from sec_auditor.sast.common import Hit, snippet
 from sec_auditor.sast.rules import Rule
 
-MAX_SOURCE = 1_000_000  # мініфіковані «простирадла» сюди не потрапляють (їх пропускаємо як згенеровані)
+MAX_SOURCE = (
+    1_000_000  # мініфіковані «простирадла» сюди не потрапляють (їх пропускаємо як згенеровані)
+)
 MAX_ARG = 600
 
 SUFFIX_LANGUAGE = {
@@ -52,13 +54,23 @@ SOURCES = {
         r"|\bdocument\.(?:URL|documentURI|referrer|cookie|location)\b|\bwindow\.name\b"
         r"|\bnew\s+URLSearchParams\b|\bprocess\.argv\b|\bevent\.data\b|\bsearchParams\.get\("
     ),
-    "php": re.compile(r"\$_(?:GET|POST|REQUEST|COOKIE|FILES|SERVER)\b|\bfile_get_contents\(\s*['\"]php://input"),
-    "java": re.compile(r"\.getParameter(?:Values)?\(|\.getQueryString\(|\.getHeader\(|@RequestParam\b|@PathVariable\b|@RequestBody\b"),
-    "go": re.compile(r"\.URL\.Query\(\)|\.FormValue\(|\.PostFormValue\(|\bmux\.Vars\(|\.Param\(|\.Query\(\s*\""),
-    "csharp": re.compile(r"\bRequest\.(?:Query|Form|QueryString|Params|Cookies|Headers)\b|\[From(?:Query|Body|Route|Form)\]"),
+    "php": re.compile(
+        r"\$_(?:GET|POST|REQUEST|COOKIE|FILES|SERVER)\b|\bfile_get_contents\(\s*['\"]php://input"
+    ),
+    "java": re.compile(
+        r"\.getParameter(?:Values)?\(|\.getQueryString\(|\.getHeader\(|@RequestParam\b|@PathVariable\b|@RequestBody\b"
+    ),
+    "go": re.compile(
+        r"\.URL\.Query\(\)|\.FormValue\(|\.PostFormValue\(|\bmux\.Vars\(|\.Param\(|\.Query\(\s*\""
+    ),
+    "csharp": re.compile(
+        r"\bRequest\.(?:Query|Form|QueryString|Params|Cookies|Headers)\b|\[From(?:Query|Body|Route|Form)\]"
+    ),
 }
 ASSIGN = {
-    "javascript": re.compile(r"\b(?:const|let|var)\s+([A-Za-z_$][\w$]{0,60})\s*(?::\s*[\w<>\[\]|]{1,40}\s*)?=\s*([^;\n]{1,300})"),
+    "javascript": re.compile(
+        r"\b(?:const|let|var)\s+([A-Za-z_$][\w$]{0,60})\s*(?::\s*[\w<>\[\]|]{1,40}\s*)?=\s*([^;\n]{1,300})"
+    ),
     "php": re.compile(r"(\$[A-Za-z_]\w{0,60})\s*=\s*([^;\n]{1,300})"),
     "java": re.compile(r"\b([A-Za-z_]\w{0,60})\s*=\s*([^;\n]{1,300})"),
     "go": re.compile(r"\b([A-Za-z_]\w{0,60})(?:\s*,\s*\w{1,60})?\s*:?=\s*([^;\n]{1,300})"),
@@ -66,9 +78,25 @@ ASSIGN = {
 }
 DESTRUCTURE = re.compile(r"\b(?:const|let|var)\s*\{([^}]{1,300})\}\s*=\s*([^;\n]{1,200})")
 # Обидва варіанти параметра: JS `(req, res)` і Java/Spring `@RequestParam String name`.
-ANNOTATED_PARAM = re.compile(r"@(?:RequestParam|PathVariable|RequestBody)(?:\([^)]{0,100}\))?\s+(?:final\s+)?[\w<>\[\],.? ]{1,60}?\s+(\w{1,60})\s*[,)]")
+ANNOTATED_PARAM = re.compile(
+    r"@(?:RequestParam|PathVariable|RequestBody)(?:\([^)]{0,100}\))?\s+(?:final\s+)?[\w<>\[\],.? ]{1,60}?\s+(\w{1,60})\s*[,)]"
+)
 _REGEX_PREV = set("(,=:[!&|?{};+-*%<>~^") | {""}
-_REGEX_KEYWORDS = ("return", "typeof", "case", "in", "of", "delete", "void", "throw", "new", "else", "do", "yield", "await")
+_REGEX_KEYWORDS = (
+    "return",
+    "typeof",
+    "case",
+    "in",
+    "of",
+    "delete",
+    "void",
+    "throw",
+    "new",
+    "else",
+    "do",
+    "yield",
+    "await",
+)
 
 
 def lex(text: str, *, hash_comments: bool = False, backtick: bool = True) -> tuple[str, str]:
@@ -218,7 +246,9 @@ DYNAMIC = {
     "go": re.compile(r"[\"`]\s*\+|\+\s*[\"`\w(]|fmt\.Sprintf\("),
     "csharp": re.compile(r"[\"']\s*\+|\+\s*[\"'\w(]|String\.Format\(|\$\"|\$@\""),
 }
-SQL_WORDS = re.compile(r"(?i)\b(?:select|insert|update|delete|replace|drop|create|alter|where|union)\b")
+SQL_WORDS = re.compile(
+    r"(?i)\b(?:select|insert|update|delete|replace|drop|create|alter|where|union)\b"
+)
 _PLAIN_LITERAL = re.compile(r"^\s*\(?\s*(['\"`])\s*\1\s*(?:[,)]|$)")
 
 
@@ -255,11 +285,16 @@ class LexicalFile:
                         line = _line_of(self.code, match.start())
                         for part in match.group(1).split(","):
                             local = part.split(":")[-1].split("=")[0].strip()
-                            if re.fullmatch(r"[A-Za-z_$][\w$]*", local or "") and local not in names:
+                            if (
+                                re.fullmatch(r"[A-Za-z_$][\w$]*", local or "")
+                                and local not in names
+                            ):
                                 names[local] = (line, found.group(0))
         if self.language == "java":
             for match in ANNOTATED_PARAM.finditer(self.code):
-                names.setdefault(match.group(1), (_line_of(self.code, match.start()), "параметр запиту"))
+                names.setdefault(
+                    match.group(1), (_line_of(self.code, match.start()), "параметр запиту")
+                )
         return _Taint(names)
 
     def tainted(self, region: str, line: int) -> tuple[str, int | None]:
@@ -299,7 +334,9 @@ class LexicalFile:
         code_line = self.code_lines[line - 1] if line <= len(self.code_lines) else ""
         region_code = _arg_region(self.code, match.end())
         region_blank = _arg_region(self.blank, match.end())
-        if cond.get("unless") and (re.search(cond["unless"], region_code) or re.search(cond["unless"], code_line)):
+        if cond.get("unless") and (
+            re.search(cond["unless"], region_code) or re.search(cond["unless"], code_line)
+        ):
             return None
         if cond.get("line_mentions") and not re.search(cond["line_mentions"], code_line, re.I):
             return None

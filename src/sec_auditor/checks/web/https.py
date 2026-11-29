@@ -90,6 +90,15 @@ class HttpsCheck(Check):
         if retry.responses:
             ctx.step("HTTPS запрацював з другої спроби — це був тимчасовий збій")
             return True
+        errors = [e for e in (first_error, retry.error) if e is not None]
+        if errors and all(e.kind == "timeout" for e in errors):
+            # Лише таймаути — це «не вдалося перевірити», а не доказ, що HTTPS немає
+            # (реальний прогін: globo.com двічі не встиг відповісти й отримав хибну Medium).
+            ctx.limit(
+                f"HTTPS ({url}) двічі не відповів вчасно — наявність HTTPS не перевірено; "
+                "спробуйте пізніше"
+            )
+            return False
         evidence: list[Evidence] = []
         for err in (first_error, retry.error):
             if err is not None:

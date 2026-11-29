@@ -203,8 +203,56 @@ class RemoteItemIn(BaseModel):
     id: str = Field(min_length=1, max_length=32, pattern=r"^[0-9a-f]+$")
 
 
+# Назви полів для повідомлень про помилки: користувач бачить мітки з форми, а не «grantor.name».
+_FIELD_LABELS = {
+    "name": "ім'я",
+    "grantor_name": "ім'я того, хто дозволив",
+    "role": "посада",
+    "email": "пошта",
+    "organization": "організація",
+    "requested_by": "хто проводить перевірку",
+    "targets": "цілі",
+    "valid_from": "діє з",
+    "valid_to": "діє по",
+    "max_intensity": "інтенсивність",
+    "emergency_contact": "контакт для екстреної зупинки",
+    "exclusions": "виключення",
+    "reason": "причина",
+}
+
+# Типові помилки pydantic — українською (решта — наші ValueError, вони вже українською).
+_ERROR_TEXT = {
+    "missing": "не заповнено",
+    "string_too_short": "поле порожнє",
+    "too_short": "порожньо",
+    "string_too_long": "занадто довге",
+    "too_long": "забагато значень",
+    "string_pattern_mismatch": "неправильний формат",
+    "date_from_datetime_parsing": "неправильна дата",
+    "date_parsing": "неправильна дата",
+    "date_type": "неправильна дата",
+    "enum": "недопустиме значення",
+    "literal_error": "недопустиме значення",
+    "bool_parsing": "недопустиме значення",
+}
+
+
 def _human_errors(exc: ValidationError) -> str:
-    return "; ".join(str(e.get("msg", "")).removeprefix("Value error, ") for e in exc.errors())
+    """Помилки перевірки — українською, з назвою поля (регресія: показувало
+    «String should have at least 1 character»)."""
+    parts: list[str] = []
+    for err in exc.errors():
+        kind = str(err.get("type", ""))
+        if kind == "value_error":
+            parts.append(str(err.get("msg", "")).removeprefix("Value error, "))
+            continue
+        names = [str(x) for x in err.get("loc", ()) if isinstance(x, str)]
+        label = _FIELD_LABELS.get(names[-1], names[-1]) if names else ""
+        if names and names[-1] == "name" and (exc.title == "Grantor" or names[:1] == ["grantor"]):
+            label = _FIELD_LABELS["grantor_name"]
+        text = _ERROR_TEXT.get(kind, "неправильне значення")
+        parts.append(f"«{label}»: {text}" if label else text)
+    return "; ".join(dict.fromkeys(parts))
 
 
 def permit_view(auth: Authorization, status: PermitStatus) -> dict[str, Any]:
@@ -504,7 +552,9 @@ class UiState:
 
     def start(self, plan: ScanPlan) -> ScanJob:
         events = EventLog()
-        stop = StopToken(stop_file=self.settings.stop_file)
+        stop = StopToken(
+            stop_file=self.settings.stop_file, global_stop_file=self.settings.global_stop_file
+        )
         job = ScanJob(
             plan=plan, events=events, stop=stop, scanner=self.scanner_factory(self.settings, events)
         )

@@ -219,6 +219,27 @@ def test_stale_stop_file_is_ignored_and_fresh_one_stops(tmp_path: Path) -> None:
         token.check()
 
 
+def test_audit_stop_reaches_scans_with_another_reports_dir(tmp_path: Path) -> None:
+    # Регресія ручної перевірки: скан із `-o іншатека` не бачив reports/STOP і працював далі,
+    # хоча `audit stop` обіцяє «зупинити всі запущені скани». Тепер є спільний файл у профілі.
+    from typer.testing import CliRunner
+
+    from sec_auditor.cli import app
+    from sec_auditor.config import Settings
+
+    scan_settings = Settings(reports_dir=tmp_path / "custom-out")
+    token = StopToken(
+        stop_file=scan_settings.stop_file, global_stop_file=scan_settings.global_stop_file
+    )
+    token.check()
+    time.sleep(0.02)  # mtime має бути новішим за момент старту
+    result = CliRunner().invoke(app, ["stop", "--reports", str(tmp_path / "reports")])
+    assert result.exit_code == 0, result.output
+    assert not scan_settings.stop_file.exists()  # у теку цього скану нічого не писали…
+    with pytest.raises(StopRequested):  # …а скан однаково зупиняється
+        token.check()
+
+
 def test_deadline_closes_time_window() -> None:
     token = StopToken(deadline=time.monotonic() - 1)
     with pytest.raises(TimeWindowClosed):
@@ -374,11 +395,15 @@ def _code_scan(settings: Settings, root: Path, transport: object) -> object:
     from sec_auditor.engine.runner import Scanner
     from sec_auditor.targets import TargetKind
 
-    plan = Planner(settings).build(ScanRequest(targets=[str(root)], kind=TargetKind.CODE, vulns="online"))
+    plan = Planner(settings).build(
+        ScanRequest(targets=[str(root)], kind=TargetKind.CODE, vulns="online")
+    )
     return asyncio.run(Scanner(settings, external_transport=transport).run(plan))  # type: ignore[arg-type]
 
 
-def test_code_network_only_osv_and_depsdev_and_only_with_consent(settings: Settings, tmp_path: Path) -> None:
+def test_code_network_only_osv_and_depsdev_and_only_with_consent(
+    settings: Settings, tmp_path: Path
+) -> None:
     from lab.code_project import generate
     from sec_auditor.code.consent import ConsentStore
     from tests.osv_stub import ExternalStub
@@ -415,7 +440,9 @@ def test_found_keys_are_never_verified_on_real_services(settings: Settings, tmp_
                 "gitlab.com/api", "googleapis.com/oauth", "api.telegram.org", "api.openai.com")  # fmt: skip
     for path in (CODE_SRC / "code").rglob("*.py"):
         text = path.read_text(encoding="utf-8")
-        assert not any(s in text for s in services), f"{path.name}: адреса сервісу для перевірки ключа"
+        assert not any(s in text for s in services), (
+            f"{path.name}: адреса сервісу для перевірки ключа"
+        )
     root = tmp_path / "project"
     values = generate(root, with_git=False)
     store = ConsentStore(settings.data_dir)
@@ -434,14 +461,24 @@ def test_secret_values_are_never_stored(settings: Settings, tmp_path: Path) -> N
     from lab.code_project import generate
     from sec_auditor.code.secrets import Hit
 
-    assert not {"value", "secret", "raw", "match", "text"} & {f.name for f in dataclasses.fields(Hit)}
+    assert not {"value", "secret", "raw", "match", "text"} & {
+        f.name for f in dataclasses.fields(Hit)
+    }
     root = tmp_path / "project"
     values = generate(root, with_git=False)
     report = _code_scan(settings, root, None)
     dumped = report.model_dump_json()  # type: ignore[attr-defined]
     stored = dumped + "".join(
-        p.read_text(encoding="utf-8", errors="replace") for p in settings.data_dir.rglob("*") if p.is_file()
+        p.read_text(encoding="utf-8", errors="replace")
+        for p in settings.data_dir.rglob("*")
+        if p.is_file()
     )
-    for value in (values.github_ok, values.aws_secret, values.stripe_test, values.db_password, values.env_secret):
+    for value in (
+        values.github_ok,
+        values.aws_secret,
+        values.stripe_test,
+        values.db_password,
+        values.env_secret,
+    ):
         assert value not in stored
     assert "SEC-GITHUB-TOKEN" in dumped, "контроль: секрети справді знайдено"

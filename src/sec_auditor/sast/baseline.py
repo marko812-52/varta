@@ -53,4 +53,7 @@ def load(tree: ProjectTree, explicit: Path | None) -> tuple[frozenset[str], str 
 
 
 def dump(ids: list[str]) -> str:
-    return json.dumps({"tool": "sec-auditor", "version": 1, "findings": sorted(set(ids))}, indent=1) + "\n"
+    return (
+        json.dumps({"tool": "sec-auditor", "version": 1, "findings": sorted(set(ids))}, indent=1)
+        + "\n"
+    )

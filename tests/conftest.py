@@ -46,7 +46,9 @@ def _no_retry_delay(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _isolated_profile(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+def _isolated_profile(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """Жоден тест не пише в справжній профіль користувача (ключ відбитків, згоди, звіти)."""
     monkeypatch.setenv("SEC_AUDITOR_HOME", str(tmp_path_factory.mktemp("profile")))
 

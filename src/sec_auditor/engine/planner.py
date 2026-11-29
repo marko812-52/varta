@@ -342,7 +342,10 @@ class Planner:
                     continue
                 if request.categories and check_cls.category not in request.categories:
                     continue
-                if request.intensity.rank < check_cls.min_intensity.rank:
+                if check_cls.mode is Mode.SAFE_ACTIVE and request.passive_only:
+                    # Причина — вибір користувача, а не інтенсивність: «глибоко» тут не допоможе.
+                    skipped.append((check_cls, "обрано лише пасивні перевірки"))
+                elif request.intensity.rank < check_cls.min_intensity.rank:
                     skipped.append(
                         (check_cls, f"потрібна інтенсивність «{check_cls.min_intensity.label}»")
                     )
@@ -399,21 +402,30 @@ class Planner:
             if snapshots:
                 vulns, reason = "offline", offline_reason
             else:
-                vulns, reason = "off", (
-                    "офлайн-знімка бази OSV ще немає — завантажте його окремою командою "
-                    "«audit deps update-db»"
+                vulns, reason = (
+                    "off",
+                    (
+                        "офлайн-знімка бази OSV ще немає — завантажте його окремою командою "
+                        "«audit deps update-db»"
+                    ),
                 )
         elif consent.granted("osv"):
-            vulns, reason = "online", "OSV.dev онлайн (згоду дано) — надсилаю лише назви й версії пакетів"
+            vulns, reason = (
+                "online",
+                "OSV.dev онлайн (згоду дано) — надсилаю лише назви й версії пакетів",
+            )
         else:
             if request.vulns == "online":
                 pending.append("osv")
             if snapshots:
                 vulns, reason = "offline", offline_reason + "; на OSV.dev згоди немає"
             else:
-                vulns, reason = "off", (
-                    "не перевіряю: немає ні згоди на OSV.dev, ні офлайн-знімка бази. Увімкніть одне "
-                    "з двох: «audit deps consent osv» або «audit deps update-db»"
+                vulns, reason = (
+                    "off",
+                    (
+                        "не перевіряю: немає ні згоди на OSV.dev, ні офлайн-знімка бази. Увімкніть одне "
+                        "з двох: «audit deps consent osv» або «audit deps update-db»"
+                    ),
                 )
         settings = CodeSettings(
             vulns=vulns,
@@ -460,14 +472,18 @@ class Planner:
                 if check_cls.id == "code.vulns" and code.vulns == "off":
                     skipped.append((check_cls, code.vulns_reason))
                     continue
-                if (check_cls.id == "code.sast" and not code.sast) or (check_cls.id == "code.iac" and not code.iac):
+                if (check_cls.id == "code.sast" and not code.sast) or (
+                    check_cls.id == "code.iac" and not code.iac
+                ):
                     skipped.append((check_cls, "вимкнено для цього запуску"))
                     continue
                 selected.append(check_cls)
             if not selected:
                 raise PlanError(f"Для {target.display} немає жодної доречної перевірки.")
             plans.append(
-                TargetPlan(target, Scope.for_target(target), Mode.PASSIVE, selected, skipped, code=code)
+                TargetPlan(
+                    target, Scope.for_target(target), Mode.PASSIVE, selected, skipped, code=code
+                )
             )
         return ScanPlan(
             id=uuid.uuid4().hex[:12],

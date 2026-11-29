@@ -227,3 +227,24 @@ async def test_https_retry_avoids_false_positive(harness: ScanHarness) -> None:
     harness.site.routes["https://example.com/"] = flaky
     report = await harness.run("example.com")
     assert "WEB-HTTPS-UNAVAILABLE" not in codes(report)
+
+
+async def test_https_timeouts_only_are_a_limit_not_a_finding(
+    harness: ScanHarness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Регресія з реального прогону (globo.com): HTTPS двічі не встиг відповісти — це «не
+    # перевірено», а не «Сайт не працює через HTTPS». Відмова з'єднання — як і раніше знахідка.
+    import httpx
+
+    from sec_auditor.checks.web import https as https_check
+
+    monkeypatch.setattr(https_check, "RETRY_DELAY_S", 0)
+
+    def slow(request):  # type: ignore[no-untyped-def]
+        raise httpx.ReadTimeout("повільно", request=request)
+
+    harness.site.routes["https://example.com/"] = slow
+    report = await harness.run("example.com")
+    assert "WEB-HTTPS-UNAVAILABLE" not in codes(report)
+    limits = " ".join(x for c in report.checks for x in c.limits)
+    assert "наявність HTTPS не перевірено" in limits

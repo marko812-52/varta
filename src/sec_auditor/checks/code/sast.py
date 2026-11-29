@@ -98,7 +98,9 @@ class _SastBase(Check):
                     if hit.tainted
                     else ""
                 ),
-                "basic_note": " Правило базове (лексичне, без повного розбору мови)." if rule.language in BASIC_LANGUAGES else "",
+                "basic_note": " Правило базове (лексичне, без повного розбору мови)."
+                if rule.language in BASIC_LANGUAGES
+                else "",
                 "stable_id": hit.stable_id,
             },
             confidence=rule.spec.confidence,
@@ -106,7 +108,9 @@ class _SastBase(Check):
         )
 
     def _notes(self, ctx: CheckContext, stats: FileStats, origin: str | None) -> None:
-        langs = ", ".join(f"{LANGUAGE_LABELS.get(k, k)}: {v}" for k, v in sorted(stats.languages.items()))
+        langs = ", ".join(
+            f"{LANGUAGE_LABELS.get(k, k)}: {v}" for k, v in sorted(stats.languages.items())
+        )
         if stats.skipped_tests or stats.skipped_generated:
             ctx.limit(
                 f"Не перевіряв тестові ({stats.skipped_tests}) і згенеровані чи мініфіковані "
@@ -117,10 +121,14 @@ class _SastBase(Check):
         if len(stats.errors) > 20:
             ctx.limit(f"…і ще {len(stats.errors) - 20} файлів з помилками розбору")
         if stats.suppressed:
-            ctx.limit(f"Пропущено за позначкою «sec-auditor: ignore[…] причина»: {stats.suppressed} — перевірте їх самі")
+            ctx.limit(
+                f"Пропущено за позначкою «sec-auditor: ignore[…] причина»: {stats.suppressed} — перевірте їх самі"
+            )
         if stats.ignore_without_reason:
             places = ", ".join(stats.ignore_without_reason[:5])
-            ctx.limit(f"Позначки ignore без причини не діють (потрібна причина після «]»): {places}")
+            ctx.limit(
+                f"Позначки ignore без причини не діють (потрібна причина після «]»): {places}"
+            )
         if stats.baseline_hidden:
             ctx.limit(f"Приховано знахідок з baseline ({origin}): {stats.baseline_hidden}")
         if not stats.files:

@@ -39,10 +39,14 @@ def lab(tmp_path: Path) -> tuple[Path, Synthetic]:
 
 
 def plan_for(settings: Settings, root: Path, **request: Any) -> ScanPlan:
-    return Planner(settings).build(ScanRequest(targets=[str(root)], kind=TargetKind.CODE, **request))
+    return Planner(settings).build(
+        ScanRequest(targets=[str(root)], kind=TargetKind.CODE, **request)
+    )
 
 
-async def run(settings: Settings, root: Path, *, stub: ExternalStub | None = None, **request: Any) -> ScanReport:
+async def run(
+    settings: Settings, root: Path, *, stub: ExternalStub | None = None, **request: Any
+) -> ScanReport:
     plan = plan_for(settings, root, **request)
     scanner = Scanner(settings, external_transport=stub.transport if stub else None)
     return await scanner.run(plan)
@@ -74,7 +78,9 @@ async def test_lab_offline_full_scan(settings: Settings, lab, tmp_path: Path) ->
     root, _ = lab
     build_snapshot(settings.osv_db, tmp_path / "zips")
     stub = ExternalStub()
-    ConsentStore(settings.data_dir).grant("depsdev", via="test")  # навіть зі згодою — offline = нуль запитів
+    ConsentStore(settings.data_dir).grant(
+        "depsdev", via="test"
+    )  # навіть зі згодою — offline = нуль запитів
     report = await run(settings, root, stub=stub, vulns="offline")
     assert stub.requests == [], "у режимі offline не має бути жодного запиту назовні"
     assert report.requests_made == 0
@@ -109,7 +115,9 @@ async def test_lab_offline_full_scan(settings: Settings, lab, tmp_path: Path) ->
         "SEC-GITHUB-TOKEN", "SEC-AWS-KEY", "SEC-STRIPE-TEST", "SEC-SLACK-WEBHOOK", "SEC-URL-PASSWORD",
         "SEC-PRIVATE-KEY", "SEC-GENERIC", "CODE-SECRET-FILE-TRACKED", "CODE-GITIGNORE-MISSING",
     } <= found  # fmt: skip
-    gh = {f.location: f for f in by_code(report, "SEC-GITHUB-TOKEN") if f.location.startswith("shop/")}
+    gh = {
+        f.location: f for f in by_code(report, "SEC-GITHUB-TOKEN") if f.location.startswith("shop/")
+    }
     good = gh["shop/settings.py:6"]
     assert good.evidence_level is EvidenceLevel.CONFIRMED  # контрольна сума збіглася
     assert "Формат справжній, чи діє токен, не перевірялося." in good.summary
@@ -130,7 +138,15 @@ async def test_lab_offline_full_scan(settings: Settings, lab, tmp_path: Path) ->
     assert by_code(report, "SEC-STRIPE-TEST")[0].severity is Severity.LOW
     # Пастки не показані детектором секретів (SAST — окрема тема: див. нижче).
     locations = {f.location for f in report.all_findings() if f.check_id != "code.sast"}
-    for line in (13, 23, 24, 25, 26, 27, 28):  # DOCS_KEY, os.environ, ${…}, приклад URL, UUID, changeme, ignore
+    for line in (
+        13,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+    ):  # DOCS_KEY, os.environ, ${…}, приклад URL, UUID, changeme, ignore
         assert f"shop/settings.py:{line}" not in locations, line
     assert ".env.example" not in " ".join(locations)
     # Для SAST `SECRET_KEY = "changeme"` — не секрет, а відомий усім ключ Django в коді: це знахідка.
@@ -231,7 +247,9 @@ async def test_malicious_package(settings: Settings, tmp_path: Path) -> None:
     project = tmp_path / "evil"
     project.mkdir()
     lock = {"lockfileVersion": 3, "packages": {"node_modules/evil-lab-pkg": {"version": "1.0.0"}}}
-    (project / "package.json").write_text('{"dependencies": {"evil-lab-pkg": "1.0.0"}}', encoding="utf-8")
+    (project / "package.json").write_text(
+        '{"dependencies": {"evil-lab-pkg": "1.0.0"}}', encoding="utf-8"
+    )
     (project / "package-lock.json").write_text(json.dumps(lock), encoding="utf-8")
     db = settings.osv_db
     from sec_auditor.code.inventory import Ecosystem
@@ -296,11 +314,25 @@ def test_cli_code_offline(lab, tmp_path: Path) -> None:  # type: ignore[no-untyp
     sbom = tmp_path / "out" / "bom.json"
     result = cli.invoke(
         app,
-        ["code", str(root), "--offline", "--out", str(tmp_path / "reports"), "--data", str(data), "--sbom", str(sbom), "--fail-on", "high"],
+        [
+            "code",
+            str(root),
+            "--offline",
+            "--out",
+            str(tmp_path / "reports"),
+            "--data",
+            str(data),
+            "--sbom",
+            str(sbom),
+            "--fail-on",
+            "high",
+        ],
     )
     assert result.exit_code == 1, result.output  # є High і вище
     assert "Django 3.2.0" in result.output and "sbom.cdx.json" in result.output
-    assert sbom.is_file() and json.loads(sbom.read_text(encoding="utf-8"))["bomFormat"] == "CycloneDX"
+    assert (
+        sbom.is_file() and json.loads(sbom.read_text(encoding="utf-8"))["bomFormat"] == "CycloneDX"
+    )
     for value in secret_values(values):
         assert value not in result.output
 
@@ -320,7 +352,9 @@ def test_cli_code_dry_run_and_errors(lab, tmp_path: Path) -> None:  # type: igno
 def test_cli_deps_consent_status_and_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     data = tmp_path / "data"
     result = cli.invoke(app, ["deps", "consent", "osv", "--data", str(data)])
-    assert result.exit_code != 0 or not ConsentStore(data).granted("osv")  # без --yes і без терміналу — не даємо
+    assert result.exit_code != 0 or not ConsentStore(data).granted(
+        "osv"
+    )  # без --yes і без терміналу — не даємо
     result = cli.invoke(app, ["deps", "consent", "osv", "--yes", "--data", str(data)])
     assert result.exit_code == 0 and "жодного коду і секретів" in result.output
     assert ConsentStore(data).granted("osv")
@@ -372,5 +406,7 @@ def test_chat_code_from_phone_is_refused(settings: Settings, lab) -> None:  # ty
     conv = Conversation(Planner(settings))
     reply = conv.handle(f'перевір папку "{root}"', from_phone=True)
     assert reply.plan is None and "лише на самому комп'ютері" in reply.text
-    assert "лише на самому комп'ютері" in conv.handle_action("consent_yes:osv", from_phone=True).text
+    assert (
+        "лише на самому комп'ютері" in conv.handle_action("consent_yes:osv", from_phone=True).text
+    )
     assert not ConsentStore(settings.data_dir).granted("osv")

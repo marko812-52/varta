@@ -51,7 +51,11 @@ def scan_sources(
     lex_rules = [r for r in rules if r.spec.engine == "lexical"]
     for file in tree.files():
         stop()
-        language = "python" if file.rel.lower().endswith((".py", ".pyw")) else lexical.language_of(file.rel)
+        language = (
+            "python"
+            if file.rel.lower().endswith((".py", ".pyw"))
+            else lexical.language_of(file.rel)
+        )
         if language is None:
             continue
         reason = skip_reason(file.rel)
@@ -76,7 +80,9 @@ def scan_sources(
                 hits = scan_python(text, file.rel, py_rules)
             else:
                 if len(text) > lexical.MAX_SOURCE:
-                    stats.errors.append(f"{file.rel}: завеликий для лексичного розбору — не перевірено")
+                    stats.errors.append(
+                        f"{file.rel}: завеликий для лексичного розбору — не перевірено"
+                    )
                     continue
                 hits = lexical.scan_lexical(text, file.rel, language, lex_rules)
         except PythonParseError as exc:

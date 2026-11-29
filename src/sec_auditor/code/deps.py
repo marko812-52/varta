@@ -43,7 +43,14 @@ BY_NAME: dict[str, Parser] = {
 LOCKS_FOR: dict[str, tuple[str, ...]] = {
     "pyproject.toml": ("poetry.lock", "uv.lock", "pdm.lock", "pipfile.lock", "requirements.txt"),
     "pipfile": ("pipfile.lock",),
-    "package.json": ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb", "bun.lock"),
+    "package.json": (
+        "package-lock.json",
+        "npm-shrinkwrap.json",
+        "yarn.lock",
+        "pnpm-lock.yaml",
+        "bun.lockb",
+        "bun.lock",
+    ),
     "cargo.toml": ("cargo.lock",),
     "gemfile": ("gemfile.lock",),
     "composer.json": ("composer.lock",),
@@ -95,7 +102,9 @@ def build_inventory(tree: ProjectTree) -> Inventory:
             manifest, deps = parser(text, file.rel)
         except (RecursionError, MemoryError):
             # Бомба вкладеності чи пам'яті: цей файл — «помилка», решта перевірки йде далі.
-            inventory.problems.append(f"{file.rel}: надто глибока вкладеність або завеликий — не розібрано")
+            inventory.problems.append(
+                f"{file.rel}: надто глибока вкладеність або завеликий — не розібрано"
+            )
             continue
         except (ValueError, tomllib.TOMLDecodeError, yaml.YAMLError) as exc:
             inventory.problems.append(f"{file.rel}: не вдалося розібрати ({_short(exc)})")
@@ -116,7 +125,9 @@ def _apply_go_sums(inventory: Inventory, go_sums: dict[str, set[tuple[str, str]]
         folder = str(PurePosixPath(manifest.path).parent)
         sums = go_sums.get(folder)
         deps = [
-            d for d in inventory.dependencies if d.manifest == manifest.path and d.source == "registry"
+            d
+            for d in inventory.dependencies
+            if d.manifest == manifest.path and d.source == "registry"
         ]
         for dep in deps:
             if sums is not None and (dep.name, dep.version or "") in sums:

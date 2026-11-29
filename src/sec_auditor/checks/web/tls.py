@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -37,6 +38,9 @@ WEAK_CIPHER_GROUPS = (
     ("no_fs", "TLS-NO-FORWARD-SECRECY", "шифри без forward secrecy (обмін ключами RSA)"),
     ("cbc", "TLS-CBC-CIPHERS", "шифри в режимі CBC"),
 )
+
+
+RETRY_PAUSE_S = 2.0  # пауза перед єдиною повторною спробою першого рукостискання
 
 
 @dataclass
@@ -297,6 +301,11 @@ class TlsCheck(Check):
         location = f"{ctx.host}:{ctx.target.port or 443}"
         ctx.step("Отримую сертифікат і версію TLS")
         base = await ctx.tls("отримати сертифікат і узгоджену версію TLS")
+        if not base.ok and base.error_kind in ("timeout", "connect"):
+            # Одна повторна спроба після паузи: на реальному прогоні (expired.badssl.com) перше
+            # з'єднання не встигло, і прострочений сертифікат лишився «не перевіреним».
+            await asyncio.sleep(RETRY_PAUSE_S)
+            base = await ctx.tls("повторна спроба: сертифікат і версія TLS (перша не відповіла)")
         if not base.ok or base.cert_der is None:
             raise CheckSkipped(f"TLS-з'єднання з {location} не вдалося: {base.error}")
 

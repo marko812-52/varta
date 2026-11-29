@@ -24,6 +24,7 @@ import codecs
 import os
 import stat as stat_mod
 import sys
+import threading
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -66,13 +67,20 @@ EXCLUDED_DIRS = frozenset(
         ".parcel-cache",
     }
 )
+# Сховища облікових даних — у них не заходимо НІКОЛИ: там паролі, cookies і сесії, а не код.
+PRIVATE_STORE_DIRS = frozenset({"AppData", ".mozilla", ".password-store", ".gnupg", "Keychains"})
+# Профіль браузера впізнаємо за вмістом (тека може називатися як завгодно, напр. data/browser-profile).
+_CHROMIUM_PROFILE_FILES = ("Cookies", "Login Data", "Web Data", "History", "Secure Preferences")
+_FIREFOX_PROFILE_FILES = ("cookies.sqlite", "logins.json", "key4.db", "places.sqlite")
 MAX_FILE_BYTES = 2_000_000
 MAX_FILES = 50_000
 MAX_DEPTH = 40
 MAX_TOTAL_BYTES = 1_500_000_000  # усі перевірки разом (файл може читатися кількома)
 BINARY_SNIFF_BYTES = 8192
 # Атрибути Windows для файлів «на вимогу» (OneDrive): відкриття запустило б завантаження.
-_CLOUD_ATTRS = 0x0040_0000 | 0x0004_0000 | 0x0000_1000  # RECALL_ON_DATA_ACCESS | RECALL_ON_OPEN | OFFLINE
+_CLOUD_ATTRS = (
+    0x0040_0000 | 0x0004_0000 | 0x0000_1000
+)  # RECALL_ON_DATA_ACCESS | RECALL_ON_OPEN | OFFLINE
 _RESERVED = frozenset(
     {"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$", "CLOCK$"}
     | {f"COM{i}" for i in "0123456789¹²³"}
@@ -115,6 +123,7 @@ class WalkStats:
     skipped_cloud: int = 0  # файли OneDrive «на вимогу» — не завантажуємо
     skipped_special: int = 0  # пристрої, канали, зарезервовані імена Windows
     skipped_deep: int = 0  # теки глибше MAX_DEPTH
+    private_stores: list[str] = field(default_factory=list)  # профілі браузерів, сховища паролів
     unreadable: int = 0
     truncated: bool = False
     budget_exhausted: bool = False
@@ -127,7 +136,9 @@ class WalkStats:
         if self.truncated:
             notes.append(f"у папці понад {self.files} файлів — переглянуто лише частину")
         if self.skipped_large:
-            notes.append(f"пропущено великих файлів (> {MAX_FILE_BYTES // 10**6} МБ): {self.skipped_large}")
+            notes.append(
+                f"пропущено великих файлів (> {MAX_FILE_BYTES // 10**6} МБ): {self.skipped_large}"
+            )
         if self.skipped_links:
             notes.append(
                 f"пропущено символьних посилань і з'єднань (junction): {self.skipped_links} — вони можуть вести "
@@ -147,14 +158,43 @@ class WalkStats:
                 "щоб не завантажувати їх; зробіть «Завжди зберігати на цьому пристрої», якщо треба"
             )
         if self.skipped_special:
-            notes.append(f"пропущено спеціальних файлів (пристрої, канали, імена на кшталт NUL): {self.skipped_special}")
+            notes.append(
+                f"пропущено спеціальних файлів (пристрої, канали, імена на кшталт NUL): {self.skipped_special}"
+            )
         if self.skipped_deep:
             notes.append(f"пропущено тек, вкладених глибше {MAX_DEPTH} рівнів: {self.skipped_deep}")
+        if self.private_stores:
+            shown = ", ".join(self.private_stores[:_HARDLINK_EXAMPLES])
+            more = len(self.private_stores) - _HARDLINK_EXAMPLES
+            notes.append(
+                f"пропущено профілів браузерів і сховищ облікових даних: {len(self.private_stores)} "
+                f"({shown}{f' і ще {more}' if more > 0 else ''}) — паролі, cookies і сесії не читаються"
+            )
         if self.unreadable:
             notes.append(f"не вдалося прочитати файлів (доступ, шлях): {self.unreadable}")
         if self.budget_exhausted:
             notes.append(f"прочитано понад {MAX_TOTAL_BYTES // 10**9} ГБ — решту файлів пропущено")
         return notes
+
+
+def private_store(path: str, name: str) -> str | None:
+    """Чи це профіль браузера / сховище облікових даних. Повертає опис або None.
+
+    Перевіряються лише імена файлів (stat), вміст не читається.
+    """
+    if name in PRIVATE_STORE_DIRS:
+        return "сховище облікових даних"
+
+    def has(file: str) -> bool:
+        return os.path.isfile(fs_path(os.path.join(path, file)))
+
+    if has("Local State"):
+        return "профіль браузера"
+    if has("Preferences") and any(has(f) for f in _CHROMIUM_PROFILE_FILES):
+        return "профіль браузера"
+    if has("prefs.js") and any(has(f) for f in _FIREFOX_PROFILE_FILES):
+        return "профіль браузера"
+    return None
 
 
 def _is_link(path: str) -> bool:
@@ -210,18 +250,26 @@ class ProjectTree:
         self._stop = stop or (lambda: None)
         self._max_files = max_files
         self._files: list[ProjectFile] | None = None
+        # Перевірки йдуть паралельно (asyncio.to_thread): без блокування кожна запускала власний
+        # обхід, тож папка читалась кілька разів, а лічильники пропусків множились (реальний прогін).
+        self._files_lock = threading.Lock()
         self.stats = WalkStats()
 
     def check_stop(self) -> None:
         self._stop()
 
     def files(self) -> list[ProjectFile]:
-        if self._files is None:
-            self._files = list(self._walk())
-        return self._files
+        with self._files_lock:
+            if self._files is None:
+                self._files = list(self._walk())
+            return self._files
 
     def _walk(self) -> Iterable[ProjectFile]:
         root = os.path.abspath(str(self.root))
+        if kind := private_store(root, os.path.basename(root)):
+            # Сама вибрана папка — профіль браузера чи сховище паролів: не читаємо нічого.
+            self.stats.private_stores.append(f". — {kind}")
+            return
         count = 0
         stack: list[tuple[str, int]] = [(root, 0)]
         while stack:
@@ -250,6 +298,9 @@ class ProjectTree:
                         self.stats.excluded.add(name)
                     elif os.path.isfile(fs_path(os.path.join(full, "pyvenv.cfg"))):
                         self.stats.excluded.add(f"{name} (віртуальне середовище)")
+                    elif kind := private_store(full, name):
+                        rel_dir = printable(os.path.relpath(full, root).replace(os.sep, "/"))
+                        self.stats.private_stores.append(f"{rel_dir} — {kind}")
                     elif depth + 1 > MAX_DEPTH:
                         self.stats.skipped_deep += 1
                     else:
@@ -265,7 +316,9 @@ class ProjectTree:
                 if _link_count(full, info) > 1:
                     self.stats.skipped_hardlinks += 1
                     if len(self.stats.hardlink_examples) < _HARDLINK_EXAMPLES:
-                        self.stats.hardlink_examples.append(printable(os.path.relpath(full, root).replace(os.sep, "/")))
+                        self.stats.hardlink_examples.append(
+                            printable(os.path.relpath(full, root).replace(os.sep, "/"))
+                        )
                     continue
                 if count >= self._max_files:
                     self.stats.truncated = True

@@ -30,7 +30,7 @@ def markdownish(text: str) -> str:
 def run_with_progress(settings: Settings, plan: ScanPlan, console: Console) -> ScanReport:
     """Запускає скан і показує хід. Перший Ctrl+C — акуратна зупинка, другий — KeyboardInterrupt."""
     events = EventLog()
-    stop_token = StopToken(stop_file=settings.stop_file)
+    stop_token = StopToken(stop_file=settings.stop_file, global_stop_file=settings.global_stop_file)
 
     def on_sigint(signum: int, frame: FrameType | None) -> None:
         if stop_token.stopped:

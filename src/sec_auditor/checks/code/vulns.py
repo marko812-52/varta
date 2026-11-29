@@ -194,8 +194,15 @@ class KnownVulnerabilitiesCheck(Check):
             ctx.add(
                 "CODE-DEP-UNMAINTAINED",
                 location=location,
-                evidence=[from_file, Evidence(source="osv", summary=f"{label}: {_ids(unmaintained)}")],
-                params={**base, "ids": _ids(unmaintained), "summary": unmaintained[0].summary or "—"},
+                evidence=[
+                    from_file,
+                    Evidence(source="osv", summary=f"{label}: {_ids(unmaintained)}"),
+                ],
+                params={
+                    **base,
+                    "ids": _ids(unmaintained),
+                    "summary": unmaintained[0].summary or "—",
+                },
                 key=f"{dep.ecosystem.value}:{dep.name}:unmaintained",
             )
         if not real:

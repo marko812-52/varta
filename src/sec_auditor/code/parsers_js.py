@@ -43,8 +43,10 @@ def _spec_source(spec: str) -> tuple[str, str | None, bool]:
         re.fullmatch(r"[\w.-]+/[\w.-]+(#.+)?", s) is not None
     ):
         ref = s.rsplit("#", 1)[1] if "#" in s else ""
-        return "git", safe_url(s.split("#")[0]) if "://" in s else s.split("#")[0], bool(
-            _SHA_RE.fullmatch(ref)
+        return (
+            "git",
+            safe_url(s.split("#")[0]) if "://" in s else s.split("#")[0],
+            bool(_SHA_RE.fullmatch(ref)),
         )
     if lowered.startswith(("http://", "https://")):
         return "url", safe_url(s), True
@@ -62,7 +64,9 @@ def parse_package_json(text: str, rel: str) -> tuple[Manifest, list[Dependency]]
     publish = data.get("publishConfig") or {}
     if isinstance(publish, dict) and publish.get("registry"):
         manifest.registries.append(
-            RegistryRef(url=safe_url(str(publish["registry"])) or "", manifest=rel, option="registry")
+            RegistryRef(
+                url=safe_url(str(publish["registry"])) or "", manifest=rel, option="registry"
+            )
         )
     deps: list[Dependency] = []
     for section, dev in (
@@ -114,7 +118,11 @@ def parse_package_lock(text: str, rel: str) -> tuple[Manifest, list[Dependency]]
             if "node_modules/" not in path:
                 continue  # пакети робочих просторів (workspaces) — частина самого проєкту
             name = str(entry.get("name") or _name_from_lock_path(path))
-            deps.append(_lock_dep(name, entry, rel, direct=name in direct and path.count("node_modules/") == 1))
+            deps.append(
+                _lock_dep(
+                    name, entry, rel, direct=name in direct and path.count("node_modules/") == 1
+                )
+            )
     else:  # lockfileVersion 1: вкладені "dependencies"
 
         def walk(tree: dict[str, Any], depth: int) -> None:
@@ -202,8 +210,12 @@ def parse_yarn_lock(text: str, rel: str) -> tuple[Manifest, list[Dependency]]:
         name, spec = _split_spec(entry["specs"][0])
         version = entry.get("version") or None
         resolved = entry.get("resolved")
-        source, url, pinned = _spec_source(spec.removeprefix("npm:")) if spec else ("registry", None, True)
-        if (resolved and resolved.startswith(("git+", "git:"))) or "codeload.github.com" in (resolved or ""):
+        source, url, pinned = (
+            _spec_source(spec.removeprefix("npm:")) if spec else ("registry", None, True)
+        )
+        if (resolved and resolved.startswith(("git+", "git:"))) or "codeload.github.com" in (
+            resolved or ""
+        ):
             source, pinned = "git", bool(_SHA_RE.search(resolved or ""))
         dep = Dependency(
             NPM,
@@ -282,7 +294,9 @@ def parse_pnpm_lock(text: str, rel: str) -> tuple[Manifest, list[Dependency]]:
         entry = entry if isinstance(entry, dict) else {}
         resolution = entry.get("resolution") or {}
         if parsed is None:
-            if isinstance(resolution, dict) and (resolution.get("repo") or resolution.get("tarball")):
+            if isinstance(resolution, dict) and (
+                resolution.get("repo") or resolution.get("tarball")
+            ):
                 name = str(entry.get("name") or key)
                 deps.append(
                     Dependency(
@@ -291,7 +305,9 @@ def parse_pnpm_lock(text: str, rel: str) -> tuple[Manifest, list[Dependency]]:
                         None,
                         rel,
                         source="git" if resolution.get("repo") else "url",
-                        source_url=safe_url(str(resolution.get("repo") or resolution.get("tarball"))),
+                        source_url=safe_url(
+                            str(resolution.get("repo") or resolution.get("tarball"))
+                        ),
                         pinned_ref=bool(_SHA_RE.fullmatch(str(resolution.get("commit", "")))),
                     )
                 )
@@ -304,7 +320,9 @@ def parse_pnpm_lock(text: str, rel: str) -> tuple[Manifest, list[Dependency]]:
             version,
             rel,
             dev=bool(entry.get("dev")),
-            hashes=integrity_to_hash(resolution.get("integrity") if isinstance(resolution, dict) else None),
+            hashes=integrity_to_hash(
+                resolution.get("integrity") if isinstance(resolution, dict) else None
+            ),
             install_script=bool(entry.get("requiresBuild") or (snap or {}).get("requiresBuild")),
             deprecated=str(entry["deprecated"]) if entry.get("deprecated") else None,
         )
@@ -328,11 +346,19 @@ def parse_npmrc(text: str, rel: str) -> Manifest:
         key, _, value = (p.strip() for p in line.partition("="))
         if key == "registry" or key.endswith(":registry"):
             manifest.registries.append(
-                RegistryRef(url=safe_url(value) or value, manifest=rel, option="registry", line=number)
+                RegistryRef(
+                    url=safe_url(value) or value, manifest=rel, option="registry", line=number
+                )
             )
         elif key == "strict-ssl" and value.lower() == "false":
             manifest.registries.append(
-                RegistryRef(url="strict-ssl=false", manifest=rel, option="trusted-host", line=number, insecure_tls=True)
+                RegistryRef(
+                    url="strict-ssl=false",
+                    manifest=rel,
+                    option="trusted-host",
+                    line=number,
+                    insecure_tls=True,
+                )
             )
     return manifest
 
@@ -348,6 +374,11 @@ def parse_yarnrc(text: str, rel: str) -> Manifest:
             )
         if data.get("enableStrictSsl") is False:
             manifest.registries.append(
-                RegistryRef(url="enableStrictSsl: false", manifest=rel, option="trusted-host", insecure_tls=True)
+                RegistryRef(
+                    url="enableStrictSsl: false",
+                    manifest=rel,
+                    option="trusted-host",
+                    insecure_tls=True,
+                )
             )
     return manifest

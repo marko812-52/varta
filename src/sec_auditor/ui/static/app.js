@@ -940,7 +940,7 @@
     box.replaceChildren(
       h("div", { class: "chips" },
         h("span", { class: strong ? "pill pill-ok" : "pill pill-warn" }, a.strength_label),
-        h("span", { class: "pill" }, `${a.kind} · ${Math.max(1, Math.round(a.size / 1024))} КБ`),
+        h("span", { class: "pill" }, `${a.kind} · ${a.size < 1024 ? `${a.size} Б` : `${Math.round(a.size / 1024)} КБ`}`),
       ),
       h("p", { class: "muted" }, "Це підказки, а не гарантія: справжність листа програма перевірити не може."),
       h("ul", null,

@@ -27,18 +27,31 @@ from sec_auditor.core.errors import (
 class StopToken:
     """Миттєва зупинка: Ctrl+C, кнопка «Зупинити» в UI або stop-файл на диску."""
 
-    def __init__(self, stop_file: Path | None = None, deadline: float | None = None) -> None:
+    def __init__(
+        self,
+        stop_file: Path | None = None,
+        deadline: float | None = None,
+        *,
+        global_stop_file: Path | None = None,
+    ) -> None:
         self.stop_file = stop_file
+        # Спільний для всіх сканів stop-файл у профілі користувача: `audit stop` зупиняє й ті
+        # скани, що пишуть звіти в іншу теку (-o). Знайдено ручною перевіркою: раніше не зупиняв.
+        self.global_stop_file = global_stop_file
         self.deadline = deadline  # time.monotonic(), після якого скан зупиняється
         self._reason: str | None = None
         # Старий stop-файл від попереднього скану не повинен зупиняти новий: реагуємо лише
         # на файл, створений або оновлений ПІСЛЯ старту (`audit stop` оновлює його час).
-        self._baseline_mtime = self._mtime()
+        self._baseline = {p: self._mtime_of(p) for p in self._files()}
 
-    def _mtime(self) -> float | None:
+    def _files(self) -> list[Path]:
+        return [p for p in (self.stop_file, self.global_stop_file) if p is not None]
+
+    @staticmethod
+    def _mtime_of(path: Path) -> float | None:
         try:
-            return self.stop_file.stat().st_mtime if self.stop_file is not None else None
-        except FileNotFoundError:
+            return path.stat().st_mtime
+        except (FileNotFoundError, NotADirectoryError):
             return None
 
     def request_stop(self, reason: str) -> None:
@@ -57,10 +70,11 @@ class StopToken:
         """Кидає виняток, якщо скан треба зупинити. Викликається перед КОЖНИМ запитом."""
         if self._reason is not None:
             raise StopRequested(self._reason)
-        mtime = self._mtime()
-        if mtime is not None and (self._baseline_mtime is None or mtime > self._baseline_mtime):
-            self._reason = f"знайдено stop-файл {self.stop_file}"
-            raise StopRequested(self._reason)
+        for path, baseline in self._baseline.items():
+            mtime = self._mtime_of(path)
+            if mtime is not None and (baseline is None or mtime > baseline):
+                self._reason = f"знайдено stop-файл {path}"
+                raise StopRequested(self._reason)
         if self.deadline is not None and time.monotonic() > self.deadline:
             self._reason = "вичерпано відведений на скан час"
             raise TimeWindowClosed(self._reason)

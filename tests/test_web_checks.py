@@ -13,6 +13,7 @@ from __future__ import annotations
 import base64
 import json
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
@@ -553,3 +554,29 @@ def test_version_is_shown_as_the_site_reports_it() -> None:
     (tech,) = techs_from_page(page)
     assert tech.label == "Drupal 8"  # а не вигадане «8.0.0»
     assert tech.version == (8, 0, 0)  # порівнювати версії все одно можна
+
+
+async def test_first_tls_timeout_is_retried_once(
+    harness: ScanHarness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Регресія з реального прогону: expired.badssl.com один раз не відповів вчасно, і прострочений
+    # сертифікат лишився «не перевіреним». Тепер — одна повторна спроба після короткої паузи.
+    from sec_auditor.checks.web import tls as tls_check
+    from sec_auditor.net.tls import TlsResult
+
+    monkeypatch.setattr(tls_check, "RETRY_PAUSE_S", 0.0)
+    inner = harness.tls
+    failures = {"left": 1}
+
+    def flaky(
+        host: str, port: int, trust: Any, protocol: str | None, timeout: float, **kw: Any
+    ) -> TlsResult:
+        if protocol is None and not kw and failures["left"]:
+            failures["left"] -= 1
+            return TlsResult(ok=False, error="сервер не відповів вчасно", error_kind="timeout")
+        return inner(host, port, trust, protocol, timeout, **kw)
+
+    harness.tls = flaky  # type: ignore[assignment]
+    report = await harness.run("example.com")
+    tls = next(c for c in report.checks if c.check_id == "tls.certificate")
+    assert tls.status is not CheckStatus.SKIPPED, tls.skipped_reason

@@ -52,7 +52,9 @@ def _component(dep: Dependency) -> dict[str, Any]:
     if not dep.version:
         # Точної версії немає: показуємо, як її записано (">=2.10", "git main"), — щоб було видно,
         # чому компонент без версії.
-        spec = dep.spec or (f"{dep.source} (без закріпленої версії)" if dep.source != "registry" else "")
+        spec = dep.spec or (
+            f"{dep.source} (без закріпленої версії)" if dep.source != "registry" else ""
+        )
         if spec:
             properties.append({"name": "sec-auditor:version-spec", "value": spec})
     if dep.direct is not None:
@@ -109,7 +111,9 @@ def build_sbom(
                     from sec_auditor.scoring.cvss import base_score
 
                     rating.update(
-                        method="CVSSv31" if advisory.cvss_vector.startswith("CVSS:3.1") else "CVSSv3",
+                        method="CVSSv31"
+                        if advisory.cvss_vector.startswith("CVSS:3.1")
+                        else "CVSSv3",
                         vector=advisory.cvss_vector,
                         score=base_score(advisory.cvss_vector),
                     )

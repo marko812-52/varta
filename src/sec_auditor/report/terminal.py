@@ -93,7 +93,9 @@ def print_report(report: ScanReport, console: Console, *, show_info: bool = Fals
                 str(i),
                 severity_badge(f.severity),
                 f"{f.cvss.score:.1f}" if f.cvss else "—",
-                Text.assemble((printable(f.title), "bold"), "\n", (printable(f.location), "grey62")),
+                Text.assemble(
+                    (printable(f.title), "bold"), "\n", (printable(f.location), "grey62")
+                ),
                 f.evidence_level.label,
             )
         console.print(table)
@@ -109,7 +111,9 @@ def print_report(report: ScanReport, console: Console, *, show_info: bool = Fals
 
     not_checked = [c for c in report.checks if c.status in (CheckStatus.ERROR, CheckStatus.SKIPPED)]
     for c in not_checked:
-        console.print(f"[gold3]• не перевірено:[/] {_safe(c.name)} — {_safe(c.error or c.skipped_reason)}")
+        console.print(
+            f"[gold3]• не перевірено:[/] {_safe(c.name)} — {_safe(c.error or c.skipped_reason)}"
+        )
     if report.stopped_early:
         console.print(f"[gold3]• скан зупинено достроково: {_safe(report.stop_reason)}[/]")
     for name, info in report.tool.databases.items():

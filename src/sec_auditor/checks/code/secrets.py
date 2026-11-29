@@ -48,7 +48,9 @@ CHECKSUM_FAILED_NOTE = (
     " Контрольна сума не збігається: формат як у токена GitHub, але, найімовірніше, це не виданий"
     " токен (обрізаний, змінений чи вигаданий). Перевірте самі."
 )
-UNVERIFIED_NOTE = " Чи діє токен, не перевірялося; офлайн-перевірки контрольної суми для цього формату немає."
+UNVERIFIED_NOTE = (
+    " Чи діє токен, не перевірялося; офлайн-перевірки контрольної суми для цього формату немає."
+)
 
 
 def _check_note(group: SecretGroup) -> str:
@@ -106,7 +108,9 @@ class SecretsCheck(Check):
             if not env.settings.history:
                 ctx.limit("Історію git не перевіряли (вимкнено в налаштуваннях запуску)")
             elif not await asyncio.to_thread(git.is_repo, env.root):
-                ctx.limit("Папка не є git-репозиторієм (або git не встановлено) — історію не перевірено")
+                ctx.limit(
+                    "Папка не є git-репозиторієм (або git не встановлено) — історію не перевірено"
+                )
             else:
                 ctx.step("Переглядаю історію git (git log -p, лише читання)")
                 try:
@@ -127,9 +131,13 @@ class SecretsCheck(Check):
         if history.truncated:
             ctx.limit(f"Історія git: {history.truncated}")
         if history.unparsed:
-            ctx.limit(f"Історія git: {history.unparsed} змін у незвичному форматі не розібрано — історію переглянуто не повністю")
+            ctx.limit(
+                f"Історія git: {history.unparsed} змін у незвичному форматі не розібрано — історію переглянуто не повністю"
+            )
         if history.large_files:
-            ctx.limit(f"Історія git: файлів, більших за 2 МБ у коміті, переглянуто частково: {history.large_files}")
+            ctx.limit(
+                f"Історія git: файлів, більших за 2 МБ у коміті, переглянуто частково: {history.large_files}"
+            )
         # Відбитки знайденого — для останньої лінії маскування: якщо значення трапиться в назві
         # теки чи в рядку коду іншої перевірки, звіт сховає саме його (значень не тримаємо).
         for hit in (*file_hits, *history_hits):
@@ -139,12 +147,16 @@ class SecretsCheck(Check):
             self._report(ctx, group)
         files = env.tree.stats.files
         if not groups:
-            where = f"файлів: {files}" + (f", комітів: {history.commits}" if history.commits else "")
+            where = f"файлів: {files}" + (
+                f", комітів: {history.commits}" if history.commits else ""
+            )
             ctx.ok(f"Секретів відомих форматів і схожих на них рядків не знайдено ({where})")
         # Нічого не зникає без сліду: що відкинули фільтри — причина, кількість і місця.
         for reason, count in stats.skipped.items():
             shown = stats.skipped_places.get(reason, [])
-            places = "; ".join(shown) + (f"; і ще {count - len(shown)}" if count > len(shown) else "")
+            places = "; ".join(shown) + (
+                f"; і ще {count - len(shown)}" if count > len(shown) else ""
+            )
             text = f"Не показано як секрет — {SKIP_REASONS[reason]}: {count} ({places})"
             if reason == "suppressed":
                 ctx.limit(text + " — перевірте їх самі")
@@ -185,7 +197,11 @@ class SecretsCheck(Check):
         elif group.checksum_failed:
             evidence[0].summary += "; контрольна сума не збігається"
         severity: Severity | None = None
-        confidence = Confidence.MEDIUM if hit.generic or detector.id.startswith("github_legacy") else Confidence.HIGH
+        confidence = (
+            Confidence.MEDIUM
+            if hit.generic or detector.id.startswith("github_legacy")
+            else Confidence.HIGH
+        )
         tests_note = ""
         if group.checksum_failed:
             # Виданий токен завжди має правильну суму: це, найпевніше, не робочий ключ. Не мовчимо,

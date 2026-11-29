@@ -77,8 +77,13 @@ def make_synthetic() -> Synthetic:
         aws_secret=_rand(_ALNUM + "+/", 40),
         aws_doc_example="AK" + "IA" + "IOSFODNN7" + "EXAMPLE",
         stripe_test="sk" + "_test_" + _rand(_ALNUM, 32),
-        slack_webhook="https://hooks." + "slack.com/services/T" + _rand(string.ascii_uppercase + string.digits, 9)
-        + "/B" + _rand(string.ascii_uppercase + string.digits, 9) + "/" + _rand(_ALNUM, 24),
+        slack_webhook="https://hooks."
+        + "slack.com/services/T"
+        + _rand(string.ascii_uppercase + string.digits, 9)
+        + "/B"
+        + _rand(string.ascii_uppercase + string.digits, 9)
+        + "/"
+        + _rand(_ALNUM, 24),
         db_password=_rand(_ALNUM, 18),
         generic_secret=_rand(_ALNUM, 40),
         history_token=github_token(),
@@ -106,7 +111,12 @@ PACKAGE_JSON = {
     "version": "1.0.0",
     "private": True,
     "scripts": {"postinstall": "node scripts/setup.js", "start": "node server.js"},
-    "dependencies": {"lodash": "^4.17.4", "minimist": "1.2.0", "request": "2.88.2", "node-sass": "4.14.1"},
+    "dependencies": {
+        "lodash": "^4.17.4",
+        "minimist": "1.2.0",
+        "request": "2.88.2",
+        "node-sass": "4.14.1",
+    },
 }
 
 
@@ -129,7 +139,11 @@ def package_lock() -> dict[str, object]:
         "lockfileVersion": 3,
         "requires": True,
         "packages": {
-            "": {"name": "lab-shop-frontend", "version": "1.0.0", "dependencies": PACKAGE_JSON["dependencies"]},
+            "": {
+                "name": "lab-shop-frontend",
+                "version": "1.0.0",
+                "dependencies": PACKAGE_JSON["dependencies"],
+            },
             "node_modules/lodash": _npm_entry("4.17.4"),
             "node_modules/minimist": _npm_entry("1.2.0", integrity=False),
             "node_modules/request": _npm_entry(
@@ -272,7 +286,11 @@ def generate(root: Path = DEFAULT_DIR, *, with_git: bool = True, force: bool = T
     root.mkdir(parents=True)
     s = make_synthetic()
     _write(root, ".lab-code-project", "Згенеровано lab/code_project.py. Можна видалити.\n")
-    _write(root, "README.md", "# Лабораторний проєкт sec-auditor\n\nНавмисно вразливий. Не використовуйте як шаблон.\n")
+    _write(
+        root,
+        "README.md",
+        "# Лабораторний проєкт sec-auditor\n\nНавмисно вразливий. Не використовуйте як шаблон.\n",
+    )
     _write(root, ".gitignore", GITIGNORE)
     use_git = with_git and shutil.which("git") is not None
     if use_git:
@@ -299,7 +317,17 @@ def generate(root: Path = DEFAULT_DIR, *, with_git: bool = True, force: bool = T
     _write(root, ".env.example", "SECRET_KEY=\n")  # шаблон — це нормально
     _write(root, "tests/fixtures/keys.py", test_fixture(s))
     if use_git:
-        _git(root, "add", "requirements.txt", "frontend", "services", "backend", "shop", "tests", "README.md")
+        _git(
+            root,
+            "add",
+            "requirements.txt",
+            "frontend",
+            "services",
+            "backend",
+            "shop",
+            "tests",
+            "README.md",
+        )
         _git(root, "add", "-f", "keys/server.key")  # ключ відстежується git — знахідка
         _git(root, "commit", "-q", "-m", "Магазин: залежності й налаштування")
     return s
@@ -313,12 +341,16 @@ def _force_remove(func, path, _exc):  # type: ignore[no-untyped-def]
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Створити навчальний проєкт для перевірки коду")
-    parser.add_argument("--out", type=Path, default=DEFAULT_DIR, help="куди (типово lab/code-project)")
+    parser.add_argument(
+        "--out", type=Path, default=DEFAULT_DIR, help="куди (типово lab/code-project)"
+    )
     parser.add_argument("--no-git", action="store_true", help="без репозиторію git та історії")
     args = parser.parse_args(argv)
     generate(args.out, with_git=not args.no_git)
     print(f"Готово: {args.out}")
-    print(f"Перевірити: uv run audit code {args.out} --offline   (або --online — спитає згоду на OSV.dev)")
+    print(
+        f"Перевірити: uv run audit code {args.out} --offline   (або --online — спитає згоду на OSV.dev)"
+    )
     return 0
 
 

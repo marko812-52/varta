@@ -75,7 +75,9 @@ async def test_spaces_and_cyrillic_paths(settings: Settings, tmp_path: Path) -> 
     report = await Scanner(settings).run(
         Planner(settings).build(ScanRequest(targets=[str(root)], kind=TargetKind.CODE, vulns="off"))
     )
-    files = {loc for f in report.all_findings() for loc in [f.params.get("file", ""), f.location or ""]}
+    files = {
+        loc for f in report.all_findings() for loc in [f.params.get("file", ""), f.location or ""]
+    }
     assert any("налаштування.py" in x for x in files), files
 
 
@@ -97,7 +99,11 @@ def test_junction_does_not_escape_root(tmp_path: Path) -> None:
     write(outside, "leak.env", f"PASSWORD={rnd(24)}\n")
     root = tmp_path / "project"
     write(root, "app.py", "print(1)\n")
-    subprocess.run(["cmd", "/c", "mklink", "/J", str(root / "link"), str(outside)], check=True, capture_output=True)  # noqa: S603, S607
+    subprocess.run(  # noqa: S603 — фіксований список аргументів
+        ["cmd", "/c", "mklink", "/J", str(root / "link"), str(outside)],  # noqa: S607
+        check=True,
+        capture_output=True,
+    )
     tree = ProjectTree(root)
     assert all("leak" not in f.rel for f in tree.files())
     assert tree.stats.skipped_links >= 1
@@ -167,7 +173,12 @@ async def test_hardlink_note_reaches_report(settings: Settings, tmp_path: Path) 
 
 @pytest.mark.parametrize(
     "path",
-    [r"\\server\share\project", r"\\?\UNC\server\share\x", r"\\.\PhysicalDrive0", "//server/share/x"],
+    [
+        r"\\server\share\project",
+        r"\\?\UNC\server\share\x",
+        r"\\.\PhysicalDrive0",
+        "//server/share/x",
+    ],
 )
 def test_unc_and_device_paths_are_rejected(path: str) -> None:
     if path.startswith("//") and not WINDOWS:
@@ -270,14 +281,18 @@ def test_stop_interrupts_walk(tmp_path: Path) -> None:
 async def test_stop_file_and_deadline_stop_code_scan(settings: Settings, tmp_path: Path) -> None:
     project = tmp_path / "project"
     write(project, "requirements.txt", "django==3.2.0\n")
-    plan = Planner(settings).build(ScanRequest(targets=[str(project)], kind=TargetKind.CODE, vulns="off"))
+    plan = Planner(settings).build(
+        ScanRequest(targets=[str(project)], kind=TargetKind.CODE, vulns="off")
+    )
     settings.reports_dir.mkdir(parents=True, exist_ok=True)
     token = StopToken(stop_file=settings.stop_file)
     time.sleep(0.05)
     settings.stop_file.write_text("stop", encoding="utf-8")  # reports/STOP після старту
     report = await Scanner(settings).run(plan, token)
     assert all(r.status is CheckStatus.SKIPPED for r in report.checks)
-    assert sum("зупинено" in (r.skipped_reason or "") for r in report.checks) >= 4  # code.vulns вимкнено планом
+    assert (
+        sum("зупинено" in (r.skipped_reason or "") for r in report.checks) >= 4
+    )  # code.vulns вимкнено планом
     token = StopToken(deadline=time.monotonic() - 1)
     plan.max_duration_s = 0
     report = await Scanner(settings).run(plan, token)
@@ -285,7 +300,9 @@ async def test_stop_file_and_deadline_stop_code_scan(settings: Settings, tmp_pat
 
 
 def test_broken_encodings_do_not_crash(tmp_path: Path) -> None:
-    (tmp_path / "requirements.txt").write_bytes("django==3.2.0\n".encode("utf-16"))  # PowerShell `>`
+    (tmp_path / "requirements.txt").write_bytes(
+        "django==3.2.0\n".encode("utf-16")
+    )  # PowerShell `>`
     (tmp_path / "bad.env").write_bytes(b"PASSWORD=\xff\xfe\xfa\xc3\x28abc123XYZ\n")
     (tmp_path / "latin1.py").write_bytes("# café\nTOKEN = 'x'\n".encode("latin-1"))
     tree = ProjectTree(tmp_path)
@@ -301,14 +318,36 @@ def test_broken_encodings_do_not_crash(tmp_path: Path) -> None:
 
 VALID = {
     "requirements.txt": "django==3.2.0\nrequests>=2.0 ; python_version > '3'\n-e git+https://x.invalid/a.git#egg=a\n",
-    "pipfile.lock": json.dumps({"_meta": {"sources": [{"url": "https://pypi.org/simple"}]}, "default": {"django": {"version": "==3.2.0", "hashes": ["sha256:aa"]}}, "develop": {}}),
+    "pipfile.lock": json.dumps(
+        {
+            "_meta": {"sources": [{"url": "https://pypi.org/simple"}]},
+            "default": {"django": {"version": "==3.2.0", "hashes": ["sha256:aa"]}},
+            "develop": {},
+        }
+    ),
     "pipfile": '[[source]]\nurl = "https://pypi.org/simple"\n[packages]\ndjango = "*"\n',
     "poetry.lock": '[[package]]\nname = "django"\nversion = "3.2.0"\ncategory = "main"\n[metadata]\ncontent-hash = "x"\n',
     "uv.lock": 'version = 1\n[[package]]\nname = "django"\nversion = "3.2.0"\nsource = { registry = "https://pypi.org/simple" }\n',
     "pyproject.toml": '[project]\nname = "x"\ndependencies = ["django==3.2.0"]\n',
-    "package.json": json.dumps({"name": "x", "dependencies": {"lodash": "^4.17.0"}, "devDependencies": {"jest": "29.0.0"}}),
-    "package-lock.json": json.dumps({"lockfileVersion": 3, "packages": {"": {"name": "x"}, "node_modules/lodash": {"version": "4.17.20", "integrity": "sha512-" + "A" * 86 + "==", "resolved": "https://registry.npmjs.org/lodash/-/lodash-4.17.20.tgz"}}}),
-    "npm-shrinkwrap.json": json.dumps({"lockfileVersion": 1, "dependencies": {"lodash": {"version": "4.17.20"}}}),
+    "package.json": json.dumps(
+        {"name": "x", "dependencies": {"lodash": "^4.17.0"}, "devDependencies": {"jest": "29.0.0"}}
+    ),
+    "package-lock.json": json.dumps(
+        {
+            "lockfileVersion": 3,
+            "packages": {
+                "": {"name": "x"},
+                "node_modules/lodash": {
+                    "version": "4.17.20",
+                    "integrity": "sha512-" + "A" * 86 + "==",
+                    "resolved": "https://registry.npmjs.org/lodash/-/lodash-4.17.20.tgz",
+                },
+            },
+        }
+    ),
+    "npm-shrinkwrap.json": json.dumps(
+        {"lockfileVersion": 1, "dependencies": {"lodash": {"version": "4.17.20"}}}
+    ),
     "yarn.lock": '# yarn lockfile v1\n\nlodash@^4.17.0:\n  version "4.17.20"\n  resolved "https://registry.yarnpkg.com/lodash/-/lodash-4.17.20.tgz"\n',
     "pnpm-lock.yaml": "lockfileVersion: '6.0'\npackages:\n  /lodash@4.17.20:\n    resolution: {integrity: sha512-x}\n    dev: false\n",
     "go.mod": "module example.com/x\n\ngo 1.21\n\nrequire (\n\tgolang.org/x/text v0.3.7\n)\n",
@@ -317,7 +356,9 @@ VALID = {
     "pom.xml": "<project><dependencies><dependency><groupId>g</groupId><artifactId>a</artifactId><version>1.0</version></dependency></dependencies></project>",
     "gemfile.lock": "GEM\n  remote: https://rubygems.org/\n  specs:\n    rails (7.0.0)\n\nDEPENDENCIES\n  rails\n",
     "gemfile": "source 'https://rubygems.org'\ngem 'rails', '7.0.0'\n",
-    "composer.lock": json.dumps({"packages": [{"name": "a/b", "version": "1.0.0"}], "packages-dev": []}),
+    "composer.lock": json.dumps(
+        {"packages": [{"name": "a/b", "version": "1.0.0"}], "packages-dev": []}
+    ),
     "composer.json": json.dumps({"require": {"a/b": "^1.0"}}),
     ".npmrc": "registry=https://registry.npmjs.org/\nstrict-ssl=true\n",
     ".yarnrc.yml": "npmRegistryServer: https://registry.npmjs.org\n",
@@ -330,8 +371,10 @@ BOMBS = {
     "deep-json-obj": '{"a":' * 100_000 + "1" + "}" * 100_000,
     "deep-yaml": "a:\n" + "".join("  " * i + f"k{i}:\n" for i in range(1, 300)),
     "yaml-flow-deep": "x: " + "[" * 50_000 + "]" * 50_000,
-    "yaml-alias-bomb": "a: &a [x, x, x, x, x, x, x, x, x]\n" + "".join(
-        f"{chr(98 + i)}: &{chr(98 + i)} [" + ", ".join([f"*{chr(97 + i)}"] * 9) + "]\n" for i in range(9)
+    "yaml-alias-bomb": "a: &a [x, x, x, x, x, x, x, x, x]\n"
+    + "".join(
+        f"{chr(98 + i)}: &{chr(98 + i)} [" + ", ".join([f"*{chr(97 + i)}"] * 9) + "]\n"
+        for i in range(9)
     ),
     "deep-toml": "a = " + "[" * 50_000 + "]" * 50_000 + "\n",
     "xml-xxe": '<?xml version="1.0"?><!DOCTYPE p [<!ENTITY x SYSTEM "file:///c:/windows/win.ini">]><project>&x;</project>',
@@ -339,7 +382,13 @@ BOMBS = {
     "xml-deep": "<project>" + "<a>" * 100_000 + "</a>" * 100_000 + "</project>",
     "long-line": "django==3.2.0 " + "x" * 1_500_000,
     "nul-bytes": "django==3.2.0\x00\x00\x00",
-    "type-confusion-json": json.dumps({"packages": [1, None, "x"], "dependencies": {"a": 5, "b": [1], "c": {"version": {"x": 1}}}, "lockfileVersion": "abc"}),
+    "type-confusion-json": json.dumps(
+        {
+            "packages": [1, None, "x"],
+            "dependencies": {"a": 5, "b": [1], "c": {"version": {"x": 1}}},
+            "lockfileVersion": "abc",
+        }
+    ),
 }
 
 
@@ -351,7 +400,7 @@ def _mutate(rng: random.Random, text: str) -> str:
         if op < 0.4 and chars:
             del chars[min(pos, len(chars) - 1)]
         elif op < 0.8:
-            chars.insert(pos, rng.choice('{}[]":,=\n\t #<>/&*!|-\\\'' + "\x00\u202e\ud800"))
+            chars.insert(pos, rng.choice("{}[]\":,=\n\t #<>/&*!|-\\'" + "\x00\u202e\ud800"))
         else:
             chars = chars[:pos]
     return "".join(chars)
@@ -414,7 +463,11 @@ def test_xml_xxe_is_refused(tmp_path: Path) -> None:
 
 def test_one_strange_dependency_does_not_break_others() -> None:
     weird = Dependency(Ecosystem.NPM, 123, ["1", "2"], "package.json", spec={"a": 1})  # type: ignore[arg-type]
-    assert isinstance(weird.name, str) and isinstance(weird.version, str) and isinstance(weird.spec, str)
+    assert (
+        isinstance(weird.name, str)
+        and isinstance(weird.version, str)
+        and isinstance(weird.spec, str)
+    )
     long = Dependency(Ecosystem.PYPI, "x", "9" * 10_000, "requirements.txt")
     assert long.version is not None and len(long.version) <= 200  # обрізано ще в моделі
     with pytest.raises(VersionError):
@@ -426,7 +479,9 @@ def test_one_strange_dependency_does_not_break_others() -> None:
 def test_safe_spec_strips_credentials() -> None:
     token = rnd(30)
     assert token not in safe_spec(f"git+https://deploy:{token}@git.example.com/x.git#abc")
-    assert safe_spec(f"git+https://deploy:{token}@git.example.com/x.git#abc").endswith("git.example.com/x.git#abc")
+    assert safe_spec(f"git+https://deploy:{token}@git.example.com/x.git#abc").endswith(
+        "git.example.com/x.git#abc"
+    )
     assert token not in safe_spec(f"https://example.com/pkg.tgz?token={token}")
     assert safe_spec("^4.17.0") == "^4.17.0"
 
@@ -501,11 +556,15 @@ def test_version_ordering(eco: Ecosystem, a: str, b: str, expected: int) -> None
 
 
 def test_package_name_normalization() -> None:
-    assert normalize_name(Ecosystem.PYPI, "Django_Rest.Framework") == normalize_name(Ecosystem.PYPI, "django-rest-framework")
+    assert normalize_name(Ecosystem.PYPI, "Django_Rest.Framework") == normalize_name(
+        Ecosystem.PYPI, "django-rest-framework"
+    )
     assert normalize_name(Ecosystem.PYPI, "PyYAML") == "pyyaml"
     assert normalize_name(Ecosystem.NPM, "@Babel/Core") == "@babel/core"
     assert normalize_name(Ecosystem.MAVEN, "Org.X:Art") == "Org.X:Art"  # Maven чутливий до регістру
-    assert normalize_name(Ecosystem.GO, "github.com/BurntSushi/toml") == "github.com/BurntSushi/toml"
+    assert (
+        normalize_name(Ecosystem.GO, "github.com/BurntSushi/toml") == "github.com/BurntSushi/toml"
+    )
 
 
 def test_dev_and_transitive_flags(tmp_path: Path) -> None:
@@ -517,7 +576,11 @@ def test_dev_and_transitive_flags(tmp_path: Path) -> None:
             {
                 "lockfileVersion": 3,
                 "packages": {
-                    "": {"name": "x", "dependencies": {"lodash": "^4"}, "devDependencies": {"jest": "29.0.0"}},
+                    "": {
+                        "name": "x",
+                        "dependencies": {"lodash": "^4"},
+                        "devDependencies": {"jest": "29.0.0"},
+                    },
                     "node_modules/lodash": {"version": "4.17.20"},
                     "node_modules/jest": {"version": "29.0.0", "dev": True},
                     "node_modules/jest/node_modules/chalk": {"version": "4.0.0", "dev": True},
@@ -529,3 +592,73 @@ def test_dev_and_transitive_flags(tmp_path: Path) -> None:
     assert deps["lodash"].direct is True and deps["lodash"].dev is False
     assert deps["jest"].dev is True and deps["jest"].direct is True
     assert deps["chalk"].direct is False and deps["chalk"].dev is True
+
+
+# --- профілі браузерів і сховища облікових даних (знайдено на реальному прогоні) ---------------
+
+
+@pytest.mark.parametrize(
+    ("folder", "files"),
+    [
+        ("data/browser-profile", ["Local State", "Default/Preferences"]),  # корінь Chromium
+        ("bot/chrome/Default", ["Preferences", "Cookies"]),  # окремий профіль Chromium
+        ("ff/abcd.default-release", ["prefs.js", "logins.json"]),  # профіль Firefox
+        ("home/AppData", ["Roaming/app/config.json"]),  # сховище за назвою
+        ("keys/.password-store", ["site.gpg"]),
+    ],
+)
+def test_browser_profiles_and_credential_stores_are_not_read(
+    tmp_path: Path, folder: str, files: list[str]
+) -> None:
+    # Регресія: власний проєкт користувача мав data/browser-profile (профіль Chromium для бота),
+    # і пошук секретів читав його Preferences. Такі теки не обходимо зовсім — лише примітка.
+    root = tmp_path / "project"
+    write(root, "app.py", "print(1)\n")
+    for name in files:
+        write(root / folder, name, f'{{"API_SECRET": "{rnd(32)}"}}\n')
+    tree = ProjectTree(root)
+    assert [f.rel for f in tree.files()] == ["app.py"]
+    assert [s.split(" — ")[0] for s in tree.stats.private_stores] == [folder]
+    note = " ".join(tree.stats.limits())
+    assert folder in note and "паролі, cookies і сесії не читаються" in note
+    assert secrets_found(root) == []
+
+
+def test_folder_named_like_profile_without_profile_files_is_read(tmp_path: Path) -> None:
+    # Звичайна тека з файлом Preferences (без Cookies/Login Data…) — це код, її читаємо.
+    root = tmp_path / "project"
+    write(root, "ui/Preferences", "theme = dark\n")
+    assert [f.rel for f in ProjectTree(root).files()] == ["ui/Preferences"]
+
+
+def test_selected_folder_itself_being_a_profile_reads_nothing(tmp_path: Path) -> None:
+    root = tmp_path / "User Data"
+    write(root, "Local State", "{}\n")
+    write(root, "Default/Preferences", "{}\n")
+    tree = ProjectTree(root)
+    assert tree.files() == [] and tree.stats.private_stores == [". — профіль браузера"]
+
+
+def test_tree_is_walked_once_even_from_parallel_checks(tmp_path: Path) -> None:
+    # Регресія з реального прогону: 5 перевірок одночасно викликали files() з потоків і кожна
+    # обходила папку заново — примітка про профіль браузера повторювалась 5 разів.
+    import threading
+
+    root = tmp_path / "project"
+    for i in range(300):
+        write(root, f"pkg{i % 10}/m{i}.py", "x = 1\n")
+    write(root / "profile", "Local State", "{}\n")
+    tree = ProjectTree(root)
+    barrier = threading.Barrier(6)
+
+    def worker() -> None:
+        barrier.wait()
+        tree.files()
+
+    threads = [threading.Thread(target=worker) for _ in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(tree.files()) == 300 and tree.stats.files == 300
+    assert tree.stats.private_stores == ["profile — профіль браузера"]

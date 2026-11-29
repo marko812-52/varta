@@ -37,7 +37,9 @@ class _StrictLoader(yaml.SafeLoader):
         self._depth += 1
         try:
             if self._depth > MAX_DEPTH:
-                raise UnsafeYaml(f"вкладеність YAML глибша за {MAX_DEPTH} рівнів — файл не розбираю")
+                raise UnsafeYaml(
+                    f"вкладеність YAML глибша за {MAX_DEPTH} рівнів — файл не розбираю"
+                )
             return super().compose_node(parent, index)
         finally:
             self._depth -= 1

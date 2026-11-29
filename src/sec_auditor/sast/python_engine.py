@@ -38,7 +38,10 @@ from sec_auditor.sast.common import Hit, snippet
 from sec_auditor.sast.rules import Rule
 
 MAX_SOURCE = 2_000_000
-SQL_WORDS = re.compile(r"\b(select|insert|update|delete|replace|create|drop|alter|where|from|values|union|exec)\b", re.I)
+SQL_WORDS = re.compile(
+    r"\b(select|insert|update|delete|replace|create|drop|alter|where|from|values|union|exec)\b",
+    re.I,
+)
 SOURCE_RE = re.compile(
     r"^(?:flask\.|bottle\.|quart\.|sanic\.|werkzeug\.|starlette\.requests\.|django\.http\.)?request\."
     r"(?:args|form|values|json|data|files|cookies|headers|get_json|get_data|stream|view_args|"
@@ -46,7 +49,16 @@ SOURCE_RE = re.compile(
     r"query_string|path|full_path|url|environ)\b"
     r"|^(?:builtins\.)?input$|^sys\.argv\b|^(?:flask\.)?request$|^self\.request\.(?:GET|POST|body|query_params|data)\b"
 )
-ROUTE_DECORATORS = ("*.route", "*.get", "*.post", "*.put", "*.patch", "*.delete", "*.api_route", "*.websocket")
+ROUTE_DECORATORS = (
+    "*.route",
+    "*.get",
+    "*.post",
+    "*.put",
+    "*.patch",
+    "*.delete",
+    "*.api_route",
+    "*.websocket",
+)
 NOT_TAINTED_PARAMS = frozenset({"self", "cls", "request", "req", "db", "session", "app"})
 
 
@@ -101,7 +113,9 @@ class PythonFile:
         for node in ast.walk(self.tree):
             if isinstance(node, ast.Import):
                 for a in node.names:
-                    aliases[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
+                    aliases[a.asname or a.name.split(".")[0]] = (
+                        a.name if a.asname else a.name.split(".")[0]
+                    )
             elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
                 for a in node.names:
                     if a.name != "*":
@@ -143,7 +157,9 @@ class PythonFile:
 
     def scope_of(self, node: ast.AST) -> _Scope:
         current: ast.AST | None = node
-        while current is not None and not isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Module)):
+        while current is not None and not isinstance(
+            current, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Module)
+        ):
             current = self.parent.get(current)
         owner = current or self.tree
         scope = self._scopes.get(owner)
@@ -171,7 +187,10 @@ class PythonFile:
         for node in ast.walk(owner):
             if isinstance(node, ast.Assign):
                 steps.append((node.lineno, list(node.targets), node.value))
-            elif isinstance(node, (ast.AnnAssign, ast.AugAssign, ast.NamedExpr)) and node.value is not None:
+            elif (
+                isinstance(node, (ast.AnnAssign, ast.AugAssign, ast.NamedExpr))
+                and node.value is not None
+            ):
                 steps.append((node.lineno, [node.target], node.value))
             elif isinstance(node, (ast.For, ast.AsyncFor)):
                 steps.append((node.lineno, [node.target], node.iter))
@@ -223,13 +242,26 @@ class PythonFile:
 
     def _has_sql(self, node: ast.AST) -> bool:
         return any(
-            isinstance(leaf, ast.Constant) and isinstance(leaf.value, str) and SQL_WORDS.search(leaf.value) is not None
+            isinstance(leaf, ast.Constant)
+            and isinstance(leaf.value, str)
+            and SQL_WORDS.search(leaf.value) is not None
             for leaf in ast.walk(node)
+        )
+
+    def _psycopg_composable(self, node: ast.AST) -> bool:
+        """`sql.SQL("…")` з psycopg / psycopg2 (або `SQL("…")`, імпортований звідти)."""
+        if not isinstance(node, ast.Call):
+            return False
+        name = self.qualname(node.func) or ""
+        return name in ("psycopg.sql.SQL", "psycopg2.sql.SQL") or (
+            name == "sql.SQL" and "sql" not in self.aliases
         )
 
     def _dynamic(self, node: ast.AST, scope: _Scope, line: int) -> bool | None:
         """Рядок, зібраний під час роботи. Повертає «є SQL-слово» або None, якщо не динамічний."""
-        if isinstance(node, ast.JoinedStr) and any(isinstance(v, ast.FormattedValue) for v in node.values):
+        if isinstance(node, ast.JoinedStr) and any(
+            isinstance(v, ast.FormattedValue) for v in node.values
+        ):
             return self._has_sql(node)
         if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Mod)):
             sides = (node.left, node.right)
@@ -238,8 +270,21 @@ class PythonFile:
             ):
                 inner = [self._dynamic(s, scope, line) for s in sides]
                 return self._has_sql(node) or any(bool(i) for i in inner)
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ("format", "join", "format_map"):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr in ("format", "join", "format_map")
+        ):
+            if self._psycopg_composable(node.func.value) and not self._dynamic(
+                node.func.value, scope, line
+            ):
+                # sql.SQL("… {} …").format(sql.Identifier(t)) — безпечне складання запиту
+                # psycopg: значення й імена екрануються драйвером (знайдено на реальному проєкті).
+                return None
             return self._has_sql(node)
+        if self._psycopg_composable(node) and isinstance(node, ast.Call) and node.args:
+            # sql.SQL(f"… {x}") — сам шаблон зібрано з рядків: це вже не безпечне складання.
+            return self._dynamic(node.args[0], scope, line)
         if isinstance(node, ast.Name):
             known = scope.dynamic.get(node.id)
             if known and known[0] <= line:
@@ -258,7 +303,9 @@ class PythonFile:
                 name = self.qualname(node.func)
                 if name:
                     yield from self._match_call(node, name, calls)
-            elif isinstance(node, (ast.Assign, ast.AnnAssign)) and assigns and node.value is not None:
+            elif (
+                isinstance(node, (ast.Assign, ast.AnnAssign)) and assigns and node.value is not None
+            ):
                 targets = node.targets if isinstance(node, ast.Assign) else [node.target]
                 for target in targets:
                     tname = self.qualname(target)
@@ -272,11 +319,19 @@ class PythonFile:
                             if cond.get("kind") == "decorator" and _named(dname, cond):
                                 yield self._hit(rule, deco.lineno)
             elif isinstance(node, ast.Assert) and asserts:
-                names = {self.qualname(n) or "" for n in ast.walk(node.test) if isinstance(n, (ast.Name, ast.Attribute, ast.Call))}
+                names = {
+                    self.qualname(n) or ""
+                    for n in ast.walk(node.test)
+                    if isinstance(n, (ast.Name, ast.Attribute, ast.Call))
+                }
                 for rule in asserts:
                     for cond in rule.spec.match:
                         pattern = cond.get("mentions")
-                        if cond.get("kind") == "assert" and pattern and any(re.search(pattern, n, re.I) for n in names):
+                        if (
+                            cond.get("kind") == "assert"
+                            and pattern
+                            and any(re.search(pattern, n, re.I) for n in names)
+                        ):
                             yield self._hit(rule, node.lineno)
                             break
 
@@ -285,7 +340,15 @@ class PythonFile:
         pattern = cond.get("file")
         return pattern is None or re.search(pattern, self.rel, re.I) is not None
 
-    def _hit(self, rule: Rule, line: int, *, source: str = "", source_line: int | None = None, detail: str = "") -> Hit:
+    def _hit(
+        self,
+        rule: Rule,
+        line: int,
+        *,
+        source: str = "",
+        source_line: int | None = None,
+        detail: str = "",
+    ) -> Hit:
         return Hit(
             rule_id=rule.id,
             rel=self.rel,
@@ -333,7 +396,9 @@ class PythonFile:
                 return None
             if kind == "nonliteral" and literal:
                 return None
-            if kind == "literal" and not (isinstance(arg, ast.Constant) and isinstance(arg.value, (str, bytes)) and arg.value):
+            if kind == "literal" and not (
+                isinstance(arg, ast.Constant) and isinstance(arg.value, (str, bytes)) and arg.value
+            ):
                 return None
             if kind == "tainted" and not taint:
                 return None
@@ -342,11 +407,17 @@ class PythonFile:
             if cond.get("sql") and not (dyn or self._has_sql(arg)):
                 return None
             if "arg_regex" in cond and not (
-                isinstance(arg, ast.Constant) and isinstance(arg.value, str) and re.search(cond["arg_regex"], arg.value, re.I)
+                isinstance(arg, ast.Constant)
+                and isinstance(arg.value, str)
+                and re.search(cond["arg_regex"], arg.value, re.I)
             ):
                 return None
             if "arg_mentions" in cond:
-                names = [self.qualname(n) or "" for n in ast.walk(arg) if isinstance(n, (ast.Name, ast.Attribute))]
+                names = [
+                    self.qualname(n) or ""
+                    for n in ast.walk(arg)
+                    if isinstance(n, (ast.Name, ast.Attribute))
+                ]
                 if not any(re.search(cond["arg_mentions"], n, re.I) for n in names):
                     return None
             if taint:
@@ -368,7 +439,9 @@ class PythonFile:
             missing = []
             for key in cond["kwargs_missing"]:
                 value = self._arg(call, None, key)
-                if value is None or (isinstance(value, ast.Constant) and value.value in (False, None, "")):
+                if value is None or (
+                    isinstance(value, ast.Constant) and value.value in (False, None, "")
+                ):
                     missing.append(key)
             if not missing:
                 return None
@@ -388,7 +461,11 @@ class PythonFile:
             value = self._arg(call, None, key)
             if value is None:
                 return None
-            items = [n.value for n in ast.walk(value) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+            items = [
+                n.value
+                for n in ast.walk(value)
+                if isinstance(n, ast.Constant) and isinstance(n.value, str)
+            ]
             if not any(i.lower() == str(needle).lower() for i in items):
                 return None
         if cond.get("any_arg"):
@@ -401,7 +478,11 @@ class PythonFile:
 
     def _source_line(self, arg: ast.AST, scope: _Scope, line: int) -> int:
         for leaf in ast.walk(arg):
-            if isinstance(leaf, ast.Name) and leaf.id in scope.tainted and scope.tainted[leaf.id][0] <= line:
+            if (
+                isinstance(leaf, ast.Name)
+                and leaf.id in scope.tainted
+                and scope.tainted[leaf.id][0] <= line
+            ):
                 return scope.tainted[leaf.id][0]
         return line
 
@@ -424,10 +505,16 @@ class PythonFile:
         names.append(self.scope_of(call).name)  # `def make_token(): return random…` теж рахується
         return " ".join(names)
 
-    def _match_assign(self, node: ast.AST, target: str, value: ast.AST, rules: Sequence[Rule]) -> Iterator[Hit]:
+    def _match_assign(
+        self, node: ast.AST, target: str, value: ast.AST, rules: Sequence[Rule]
+    ) -> Iterator[Hit]:
         for rule in rules:
             for cond in rule.spec.match:
-                if cond.get("kind") != "assign" or not _named(target, cond) or not self._file_ok(cond):
+                if (
+                    cond.get("kind") != "assign"
+                    or not _named(target, cond)
+                    or not self._file_ok(cond)
+                ):
                     continue
                 if _value_matches(self, value, cond.get("value") or {}):
                     yield self._hit(rule, getattr(node, "lineno", 1))
@@ -442,14 +529,22 @@ def _value_matches(pf: PythonFile, value: ast.AST, spec: dict[str, Any]) -> bool
     if not spec:
         return True
     if "equals" in spec:
-        return isinstance(value, ast.Constant) and value.value == spec["equals"] and type(value.value) is type(spec["equals"])
+        return (
+            isinstance(value, ast.Constant)
+            and value.value == spec["equals"]
+            and type(value.value) is type(spec["equals"])
+        )
     if spec.get("literal_string"):
         if not (isinstance(value, ast.Constant) and isinstance(value.value, (str, bytes))):
             return False
         text = value.value.decode("latin-1") if isinstance(value.value, bytes) else value.value
         return len(text.strip()) >= int(spec.get("min_len", 1))
     if "contains" in spec:
-        items = [n.value for n in ast.walk(value) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+        items = [
+            n.value
+            for n in ast.walk(value)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str)
+        ]
         return spec["contains"] in items
     if "names" in spec:
         name = pf._value_name(value)

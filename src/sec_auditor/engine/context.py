@@ -363,9 +363,7 @@ class CheckContext:
         params = params or {}
         # Ключ відбитка: розрізняє, напр., дві cookies чи два заголовки на одній сторінці.
         if key is None:
-            key = str(
-                params.get("name") or params.get("header") or params.get("destination") or ""
-            )
+            key = str(params.get("name") or params.get("header") or params.get("destination") or "")
         finding = self.scan.catalog.build(
             code,
             check_id=self.check.id,
@@ -385,5 +383,7 @@ class CheckContext:
             # ховаємо те, що відомо вже зараз (формати, «випадкові» рядки, знайдені секрети).
             known = self.scan.code.known_secrets if self.scan.code is not None else None
             title = mask_secrets(title, known=known)
-        self.scan.events.emit("finding", title, check_id=self.check.id, severity=finding.severity.value)
+        self.scan.events.emit(
+            "finding", title, check_id=self.check.id, severity=finding.severity.value
+        )
         return finding

@@ -212,7 +212,7 @@ def _js_cases() -> list[Case]:
 
 def _other_cases() -> list[Case]:
     php = "<?php\n"
-    jv = "class A {\n  void f(HttpServletRequest request) throws Exception {\n    String id = request.getParameter(\"id\");\n"
+    jv = 'class A {\n  void f(HttpServletRequest request) throws Exception {\n    String id = request.getParameter("id");\n'
     go = 'package main\n\nfunc h(w http.ResponseWriter, r *http.Request) {\n\tid := r.URL.Query().Get("id")\n'
     return [
         Case("SAST-PHP-SQL", "a.php", php + '$db->query("SELECT * FROM users WHERE id = " . $_GET["id"]);\n',
@@ -255,7 +255,7 @@ def _other_cases() -> list[Case]:
 
 # ---------------------------------------------------------------- IaC
 
-_DOCKER_SAFE = _d('''
+_DOCKER_SAFE = _d("""
     FROM python:3.12.7-slim
     WORKDIR /app
     COPY . .
@@ -263,7 +263,7 @@ _DOCKER_SAFE = _d('''
     USER app
     HEALTHCHECK --interval=30s CMD python -c "print('ok')"
     CMD ["python", "app.py"]
-''')
+""")
 
 
 def _docker(old: str, new: str) -> str:
@@ -271,7 +271,7 @@ def _docker(old: str, new: str) -> str:
     return _DOCKER_SAFE.replace(old, new)
 
 
-_COMPOSE_SAFE = _d('''
+_COMPOSE_SAFE = _d("""
     services:
       web:
         image: nginx:1.27.2
@@ -281,9 +281,9 @@ _COMPOSE_SAFE = _d('''
         image: postgres:16.4
         environment:
           POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-''')
+""")
 
-_K8S_SAFE = _d('''
+_K8S_SAFE = _d("""
     apiVersion: v1
     kind: Pod
     metadata:
@@ -303,7 +303,7 @@ _K8S_SAFE = _d('''
             limits:
               cpu: 500m
               memory: 256Mi
-''')
+""")
 
 
 def _k8s(old: str, new: str) -> str:
@@ -312,7 +312,7 @@ def _k8s(old: str, new: str) -> str:
 
 
 def _gha(sha: str) -> str:
-    return _d(f'''
+    return _d(f"""
         name: ci
         on: pull_request
         permissions:
@@ -325,10 +325,10 @@ def _gha(sha: str) -> str:
               - run: echo "$TITLE"
                 env:
                   TITLE: ${{{{ github.event.pull_request.title }}}}
-    ''')
+    """)
 
 
-_NGINX_SAFE = _d('''
+_NGINX_SAFE = _d("""
     server {
         listen 443 ssl;
         server_tokens off;
@@ -338,7 +338,7 @@ _NGINX_SAFE = _d('''
             root /var/www;
         }
     }
-''')
+""")
 
 
 def _nginx(old: str, new: str) -> str:
@@ -445,7 +445,8 @@ TRAPS: dict[str, str] = {
     "trap-py-md-checksum/files.py": "import hashlib\n\ndef etag(data):\n    return hashlib.md5(data).hexdigest()\n",
     "trap-py-random-shuffle/game.py": "import random\n\ndef deal(cards):\n    random.shuffle(cards)\n    return random.choice(cards)\n",
     "trap-py-sql-constant/db.py": 'def count(cur):\n    table = "users"\n    cur.execute("SELECT COUNT(*) FROM users")\n',
-    "trap-py-int-id/app.py": _FLASK + '@app.route("/x")\ndef view():\n    uid = int(request.args["id"])\n    cur.execute(f"SELECT * FROM users WHERE id = {uid}")\n',
+    "trap-py-int-id/app.py": _FLASK
+    + '@app.route("/x")\ndef view():\n    uid = int(request.args["id"])\n    cur.execute(f"SELECT * FROM users WHERE id = {uid}")\n',
     "trap-js-strings/app.js": (
         'const doc = "Do not use eval(x) or innerHTML = userInput";\n'
         "// el.innerHTML = name;  (старий код)\n"
@@ -454,7 +455,7 @@ TRAPS: dict[str, str] = {
     "trap-js-innerhtml-const/page.js": 'el.innerHTML = "<b>Готово</b>";\n',
     "trap-js-math-random-ui/anim.js": "const delay = Math.random() * 300;\n",
     "trap-js-sql-param/repo.js": 'db.query("SELECT * FROM users WHERE id = ?", [id]);\n',
-    "trap-docker-multistage/Dockerfile": _d('''
+    "trap-docker-multistage/Dockerfile": _d("""
         FROM golang:1.23.2 AS build
         WORKDIR /src
         COPY . .
@@ -464,7 +465,7 @@ TRAPS: dict[str, str] = {
         USER nonroot
         HEALTHCHECK NONE
         ENTRYPOINT ["/app"]
-    ''').replace("HEALTHCHECK NONE\n", "HEALTHCHECK CMD [\"/app\", \"-health\"]\n"),
+    """).replace("HEALTHCHECK NONE\n", 'HEALTHCHECK CMD ["/app", "-health"]\n'),
     "trap-gha-env/.github/workflows/ci.yml": _gha("0" * 40).replace("pull_request", "push"),
     "trap-tf-https-open/main.tf": _tf_sg("0.0.0.0/0", 443),
 }
@@ -503,7 +504,9 @@ def generate(root: Path = DEFAULT_DIR) -> dict[str, str]:
         path = root / "safe" / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8", newline="\n")
-    (root / "expected.json").write_text(json.dumps(expected, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    (root / "expected.json").write_text(
+        json.dumps(expected, indent=1, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
     return expected
 
 
@@ -520,7 +523,10 @@ def score(root: Path = DEFAULT_DIR) -> dict[str, object]:
     expected = json.loads((root / "expected.json").read_text(encoding="utf-8"))
     tree = ProjectTree(root)
     rules = builtin_rules()
-    hits = [*scan_sources(tree, rules, stop=_noop).hits, *scan_infrastructure(tree, rules, stop=_noop).hits]
+    hits = [
+        *scan_sources(tree, rules, stop=_noop).hits,
+        *scan_infrastructure(tree, rules, stop=_noop).hits,
+    ]
     found: dict[str, set[str]] = {}
     false_pos: list[str] = []
     for hit in hits:
@@ -529,8 +535,12 @@ def score(root: Path = DEFAULT_DIR) -> dict[str, object]:
             false_pos.append(f"{hit.rel}:{hit.line} {hit.rule_id}")
         else:
             found.setdefault(name, set()).add(hit.rule_id)
-    missed = [f"{name} ({rule})" for name, rule in expected.items() if rule not in found.get(name, set())]
-    extra = sorted(f"{name}: {r}" for name, rules_ in found.items() for r in rules_ if r != expected[name])
+    missed = [
+        f"{name} ({rule})" for name, rule in expected.items() if rule not in found.get(name, set())
+    ]
+    extra = sorted(
+        f"{name}: {r}" for name, rules_ in found.items() for r in rules_ if r != expected[name]
+    )
     return {
         "cases": len(expected),
         "traps": len(TRAPS),

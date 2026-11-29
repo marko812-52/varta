@@ -74,7 +74,14 @@ def parse_requirements(text: str, rel: str) -> tuple[Manifest, list[Dependency]]
         head = tokens[0]
         # Глобальні параметри pip.
         option_value = None
-        for opt in ("-i", "--index-url", "--extra-index-url", "--trusted-host", "-f", "--find-links"):
+        for opt in (
+            "-i",
+            "--index-url",
+            "--extra-index-url",
+            "--trusted-host",
+            "-f",
+            "--find-links",
+        ):
             if head == opt and len(tokens) > 1:
                 option_value = (opt, tokens[1])
             elif head.startswith(f"{opt}="):
@@ -150,7 +157,11 @@ def _requirement_dep(text: str, rel: str, line: int, editable: bool) -> Dependen
     if re.match(r"^(git|hg|svn|bzr)\+|^https?://|^file:", lowered) or text.startswith((".", "/")):
         egg = re.search(r"#egg=([A-Za-z0-9_.-]+)", text)
         name = egg.group(1) if egg else _name_from_url(text)
-        if text.startswith((".", "/")) or lowered.startswith("file:") or (editable and "://" not in text):
+        if (
+            text.startswith((".", "/"))
+            or lowered.startswith("file:")
+            or (editable and "://" not in text)
+        ):
             return Dependency(PY, name, None, rel, spec=text, line=line, direct=True, source="path")
         source, pinned = _vcs_info(text)
         return Dependency(

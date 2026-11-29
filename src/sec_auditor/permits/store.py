@@ -22,7 +22,12 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-from sec_auditor.permits.evidence import ParsedEvidence, assess, parse_evidence
+from sec_auditor.permits.evidence import (
+    EvidenceRejected,
+    ParsedEvidence,
+    assess,
+    parse_evidence,
+)
 from sec_auditor.permits.model import (
     PERMIT_ID_RE,
     Authorization,
@@ -95,6 +100,16 @@ class PermitStore:
     ) -> Authorization:
         parsed = parse_evidence(evidence, evidence_name)
         assessment = assess(parsed, draft.targets)
+        if parsed.text is not None and not assessment.consent_words:
+            # Текст прочитано, а згоди в ньому немає (немає слів згоди, є заперечення або це наш
+            # власний лист-запит) — такий запис не є дозволом. Знайдено під час ручного проходу
+            # майстра: відповідь «ну ок, напевно» ставала чинним дозволом. PDF і скріншоти програма
+            # не читає — там рішення лишається за користувачем (з попередженням).
+            raise EvidenceRejected(
+                "У тексті відповіді немає згоди власника: "
+                + " ".join(assessment.warnings[:3])
+                + " Дозвіл не збережено — попросіть власника відповісти явно («Дозволяю …»)."
+            )
         now = now or datetime.now(UTC)
         excluded_hosts, excluded_paths = parse_exclusions(draft.exclusions)
         permit_id = new_permit_id(now)

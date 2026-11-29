@@ -89,6 +89,9 @@ async def test_permit_wizard_api(client: httpx.AsyncClient, harness: ScanHarness
         ({"evidence": {"name": "a.png", "data_b64": "@@@"}}, "пошкоджено"),
         ({"evidence": {"name": "a.pdf", "data_b64": "bm90IHBkZg=="}}, "не схожий"),
         ({"targets": ["*.example.com"]}, "маски"),
+        # Регресія з ручного проходу майстра: було «String should have at least 1 character».
+        ({"grantor_name": ""}, "«ім'я того, хто дозволив»: поле порожнє"),
+        ({"requested_by": ""}, "«хто проводить перевірку»: поле порожнє"),
     ],
 )
 async def test_permit_add_rejects_bad_input(
@@ -97,7 +100,8 @@ async def test_permit_add_rejects_bad_input(
     message: str,
 ) -> None:
     r = await client.post("/api/permits", json=permit_body(**overrides))
-    assert r.status_code == 422 and message in r.text
+    assert r.status_code == 422 and message in r.json()["detail"], r.text
+    assert "should" not in r.text  # жодних сирих англійських повідомлень pydantic
     assert (await client.get("/api/permits")).json() == []
 
 

@@ -167,11 +167,15 @@ class Scanner:
         t0 = time.monotonic()
         first = plan.targets[0].target
         # Для папки — лише її назва: повний шлях (з іменем користувача) не потрібен у назві теки.
-        label = Path(first.path).name if first.kind is TargetKind.CODE and first.path else first.display
+        label = (
+            Path(first.path).name if first.kind is TargetKind.CODE and first.path else first.display
+        )
         scan_id = f"{started_at:%Y%m%d-%H%M%S}-{_slug(label)}"
         report_dir = self.settings.reports_dir / scan_id
         audit = AuditLog(report_dir / "audit-log.jsonl" if self._write_files else None)
-        stop = stop or StopToken(stop_file=self.settings.stop_file)
+        stop = stop or StopToken(
+            stop_file=self.settings.stop_file, global_stop_file=self.settings.global_stop_file
+        )
         stop.deadline = t0 + plan.max_duration_s
         budget = RequestBudget(plan.budget)
         self._budget = budget
@@ -444,8 +448,12 @@ class Scanner:
             status=status,
             # Остання лінія захисту для перевірок коду: навіть якщо секрет приніс шлях, назва
             # пакета чи параметр, у звіт він не потрапить.
-            findings=[mask_finding(f) for f in ctx.findings] if check.category is Category.CODE else ctx.findings,
-            good=[mask_secrets(g) for g in ctx.good] if check.category is Category.CODE else ctx.good,
+            findings=[mask_finding(f) for f in ctx.findings]
+            if check.category is Category.CODE
+            else ctx.findings,
+            good=[mask_secrets(g) for g in ctx.good]
+            if check.category is Category.CODE
+            else ctx.good,
             limits=[mask_secrets(x) for x in ctx.limits],
             error=mask_secrets(error) if error else None,
             skipped_reason=mask_secrets(skipped_reason) if skipped_reason else None,

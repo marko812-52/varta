@@ -93,7 +93,10 @@ def _unpinned(inventory: Inventory) -> list[Issue]:
     for manifest in inventory.manifests:
         if manifest.kind not in ("requirements.txt", "pom.xml") or not manifest.unpinned:
             continue
-        if manifest.kind == "requirements.txt" and str(PurePosixPath(manifest.path).parent) in python_locks:
+        if (
+            manifest.kind == "requirements.txt"
+            and str(PurePosixPath(manifest.path).parent) in python_locks
+        ):
             continue  # точні версії вже є в lock-файлі поруч
         result.append(
             Issue(
@@ -128,7 +131,9 @@ def _integrity(inventory: Inventory, *, skip: Collection[str] = ()) -> list[Issu
                     )
                 )
                 continue
-        if manifest.unhashed and (manifest.is_lock or manifest.has_hash_mode or manifest.kind == "go.mod"):
+        if manifest.unhashed and (
+            manifest.is_lock or manifest.has_hash_mode or manifest.kind == "go.mod"
+        ):
             total = sum(1 for d in deps if d.source == "registry" and d.version)
             result.append(
                 Issue(
@@ -196,7 +201,11 @@ def _registries(inventory: Inventory) -> list[Issue]:
                     Issue(
                         code=code,
                         location=location,
-                        params={"url": ref.url.removeprefix("//"), "manifest": ref.manifest, "option": ref.option},
+                        params={
+                            "url": ref.url.removeprefix("//"),
+                            "manifest": ref.manifest,
+                            "option": ref.option,
+                        },
                         summary=f"{location}: {ref.option} {ref.url.removeprefix('//')}",
                         key=ref.url,
                     )
@@ -213,7 +222,11 @@ def _install_scripts(inventory: Inventory) -> list[Issue]:
             Issue(
                 code="CODE-DEP-INSTALL-SCRIPTS",
                 location=manifests[0],
-                params={"count": len(names), "packages": _names(names), "manifest": ", ".join(manifests)},
+                params={
+                    "count": len(names),
+                    "packages": _names(names),
+                    "manifest": ", ".join(manifests),
+                },
                 summary=f"Пакети зі скриптами встановлення ({len(names)}): {_names(names)}",
             )
         )

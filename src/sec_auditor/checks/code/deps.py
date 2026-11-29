@@ -54,7 +54,9 @@ class DependencyHygieneCheck(Check):
         counts = summary(inventory)
         if counts:
             listed = ", ".join(f"{eco}: {n}" for eco, n in counts.items())
-            ctx.ok(f"Знайдено пакетів з точними версіями — {listed} (файлів: {len(inventory.manifests)})")
+            ctx.ok(
+                f"Знайдено пакетів з точними версіями — {listed} (файлів: {len(inventory.manifests)})"
+            )
         issues = await asyncio.to_thread(analyze, inventory, env.tree)
         found = {issue.code for issue in issues}
         for issue in issues:
@@ -66,7 +68,9 @@ class DependencyHygieneCheck(Check):
                 key=issue.key,
             )
         if "CODE-DEP-NO-LOCK" not in found:
-            ctx.ok("Для кожного файлу залежностей є lock-файл — версії однакові на всіх комп'ютерах")
+            ctx.ok(
+                "Для кожного файлу залежностей є lock-файл — версії однакові на всіх комп'ютерах"
+            )
         if not found & {"CODE-DEP-HTTP-REGISTRY", "CODE-DEP-TLS-OFF"}:
             ctx.ok("Пакети завантажуються лише через HTTPS з перевіркою сертифіката")
         if not found & {"CODE-DEP-VCS", "CODE-DEP-VCS-UNPINNED"}:

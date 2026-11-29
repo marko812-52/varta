@@ -109,7 +109,9 @@ class Catalog:
                 continue
             source = templates.get(t.fix_from)
             if source is None or source.fix_from is not None:
-                raise ValueError(f"{code}: fix_from вказує на {t.fix_from!r}, якого немає (чи це теж посилання)")
+                raise ValueError(
+                    f"{code}: fix_from вказує на {t.fix_from!r}, якого немає (чи це теж посилання)"
+                )
             templates[code] = t.model_copy(update={"fix": {**source.fix, **t.fix}})
         return cls(templates)
 

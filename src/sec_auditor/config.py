@@ -117,3 +117,10 @@ class Settings(BaseModel):
     def stop_file(self) -> Path:
         """Якщо створити цей файл, усі скани зупиняться на наступному запиті."""
         return self.reports_dir / "STOP"
+
+    @property
+    def global_stop_file(self) -> Path:
+        """Спільний stop-файл у профілі: `audit stop` зупиняє скани з будь-якою текою звітів."""
+        from sec_auditor.paths import profile_dir
+
+        return profile_dir() / "STOP"
