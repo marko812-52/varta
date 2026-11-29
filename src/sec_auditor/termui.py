@@ -12,6 +12,7 @@ from rich.markup import escape
 
 from sec_auditor.config import Settings
 from sec_auditor.core.guard import StopToken
+from sec_auditor.core.text import printable
 from sec_auditor.engine.events import EventLog, ScanEvent
 from sec_auditor.engine.planner import ScanPlan
 from sec_auditor.engine.runner import Scanner
@@ -22,7 +23,7 @@ _STATUS_ICON = {"passed": "[green3]✓[/]", "failed": "[gold3]![/]", "error": "[
 
 def markdownish(text: str) -> str:
     """Перетворює **жирний** на розмітку rich; решту тексту екранує (це дані, не розмітка)."""
-    parts = text.split("**")
+    parts = printable(text).split("**")
     return "".join(f"[bold]{escape(p)}[/bold]" if i % 2 else escape(p) for i, p in enumerate(parts))
 
 

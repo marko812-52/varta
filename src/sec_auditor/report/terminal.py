@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from sec_auditor.core.text import printable
 from sec_auditor.knowledge.explainer import TemplateExplainer
 from sec_auditor.models import CheckStatus, ScanReport, Severity
 
@@ -25,6 +27,11 @@ GRADE_STYLE = {
     "E": "orange_red1",
     "F": "red3",
 }
+
+
+def _safe(text: object) -> str:
+    """Дані для виводу в термінал: без керівних символів і без розмітки rich."""
+    return escape(printable(str(text)))
 
 
 def severity_badge(severity: Severity) -> Text:
@@ -67,11 +74,11 @@ def print_report(report: ScanReport, console: Console, *, show_info: bool = Fals
     if cats:
         console.print(f"За категоріями: {cats}")
     for cap in g.caps:
-        console.print(f"[gold3]• обмеження оцінки:[/] {cap}")
+        console.print(f"[gold3]• обмеження оцінки:[/] {_safe(cap)}")
     if g.incomplete:
         console.print("[gold3]• частину перевірок не виконано — оцінка неповна[/]")
     console.print()
-    console.print(explainer.executive_summary(report))
+    console.print(_safe(explainer.executive_summary(report)))
 
     findings = [f for f in report.all_findings() if show_info or f.severity is not Severity.INFO]
     if findings:
@@ -86,7 +93,7 @@ def print_report(report: ScanReport, console: Console, *, show_info: bool = Fals
                 str(i),
                 severity_badge(f.severity),
                 f"{f.cvss.score:.1f}" if f.cvss else "—",
-                Text.assemble((f.title, "bold"), "\n", (f.location, "grey62")),
+                Text.assemble((printable(f.title), "bold"), "\n", (printable(f.location), "grey62")),
                 f.evidence_level.label,
             )
         console.print(table)
@@ -98,17 +105,18 @@ def print_report(report: ScanReport, console: Console, *, show_info: bool = Fals
     if problems:
         console.print("\n[bold]Що виправити першим:[/]")
         for i, f in enumerate(explainer.prioritize(problems)[:3], 1):
-            console.print(f"  {i}. {f.title} — [grey62]{f.summary}[/]")
+            console.print(f"  {i}. {_safe(f.title)} — [grey62]{_safe(f.summary)}[/]")
 
     not_checked = [c for c in report.checks if c.status in (CheckStatus.ERROR, CheckStatus.SKIPPED)]
     for c in not_checked:
-        console.print(f"[gold3]• не перевірено:[/] {c.name} — {c.error or c.skipped_reason}")
+        console.print(f"[gold3]• не перевірено:[/] {_safe(c.name)} — {_safe(c.error or c.skipped_reason)}")
     if report.stopped_early:
-        console.print(f"[gold3]• скан зупинено достроково: {report.stop_reason}[/]")
+        console.print(f"[gold3]• скан зупинено достроково: {_safe(report.stop_reason)}[/]")
+    for name, info in report.tool.databases.items():
+        console.print(f"[grey62]• база {_safe(name)}: {_safe(info)}[/]")
     if report.report_dir:
-        console.print(
-            f"\nЗвіти: [link]{report.report_dir}[/link]  (report.html, report.json, audit-log.jsonl)"
-        )
+        files = ["report.html", "report.json", "audit-log.jsonl", *report.artifacts.values()]
+        console.print(f"\nЗвіти: {_safe(report.report_dir)}  ({_safe(', '.join(files))})")
 
 
 _CATEGORY_LABELS = [

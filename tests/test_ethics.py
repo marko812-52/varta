@@ -358,3 +358,90 @@ def test_audit_log_tampering_is_detected(tmp_path: Path) -> None:
     lines[0] = lines[0].replace("https://example.com/", "https://other.com/")
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert not AuditLog.verify(path)
+
+
+# --- етап 5: перевірка коду ------------------------------------------------------------------------
+# Три обіцянки з ETHICS.md, закріплені тестами: (1) мережа — лише OSV/deps.dev і лише зі згоди;
+# (2) знайдені ключі ніколи не перевіряються на реальних сервісах; (3) значення секретів не
+# зберігаються ніде.
+
+CODE_SRC = Path(__file__).resolve().parents[1] / "src" / "sec_auditor"
+
+
+def _code_scan(settings: Settings, root: Path, transport: object) -> object:
+    import asyncio
+
+    from sec_auditor.engine.runner import Scanner
+    from sec_auditor.targets import TargetKind
+
+    plan = Planner(settings).build(ScanRequest(targets=[str(root)], kind=TargetKind.CODE, vulns="online"))
+    return asyncio.run(Scanner(settings, external_transport=transport).run(plan))  # type: ignore[arg-type]
+
+
+def test_code_network_only_osv_and_depsdev_and_only_with_consent(settings: Settings, tmp_path: Path) -> None:
+    from lab.code_project import generate
+    from sec_auditor.code.consent import ConsentStore
+    from tests.osv_stub import ExternalStub
+
+    root = tmp_path / "project"
+    generate(root, with_git=False)
+    stub = ExternalStub()
+    _code_scan(settings, root, stub.transport)
+    assert stub.requests == [], "без згоди — жодного запиту"
+    store = ConsentStore(settings.data_dir)
+    store.grant("osv", via="test")
+    store.grant("depsdev", via="test")
+    _code_scan(settings, root, stub.transport)
+    assert stub.requests, "зі згодою запити мали піти"
+    assert {r.url.host for r in stub.requests} <= {"api.osv.dev", "api.deps.dev"}
+    # Мережеві клієнти в коді створюються лише у двох місцях: ExternalClient (OSV/deps.dev з
+    # білим списком) і завантаження знімка OSV явною командою `update-db`.
+    makers = sorted(
+        p.relative_to(CODE_SRC).as_posix()
+        for p in (CODE_SRC / "code").rglob("*.py")
+        if "AsyncClient(" in p.read_text(encoding="utf-8")
+    )
+    assert makers == ["code/online.py", "code/osv_db.py"]
+
+
+def test_found_keys_are_never_verified_on_real_services(settings: Settings, tmp_path: Path) -> None:
+    """Жодної «перевірки ключа»: ні адрес сервісів у коді, ні запитів зі значенням ключа."""
+    from lab.code_project import generate
+    from sec_auditor.code.consent import ConsentStore
+    from tests.osv_stub import ExternalStub
+
+    # (hooks.slack.com тут немає: він є в самому шаблоні детектора вебхуків Slack.)
+    services = ("api.github.com", "sts.amazonaws.com", "api.stripe.com", "slack.com/api",
+                "gitlab.com/api", "googleapis.com/oauth", "api.telegram.org", "api.openai.com")  # fmt: skip
+    for path in (CODE_SRC / "code").rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        assert not any(s in text for s in services), f"{path.name}: адреса сервісу для перевірки ключа"
+    root = tmp_path / "project"
+    values = generate(root, with_git=False)
+    store = ConsentStore(settings.data_dir)
+    store.grant("osv", via="test")
+    store.grant("depsdev", via="test")
+    stub = ExternalStub()
+    _code_scan(settings, root, stub.transport)
+    sent = "".join(str(r.url) + r.content.decode("utf-8", "replace") for r in stub.requests)
+    for value in (values.github_ok, values.aws_secret, values.stripe_test, values.slack_webhook):
+        assert value not in sent
+
+
+def test_secret_values_are_never_stored(settings: Settings, tmp_path: Path) -> None:
+    import dataclasses
+
+    from lab.code_project import generate
+    from sec_auditor.code.secrets import Hit
+
+    assert not {"value", "secret", "raw", "match", "text"} & {f.name for f in dataclasses.fields(Hit)}
+    root = tmp_path / "project"
+    values = generate(root, with_git=False)
+    report = _code_scan(settings, root, None)
+    dumped = report.model_dump_json()  # type: ignore[attr-defined]
+    stored = dumped + "".join(
+        p.read_text(encoding="utf-8", errors="replace") for p in settings.data_dir.rglob("*") if p.is_file()
+    )
+    for value in (values.github_ok, values.aws_secret, values.stripe_test, values.db_password, values.env_secret):
+        assert value not in stored
+    assert "SEC-GITHUB-TOKEN" in dumped, "контроль: секрети справді знайдено"

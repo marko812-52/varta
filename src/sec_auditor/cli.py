@@ -4,6 +4,8 @@
     uv run audit scan example.com     → скан з терміналу (для скриптів і CI)
     uv run audit chat                 → розмовний режим у терміналі
     uv run audit scan example.com --dry-run   → показати всі заплановані запити без відправки
+    uv run audit code D:/work/shop            → залежності й секрети в папці проєкту (лише читання)
+    uv run audit deps status                  → згоди на OSV.dev/deps.dev і офлайн-знімок бази
 
 Коди виходу стабільні (для CI): 0 — гаразд; 1 — є знахідки ≥ --fail-on; 2 — помилка запиту;
 3 — скан зупинено або неповний; 130 — перервано Ctrl+C.
@@ -22,12 +24,13 @@ from rich.console import Console
 from rich.table import Table
 
 from sec_auditor import __version__
+from sec_auditor.code.cli import deps_app
 from sec_auditor.config import MAX_RATE_PER_HOST, Settings
 from sec_auditor.engine.planner import PlanError, Planner, ScanPlan, ScanRequest
 from sec_auditor.models import Category, CheckStatus, Intensity, ScanReport, Severity
-from sec_auditor.paths import PERMITS_DIR, REPORTS_DIR
+from sec_auditor.paths import DATA_DIR, PERMITS_DIR, REPORTS_DIR
 from sec_auditor.permits.cli import permit_app
-from sec_auditor.targets import TargetKind
+from sec_auditor.targets import TargetKind, looks_like_path
 from sec_auditor.termui import markdownish, run_with_progress
 
 EXIT_OK = 0
@@ -67,6 +70,7 @@ app = typer.Typer(
 )
 console = Console()
 app.add_typer(permit_app, name="permit")
+app.add_typer(deps_app, name="deps")
 
 
 @app.callback()
@@ -163,7 +167,13 @@ def scan(
         typer.Option("--dkim-selectors", help="Свої DKIM-селектори через кому (замість типових)"),
     ] = None,
 ) -> None:
-    """Скан сайту/домену з терміналу."""
+    """Скан сайту/домену з терміналу (або папки проєкту — як `audit code`)."""
+    if targets and all(looks_like_path(t) for t in targets):
+        # «audit scan D:\work\shop» — це папка, а не сайт: перевіряємо як код.
+        _run_code(
+            targets, intensity, out=out, fail_on=fail_on, show_info=show_info, dry_run=dry_run
+        )
+        return
     network = _network_settings(dns, confirm_dns, lab_smtp_port, dkim_selectors)
     try:
         settings = Settings(reports_dir=out, rate=rate, permits_dir=permits, **network)
@@ -206,6 +216,60 @@ def scan(
     console.print()
     print_report(report, console, show_info=show_info)
     raise typer.Exit(_exit_code(report, fail_on))
+
+
+@app.command()
+def code(
+    paths: Annotated[list[Path], typer.Argument(help="Папка проєкту (повний шлях), можна кілька")],
+    intensity: Annotated[
+        Intensity, typer.Option("--intensity", "-i", help="quick | standard | deep | max")
+    ] = Intensity.STANDARD,
+    online: Annotated[
+        bool,
+        typer.Option("--online", help="Вразливості з OSV.dev (якщо згоди ще немає — спитаю)"),
+    ] = False,
+    offline: Annotated[
+        bool, typer.Option("--offline", help="Жодного запиту в мережу: лише локальний знімок OSV")
+    ] = False,
+    no_vulns: Annotated[
+        bool, typer.Option("--no-vulns", help="Не шукати відомі вразливості пакетів")
+    ] = False,
+    no_history: Annotated[
+        bool, typer.Option("--no-history", help="Не переглядати історію git")
+    ] = False,
+    sbom: Annotated[
+        Path | None, typer.Option("--sbom", help="Зберегти SBOM (CycloneDX JSON) ще й у цей файл")
+    ] = None,
+    out: Annotated[Path, typer.Option("--out", "-o", help="Папка звітів")] = REPORTS_DIR,
+    data: Annotated[Path, typer.Option("--data", help="Папка даних (згоди, знімок OSV)")] = DATA_DIR,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Показати план, нічого не запускаючи")
+    ] = False,
+    fail_on: Annotated[
+        Severity | None,
+        typer.Option("--fail-on", help="Код виходу 1, якщо є знахідки цього рівня або вище"),
+    ] = None,
+    show_info: Annotated[
+        bool, typer.Option("--show-info", help="Показати й примітки (Info)")
+    ] = False,
+) -> None:
+    """Залежності, відомі вразливості й секрети в папці проєкту — лише читання."""
+    if sum([online, offline, no_vulns]) > 1:
+        console.print("[red]Оберіть щось одне: --online, --offline або --no-vulns.[/]")
+        raise typer.Exit(EXIT_USAGE)
+    vulns = "online" if online else "offline" if offline else "off" if no_vulns else "auto"
+    _run_code(
+        [str(p) for p in paths],
+        intensity,
+        out=out,
+        data=data,
+        vulns=vulns,
+        history=not no_history,
+        sbom=sbom,
+        fail_on=fail_on,
+        show_info=show_info,
+        dry_run=dry_run,
+    )
 
 
 @app.command()
@@ -291,6 +355,81 @@ def _network_settings(
     return kwargs
 
 
+def _run_code(
+    paths: list[str],
+    intensity: Intensity,
+    *,
+    out: Path,
+    data: Path = DATA_DIR,
+    vulns: str = "auto",
+    history: bool = True,
+    sbom: Path | None = None,
+    fail_on: Severity | None = None,
+    show_info: bool = False,
+    dry_run: bool = False,
+) -> None:
+    from rich.markup import escape
+
+    from sec_auditor.code.cli import ask_consent
+    from sec_auditor.code.consent import ConsentStore
+    from sec_auditor.code.outputs import is_inside, relocated
+    from sec_auditor.targets import parse_code_target
+
+    settings = Settings(reports_dir=out, data_dir=data)
+    # Типові теки (`./reports`, `./data`) при запуску з теки проєкту опинилися б усередині неї —
+    # переносимо їх у профіль користувача. Явно вказані --out/--data не чіпаємо: якщо вони
+    # всередині, планувальник чесно відмовить.
+    roots = []
+    for raw in paths:
+        try:
+            roots.append(Path(parse_code_target(raw).path or raw))
+        except ValueError:
+            continue  # про неіснуючу папку скаже планувальник
+    explicit = {name for name, value, default in (("reports_dir", out, REPORTS_DIR), ("data_dir", data, DATA_DIR)) if value != default}
+    settings, moved = relocated(settings, roots, explicit=explicit)
+    if sbom is not None and any(is_inside(sbom.expanduser().resolve(), r.resolve()) for r in roots):
+        console.print("[red]--sbom вказує всередину папки, яку перевіряю: перевірка — лише читання, тож туди нічого не пишу.[/]")
+        raise typer.Exit(EXIT_USAGE)
+    for note in moved:
+        console.print(f"[gold3]Пишу поза папкою проєкту —[/] {escape(note)}")
+    request = ScanRequest(
+        targets=paths,
+        kind=TargetKind.CODE,
+        intensity=intensity,
+        vulns=vulns,  # перевірено вище: auto|online|offline|off
+        git_history=history,
+    )
+    planner = Planner(settings)
+    try:
+        plan = planner.build(request)
+        if plan.pending_consent and not dry_run:
+            # Онлайн попросили явно, але згоди ще немає: показуємо, що саме піде назовні.
+            store = ConsentStore(settings.data_dir)
+            if all(ask_consent(store, sid) for sid in plan.pending_consent):
+                plan = planner.build(request)
+    except PlanError as exc:
+        console.print(f"[red]{exc}[/]")
+        raise typer.Exit(EXIT_USAGE) from None
+    console.print(markdownish(plan.describe()))
+    if dry_run:
+        raise typer.Exit(EXIT_OK)
+    try:
+        report = run_with_progress(settings, plan, console)
+    except KeyboardInterrupt:
+        console.print("[red]Перервано.[/]")
+        raise typer.Exit(EXIT_INTERRUPTED) from None
+    from sec_auditor.report.terminal import print_report
+
+    console.print()
+    print_report(report, console, show_info=show_info)
+    if sbom is not None and report.report_dir and "sbom" in report.artifacts:
+        source = Path(report.report_dir) / report.artifacts["sbom"]
+        sbom.parent.mkdir(parents=True, exist_ok=True)
+        sbom.write_bytes(source.read_bytes())
+        console.print(f"SBOM (CycloneDX 1.6): {sbom}")
+    raise typer.Exit(_exit_code(report, fail_on))
+
+
 def _parse_categories(only: str | None) -> list[Category] | None:
     if not only:
         return None
@@ -299,7 +438,7 @@ def _parse_categories(only: str | None) -> list[Category] | None:
         try:
             result.append(Category(item.strip().lower()))
         except ValueError:
-            console.print(f"[red]Невідома група «{item}». Доступні: web, tls, mail.[/]")
+            console.print(f"[red]Невідома група «{item}». Доступні: web, tls, mail, code.[/]")
             raise typer.Exit(EXIT_USAGE) from None
     return result
 

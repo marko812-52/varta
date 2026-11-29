@@ -58,7 +58,7 @@
           <svg class="icon"><use href="#i-globe"/></svg><b>Сайт</b><span>HTTPS, сертифікат, заголовки, cookies</span>
         </button>
         <button type="button" class="quick-card" data-action="start:code" data-label="Мій проєкт">
-          <svg class="icon"><use href="#i-code"/></svg><b>Мій проєкт</b><span>залежності, секрети, код — етапи 5–6</span>
+          <svg class="icon"><use href="#i-code"/></svg><b>Мій проєкт</b><span>залежності, вразливості пакетів, секрети — лише читання</span>
         </button>
         <button type="button" class="quick-card" data-action="start:host" data-label="Цей комп'ютер">
           <svg class="icon"><use href="#i-laptop"/></svg><b>Цей комп'ютер</b><span>оновлення, порти, фаєрвол, шифрування — етап 7</span>
@@ -137,6 +137,7 @@
           <div class="exports">
             <button type="button" id="open-html">Відкрити HTML-звіт</button>
             <button type="button" id="dl-json">Завантажити JSON</button>
+            <button type="button" id="dl-sbom" hidden title="Склад залежностей у форматі CycloneDX — для Dependency-Track, Grype, Trivy">SBOM (CycloneDX)</button>
             <button type="button" disabled title="З'явиться в етапі 8">SARIF · етап 8</button>
           </div>
         </header>
@@ -283,6 +284,11 @@
           <div><b>Закрити програму</b><p class="muted">Зупиняє перевірки й вимикає інтерфейс. Те саме робить «Вийти» в іконці в треї.</p></div>
           <button type="button" id="quit-btn" class="danger">Закрити</button>
         </div>
+      </div>
+      <div class="card pc-only" id="consents-card">
+        <h3>Онлайн-бази пакетів</h3>
+        <p class="muted">Для перевірки папки проєкту. Без згоди програма не звертається туди взагалі: працює офлайн-знімок бази OSV (<code>audit deps update-db</code>) або перевірка вразливостей пропускається. Надсилаються лише назви й версії пакетів — жодного коду і секретів.</p>
+        <div id="consents"></div>
       </div>
       <div class="card pc-only" id="remote-card">
         <div class="remote-head">

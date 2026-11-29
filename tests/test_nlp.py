@@ -161,8 +161,21 @@ def test_deep_request_without_permission_explains_why(conv: Conversation) -> Non
 
 def test_not_yet_available_targets(conv: Conversation) -> None:
     assert "етапі 7" in conv.handle("перевір цей комп'ютер").text
-    assert "етапах 5–6" in conv.handle("перевір мій проєкт C:\\app").text
-    assert "етапах 5–6" in conv.handle_action("start:code").text
+
+
+def test_code_folder_in_chat(conv: Conversation, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    # Етап 5: папку проєкту вже можна перевірити. Неіснуюча — зрозуміла помилка, без плану.
+    reply = conv.handle("перевір мій проєкт C:\\no-such-folder-sec-auditor")
+    assert reply.plan is None and "не існує" in reply.text
+    assert "Яку папку" in conv.handle_action("start:code").text
+    project = tmp_path / "my shop"
+    project.mkdir()
+    (project / "requirements.txt").write_text("django==3.2.0\n", encoding="utf-8")
+    reply = conv.handle(f'перевір папку "{project}"')
+    assert reply.plan is not None
+    assert reply.plan.targets == [str(project.resolve())]  # шлях з пробілом — цілий, у лапках
+    assert "Секрети в коді та історії git" in reply.plan.checks
+    assert "лише читання" in reply.text
 
 
 def test_cancel_and_stop(conv: Conversation) -> None:

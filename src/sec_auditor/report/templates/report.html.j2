@@ -151,6 +151,34 @@
 
 <section class="card">
   <h2>Як ми перевіряли</h2>
+  {% if report.is_code %}
+  {% set code = report.config.get("code", {}) %}
+  <p>
+    Папку проєкту лише читали: менеджери пакетів, скрипти й тести не запускалися, жоден файл не
+    змінено. Склад залежностей — з маніфестів і lock-файлів (requirements.txt, uv.lock, package-lock.json,
+    go.mod, Cargo.lock, pom.xml…); відомі вразливості —
+    {% if code.get("vulns") == "online" %}з бази OSV.dev онлайн (за згодою; надсилалися лише назви й версії пакетів)
+    {% elif code.get("vulns") == "offline" %}з локального знімка бази OSV, без мережі
+    {% else %}не перевірялися (немає згоди на OSV.dev і офлайн-знімка){% endif %}.
+    Секрети шукали за відомими форматами ключів і за ентропією{% if code.get("git_history") %}, у файлах і в
+    історії git (до {{ code.get("max_commits", "") }} комітів, лише читання){% else %} у файлах (без історії git){% endif %}.
+    Значення секретів ніде не збережено: у звіті лише тип, файл, рядок і відбиток (HMAC із сіллю цього
+    комп'ютера). Знайдені ключі на справжніх сервісах не перевірялися.
+  </p>
+  {% if report.tool.databases %}
+  <p>Бази: {% for name, info in report.tool.databases.items() %}<b>{{ name }}</b> — {{ info }}{{ "; " if not loop.last }}{% endfor %}.</p>
+  {% endif %}
+  {% if report.artifacts.get("sbom") %}<p>SBOM у форматі CycloneDX 1.6 — файл <code>{{ report.artifacts.get("sbom") }}</code> поруч із цим звітом.</p>{% endif %}
+  <p>
+    Бал: 100 мінус штрафи (Critical −40, High −20, Medium −8, сумарно ≤ 40, Low −3, сумарно ≤ 15).
+    A ≥ 90, B ≥ 80, C ≥ 70, D ≥ 60, E ≥ 50, F &lt; 50. Жорсткі обмеження: Critical → F; High → не вище C.
+    Серйозність вразливостей пакетів — CVSS 3.x з бази OSV або оцінка бази.
+  </p>
+  <p>
+    Рівні доказу: <b>Виявлено</b> — є ознака; <b>Підтверджено</b> — два незалежні джерела (точна версія з
+    lock-файлу + запис OSV; для токенів — збіг офлайн-контрольної суми формату).
+  </p>
+  {% else %}
   <p>
     {% if report.mode.value == "passive" %}
     Пасивний режим: інструмент бачив лише те, що бачить будь-який відвідувач — головну сторінку,
@@ -171,6 +199,7 @@
     Рівні доказу: <b>Виявлено</b> — є ознака; <b>Підтверджено</b> — два незалежні спостереження;
     <b>Доведено</b> — мінімальний безпечний доказ (лише в активному режимі).
   </p>
+  {% endif %}
 </section>
 
 <section class="card">
@@ -180,6 +209,7 @@
     <dt>Ідентифікатор скану</dt><dd>{{ report.scan_id }}</dd>
     <dt>Межі (scope)</dt><dd>{{ report.scope|join(", ") }}</dd>
     <dt>Бюджет запитів</dt><dd>{{ report.requests_made }} використано з {{ report.request_budget }}</dd>
+    {% for name, info in report.tool.databases.items() %}<dt>База {{ name }}</dt><dd>{{ info }}</dd>{% endfor %}
     <dt>User-Agent</dt><dd>{{ report.config.get("user_agent", "") }}</dd>
     <dt>SHA-256 аудит-логу</dt><dd><code>{{ report.audit_log_sha256 }}</code></dd>
     <dt>Голова ланцюжка</dt><dd><code>{{ report.audit_log_chain_head }}</code></dd>

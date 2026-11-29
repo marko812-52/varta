@@ -226,7 +226,9 @@ def main() -> None:
     if wake_existing(runtime):
         log.info("програма вже працює — відкрив вкладку в ній")
         return
-    settings = Settings(reports_dir=home / "reports", permits_dir=home / "permits")
+    settings = Settings(
+        reports_dir=home / "reports", permits_dir=home / "permits", data_dir=home / "data", key_dir=home
+    )
     sys.exit(DesktopApp(settings, runtime).run())
 
 

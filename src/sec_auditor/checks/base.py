@@ -49,6 +49,9 @@ class Check(ABC):
     # Для SAFE-ACTIVE обов'язково: що саме є безпечним доказом і чому він нешкідливий.
     safe_proof: ClassVar[str] = ""
     codes: ClassVar[tuple[str, ...]] = ()  # коди знахідок, які може видати перевірка
+    # Власний ліміт часу (с) для довгих локальних перевірок (секрети в історії git тощо).
+    # None — загальний `Settings.check_timeout`.
+    timeout_s: ClassVar[float | None] = None
 
     def planned_requests(self, target: Target, intensity: Intensity) -> list[PlannedRequest]:
         return []

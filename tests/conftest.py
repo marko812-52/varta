@@ -38,10 +38,29 @@ def _no_retry_delay(monkeypatch: pytest.MonkeyPatch) -> None:
     """Повторна спроба HTTPS у тестах — без 2-секундної паузи."""
     monkeypatch.setattr("sec_auditor.checks.web.https.RETRY_DELAY_S", 0)
 
+    async def no_wait(_seconds: float) -> None:
+        await asyncio.sleep(0)
+
+    # Повтори запиту до OSV/deps.dev — теж без справжніх пауз (кількість повторів не змінюємо).
+    monkeypatch.setattr("sec_auditor.code.online._sleep", no_wait)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_profile(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Жоден тест не пише в справжній профіль користувача (ключ відбитків, згоди, звіти)."""
+    monkeypatch.setenv("SEC_AUDITOR_HOME", str(tmp_path_factory.mktemp("profile")))
+
 
 @pytest.fixture
 def settings(tmp_path: Any) -> Settings:
-    return Settings(reports_dir=tmp_path / "reports", permits_dir=tmp_path / "permits")
+    # data_dir теж тимчасова: там згоди на OSV/deps.dev, офлайн-знімок. Ключ відбитків — окремо,
+    # як і в справжньому встановленні (профіль користувача поза текою проєкту).
+    return Settings(
+        reports_dir=tmp_path / "reports",
+        permits_dir=tmp_path / "permits",
+        data_dir=tmp_path / "data",
+        key_dir=tmp_path / "profile",
+    )
 
 
 class VirtualClock:

@@ -13,7 +13,7 @@ import asyncio
 import secrets
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from sec_auditor.checks.base import Check
 from sec_auditor.config import DEFAULT_DKIM_SELECTORS
@@ -22,7 +22,15 @@ from sec_auditor.core.permissions import PermissionDecision
 from sec_auditor.core.scope import Scope
 from sec_auditor.engine.events import EventLog
 from sec_auditor.knowledge.catalog import Catalog
-from sec_auditor.models import Confidence, Evidence, EvidenceLevel, Finding, Intensity, Mode
+from sec_auditor.models import (
+    Confidence,
+    Evidence,
+    EvidenceLevel,
+    Finding,
+    Intensity,
+    Mode,
+    Severity,
+)
 from sec_auditor.net.axfr import AxfrResult, GuardedAxfr
 from sec_auditor.net.base import NetworkGuard, RequestReason
 from sec_auditor.net.dns import DnsAnswer, GuardedDns
@@ -30,6 +38,9 @@ from sec_auditor.net.http import GuardedHttpClient, HttpExchange, HttpResponseDa
 from sec_auditor.net.smtp import GuardedSmtp, SmtpResult
 from sec_auditor.net.tls import GuardedTls, TlsResult, TrustStore
 from sec_auditor.targets import Target
+
+if TYPE_CHECKING:
+    from sec_auditor.code.env import CodeEnv
 
 T = TypeVar("T")
 
@@ -62,6 +73,7 @@ class ScanContext:
         smtp: GuardedSmtp | None = None,
         axfr: GuardedAxfr | None = None,
         dkim_selectors: tuple[str, ...] = DEFAULT_DKIM_SELECTORS,
+        code: CodeEnv | None = None,
     ) -> None:
         self.target = target
         self.scope = scope
@@ -76,6 +88,8 @@ class ScanContext:
         self.smtp = smtp
         self.axfr = axfr
         self.dkim_selectors = dkim_selectors
+        # Перевірка коду: дерево файлів, склад залежностей, бази (None — ціль не папка).
+        self.code = code
         self._cache: dict[str, Any] = {}
         self._locks: dict[str, asyncio.Lock] = {}
 
@@ -113,6 +127,13 @@ class CheckContext:
     @property
     def intensity(self) -> Intensity:
         return self.scan.intensity
+
+    @property
+    def code(self) -> CodeEnv:
+        """Середовище перевірки папки проєкту (лише для цілей типу «код»)."""
+        if self.scan.code is None:
+            raise CheckSkipped("ціль — не папка проєкту")
+        return self.scan.code
 
     def _reason(self, why: str) -> RequestReason:
         # Режим береться з КЛАСУ перевірки — сама перевірка не може його «підмінити».
@@ -321,6 +342,9 @@ class CheckContext:
         params: dict[str, Any] | None = None,
         confidence: Confidence = Confidence.HIGH,
         level: EvidenceLevel | None = None,
+        key: str | None = None,
+        cvss_vector: str | None = None,
+        severity: Severity | None = None,
     ) -> Finding:
         """Створює знахідку з шаблону каталогу.
 
@@ -336,7 +360,10 @@ class CheckContext:
             raise ForbiddenAction("Пасивна перевірка не може мати рівень доказу «Доведено»")
         params = params or {}
         # Ключ відбитка: розрізняє, напр., дві cookies чи два заголовки на одній сторінці.
-        key = str(params.get("name") or params.get("header") or params.get("destination") or "")
+        if key is None:
+            key = str(
+                params.get("name") or params.get("header") or params.get("destination") or ""
+            )
         finding = self.scan.catalog.build(
             code,
             check_id=self.check.id,
@@ -346,6 +373,8 @@ class CheckContext:
             confidence=confidence,
             level=level,
             key=key,
+            cvss_vector=cvss_vector,
+            severity=severity,
         )
         self.findings.append(finding)
         self.scan.events.emit(

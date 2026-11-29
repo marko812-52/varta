@@ -39,6 +39,16 @@ def app_home(*, desktop: bool = False) -> Path | None:
     return user_data_dir() if desktop else None
 
 
+def profile_dir() -> Path:
+    """Тека в ПРОФІЛІ користувача — ніколи не поточна тека й не папка проєкту.
+
+    Тут лежить ключ відбитків секретів (`secret-salt`): він має бути один на встановлення і не
+    потрапити в репозиторій разом із кодом, навіть якщо програму запустили з теки проєкту.
+    """
+    env = os.environ.get(HOME_ENV)
+    return Path(env).expanduser() if env else user_data_dir()
+
+
 def default_dir(name: str, *, desktop: bool = False) -> Path:
     """`reports` / `permits`: усередині теки програми або (без неї) відносно поточної теки."""
     home = app_home(desktop=desktop)
@@ -48,3 +58,4 @@ def default_dir(name: str, *, desktop: bool = False) -> Path:
 # Типові теки для команд CLI (обчислюються один раз під час імпорту).
 REPORTS_DIR = default_dir("reports")
 PERMITS_DIR = default_dir("permits")
+DATA_DIR = default_dir("data")

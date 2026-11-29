@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
-from typing import Any
+from pathlib import Path
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 from sec_auditor.checks.base import Check, PlannedRequest, load_checks
+from sec_auditor.code.env import MAX_COMMITS, CodeSettings, VulnMode
+from sec_auditor.code.outputs import clashes
 from sec_auditor.config import Settings
 from sec_auditor.core.permissions import (
     PassiveOnlyPolicy,
@@ -23,7 +26,7 @@ from sec_auditor.core.permissions import (
 )
 from sec_auditor.core.scope import Scope
 from sec_auditor.models import Category, Intensity, Mode
-from sec_auditor.targets import Target, TargetKind, parse_web_target
+from sec_auditor.targets import Target, TargetKind, parse_code_target, parse_web_target
 
 # Бюджет запитів НА ОДНУ ЦІЛЬ і максимальна тривалість скану.
 BUDGETS = {Intensity.QUICK: 40, Intensity.STANDARD: 100, Intensity.DEEP: 300, Intensity.MAX: 800}
@@ -38,7 +41,19 @@ MAIL_BUDGETS = {
 }
 
 
+# «Код»: мережа потрібна лише для баз пакетів (OSV, deps.dev) — і лише зі згоди. Один пакетний
+# запит до OSV перевіряє до 1000 пакетів; решта бюджету — описи вразливостей і дати релізів.
+CODE_BUDGETS = {
+    Intensity.QUICK: 60,
+    Intensity.STANDARD: 200,
+    Intensity.DEEP: 500,
+    Intensity.MAX: 1000,
+}
+
+
 def budget_for(kind: TargetKind, intensity: Intensity) -> int:
+    if kind is TargetKind.CODE:
+        return CODE_BUDGETS[intensity]
     return (MAIL_BUDGETS if kind is TargetKind.MAIL_DOMAIN else BUDGETS)[intensity]
 
 
@@ -47,6 +62,13 @@ DURATIONS_S = {
     Intensity.STANDARD: 300,
     Intensity.DEEP: 900,
     Intensity.MAX: 1800,
+}
+# Локальна перевірка великих репозиторіїв (історія git) довша, але нікого не навантажує.
+CODE_DURATIONS_S = {
+    Intensity.QUICK: 300,
+    Intensity.STANDARD: 900,
+    Intensity.DEEP: 1800,
+    Intensity.MAX: 3600,
 }
 
 
@@ -62,6 +84,11 @@ class ScanRequest(BaseModel):
     passive_only: bool = False
     # Хости приватних мереж, для яких користувач підтвердив «це моя мережа» (розділ 2 ТЗ).
     confirmed_private: list[str] = Field(default_factory=list)
+    # Перевірка коду: звідки брати базу вразливостей і чи читати історію git.
+    # auto — онлайн, якщо є згода на OSV.dev, інакше офлайн-знімок, інакше без вразливостей;
+    # offline — жодного запиту назовні взагалі (і до deps.dev теж).
+    vulns: Literal["auto", "online", "offline", "off"] = "auto"
+    git_history: bool = True
 
 
 @dataclass
@@ -73,6 +100,8 @@ class TargetPlan:
     skipped: list[tuple[type[Check], str]] = field(default_factory=list)
     # Рішення політики для активного режиму (None — активний режим не запитувався).
     permission: PermissionDecision | None = None
+    # Для папки проєкту: звідки база вразливостей, чи читати історію git тощо.
+    code: CodeSettings | None = None
 
 
 @dataclass
@@ -91,6 +120,12 @@ class ScanPlan:
     policy: PermissionPolicy = field(default_factory=PassiveOnlyPolicy)
     # Приватні мережі, які чекають на підтвердження користувача («це моя мережа»).
     pending_private: list[str] = field(default_factory=list)
+    # Онлайн-сервіси, які людина попросила (--online), але згоди на них ще немає.
+    pending_consent: list[str] = field(default_factory=list)
+
+    @property
+    def is_code(self) -> bool:
+        return bool(self.targets) and all(t.target.kind is TargetKind.CODE for t in self.targets)
 
     @property
     def authorizations(self) -> list[dict[str, Any]]:
@@ -127,6 +162,8 @@ class ScanPlan:
 
     def describe(self) -> str:
         """Переказ плану людською мовою — показується ПЕРЕД запуском."""
+        if self.is_code:
+            return self._describe_code()
         lines = ["**План перевірки**"]
         for tp in self.targets:
             kinds = (
@@ -178,6 +215,44 @@ class ScanPlan:
         lines += [f"• {note}" for note in self.notes]
         return "\n".join(lines)
 
+    def _describe_code(self) -> str:
+        lines = ["**План перевірки**"]
+        for tp in self.targets:
+            lines.append(
+                f"• Папка: **{tp.target.display}** — лише читання, нічого не запускаю й не змінюю"
+            )
+            code = tp.code
+            if code is None:
+                continue
+            lines.append(f"• Вразливості пакетів: {code.vulns_reason}")
+            lines.append(
+                "• Дати релізів: "
+                + (
+                    "deps.dev онлайн (згоду дано) — лише назви пакетів"
+                    if code.freshness_online
+                    else "офлайн, лише з lock-файлів (uv.lock)"
+                )
+            )
+            lines.append(
+                f"• Історія git: до {code.max_commits} останніх комітів (git log, лише читання)"
+                if code.history
+                else "• Історія git: не перевіряю (вимкнено)"
+            )
+        names = [c.name for tp in self.targets for c in tp.checks]
+        lines.append(f"• Перевірю ({len(names)}): " + "; ".join(dict.fromkeys(names)))
+        lines.append(
+            "• Секрети: у звіті лише тип, файл, рядок і відбиток — значень не зберігаю, знайдені "
+            "ключі на справжніх сервісах не перевіряю"
+        )
+        lines.append(
+            "• Не робитиму: не встановлюю пакети, не запускаю скрипти й тести, нікуди не надсилаю "
+            "код чи вміст файлів"
+        )
+        lines.append("• SBOM (CycloneDX JSON) — у папці звіту, файл sbom.cdx.json")
+        lines.append(f"• Зупинити: кнопка «Зупинити», Ctrl+C або файл {self.stop_file}")
+        lines += [f"• {note}" for note in self.notes]
+        return "\n".join(lines)
+
 
 class Planner:
     def __init__(
@@ -204,13 +279,17 @@ class Planner:
     def build(self, request: ScanRequest) -> ScanPlan:
         if not request.targets:
             raise PlanError("Не вказано, що перевіряти.")
-        if request.kind in (TargetKind.CODE, TargetKind.IMAGE):
+        if request.kind is TargetKind.CODE:
+            return self._build_code(request)
+        if request.kind is TargetKind.IMAGE:
             raise PlanError(
-                "Перевірка коду й Docker-образів з'явиться в етапах 5–6. Поки що можу перевірити сайт або домен."
+                "Перевірка Docker-образів з'явиться в етапі 6. Поки що можу перевірити сайт, "
+                "домен або папку проєкту."
             )
         if request.kind is TargetKind.HOST:
             raise PlanError(
-                "Перевірка цього комп'ютера з'явиться в етапі 7. Поки що можу перевірити сайт або домен."
+                "Перевірка цього комп'ютера з'явиться в етапі 7. Поки що можу перевірити сайт, "
+                "домен або папку проєкту."
             )
 
         policy = self.policy_for(request)
@@ -285,4 +364,111 @@ class Planner:
             notes=notes,
             policy=policy,
             pending_private=pending_private,
+        )
+
+    # --- папка проєкту (етап 5) ---------------------------------------------------------
+
+    def code_settings(self, request: ScanRequest) -> tuple[CodeSettings, list[str]]:
+        """Звідки брати базу вразливостей — за згодою й наявністю знімка.
+
+        Повертає налаштування і список сервісів, які людина попросила явно, але згоди ще немає.
+        """
+        from sec_auditor.code.consent import ConsentStore
+        from sec_auditor.code.osv import OfflineOsv
+
+        consent = ConsentStore(self.settings.data_dir)
+        snapshots = OfflineOsv.snapshots(self.settings.osv_db)
+        pending: list[str] = []
+        offline_reason = (
+            "локальний знімок OSV ("
+            + ", ".join(
+                f"{eco} від {meta.get('downloaded_at', '?')[:10]}"
+                for eco, meta in sorted(snapshots.items())
+            )
+            + "), без мережі"
+        )
+        vulns: VulnMode
+        if request.vulns == "off":
+            vulns, reason = "off", "не перевіряю (вимкнено для цього запуску)"
+        elif request.vulns == "offline":
+            if snapshots:
+                vulns, reason = "offline", offline_reason
+            else:
+                vulns, reason = "off", (
+                    "офлайн-знімка бази OSV ще немає — завантажте його окремою командою "
+                    "«audit deps update-db»"
+                )
+        elif consent.granted("osv"):
+            vulns, reason = "online", "OSV.dev онлайн (згоду дано) — надсилаю лише назви й версії пакетів"
+        else:
+            if request.vulns == "online":
+                pending.append("osv")
+            if snapshots:
+                vulns, reason = "offline", offline_reason + "; на OSV.dev згоди немає"
+            else:
+                vulns, reason = "off", (
+                    "не перевіряю: немає ні згоди на OSV.dev, ні офлайн-знімка бази. Увімкніть одне "
+                    "з двох: «audit deps consent osv» або «audit deps update-db»"
+                )
+        settings = CodeSettings(
+            vulns=vulns,
+            vulns_reason=reason,
+            # «offline» означає «жодного запиту назовні» — тоді й deps.dev не питаємо.
+            freshness_online=consent.granted("depsdev") and request.vulns != "offline",
+            history=request.git_history,
+            max_commits=MAX_COMMITS[request.intensity.value],
+        )
+        return settings, pending
+
+    def _build_code(self, request: ScanRequest) -> ScanPlan:
+        code, pending = self.code_settings(request)
+        notes: list[str] = []
+        if pending:
+            notes.append(
+                "Онлайн-перевірку вразливостей увімкну після згоди на OSV.dev: буде надіслано лише "
+                "назви й версії пакетів, жодного коду і секретів"
+            )
+        plans: list[TargetPlan] = []
+        for raw in dict.fromkeys(request.targets):
+            try:
+                target = parse_code_target(raw)
+            except ValueError as exc:
+                raise PlanError(str(exc)) from exc
+            inside = clashes(self.settings, Path(target.path or raw))
+            if inside:
+                # Лише читання: звіт, кеш, згоди чи ключ у самій папці змінили б чужий проєкт.
+                raise PlanError(
+                    f"Папку {target.display} перевіряю лише читанням, тож нічого в неї не пишу, а "
+                    f"всередині неї опинилися: {'; '.join(inside)}. Запустіть перевірку з іншої теки "
+                    "або вкажіть --out і --data поза папкою проєкту."
+                )
+            selected: list[type[Check]] = []
+            skipped: list[tuple[type[Check], str]] = []
+            for check_cls in self.checks.values():
+                if TargetKind.CODE not in check_cls.target_kinds:
+                    continue
+                if request.categories and check_cls.category not in request.categories:
+                    continue
+                if check_cls.id == "code.vulns" and code.vulns == "off":
+                    skipped.append((check_cls, code.vulns_reason))
+                    continue
+                selected.append(check_cls)
+            if not selected:
+                raise PlanError(f"Для {target.display} немає жодної доречної перевірки.")
+            plans.append(
+                TargetPlan(target, Scope.for_target(target), Mode.PASSIVE, selected, skipped, code=code)
+            )
+        return ScanPlan(
+            id=uuid.uuid4().hex[:12],
+            request=request,
+            targets=plans,
+            intensity=request.intensity,
+            budget=budget_for(TargetKind.CODE, request.intensity) * len(plans),
+            max_duration_s=CODE_DURATIONS_S[request.intensity],
+            rate=self.settings.rate,
+            concurrency=self.settings.concurrency,
+            stop_file=str(self.settings.stop_file),
+            notes=notes,
+            policy=PassiveOnlyPolicy(),
+            pending_consent=pending,
         )

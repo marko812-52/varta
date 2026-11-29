@@ -22,6 +22,13 @@ PLATFORM_LABELS = {
     "php": "PHP",
     "dns": "DNS-запис",
     "panel": "панель реєстратора чи хостингу",
+    # Перевірка коду (етап 5)
+    "command": "команда",
+    "config": "у файлі налаштувань",
+    "revoke": "як відкликати",
+    "history": "очистити історію git",
+    "gitignore": ".gitignore",
+    "manager": "де зберігати секрети",
 }
 
 _EFFORT_RANK = {"low": 0, "medium": 1, "high": 2}

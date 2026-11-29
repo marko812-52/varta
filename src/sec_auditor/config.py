@@ -12,7 +12,7 @@ from pathlib import Path
 from pydantic import BaseModel, Field, field_validator
 
 from sec_auditor import USER_AGENT
-from sec_auditor.paths import default_dir
+from sec_auditor.paths import default_dir, profile_dir
 
 # Верхні межі з розділу 7 ТЗ. Змінюються лише в коді, а не в конфігу.
 MAX_RATE_PER_HOST = 5.0
@@ -56,6 +56,12 @@ class Settings(BaseModel):
     reports_dir: Path = Field(default_factory=lambda: default_dir("reports"))
     # Письмові дозволи власників (у .gitignore: там персональні дані).
     permits_dir: Path = Field(default_factory=lambda: default_dir("permits"))
+    # Службові дані перевірки коду (етап 5): згоди на онлайн-сервіси, офлайн-знімок бази OSV,
+    # кеш записів OSV, сіль відбитків секретів. Самих секретів тут немає ніколи.
+    data_dir: Path = Field(default_factory=lambda: default_dir("data"))
+    # Ключ HMAC для відбитків секретів — у профілі користувача (див. paths.profile_dir), не в
+    # поточній теці: запуск `audit code .` з теки проєкту не повинен класти ключ поруч із кодом.
+    key_dir: Path = Field(default_factory=profile_dir)
     rate: float = Field(default=MAX_RATE_PER_HOST, gt=0, le=MAX_RATE_PER_HOST)
     concurrency: int = Field(default=MAX_CONCURRENCY_PER_HOST, ge=1, le=MAX_CONCURRENCY_PER_HOST)
     connect_timeout: float = Field(default=5.0, gt=0, le=30)
@@ -101,6 +107,11 @@ class Settings(BaseModel):
             if not _SELECTOR_RE.match(selector):
                 raise ValueError(f"некоректний DKIM-селектор {selector!r}")
         return list(dict.fromkeys(cleaned))
+
+    @property
+    def osv_db(self) -> Path:
+        """Офлайн-індекс бази OSV (SQLite), який будує `audit deps update-db`."""
+        return self.data_dir / "osv" / "osv.sqlite3"
 
     @property
     def stop_file(self) -> Path:

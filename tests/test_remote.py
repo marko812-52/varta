@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -338,6 +339,10 @@ async def test_full_pairing_flow_and_phone_ui(env: Env) -> None:
         ("POST", "/api/remote/enable", 403),
         ("POST", "/api/remote/approve", 403),
         ("POST", "/api/settings", 403),
+        ("GET", "/api/consents", 403),  # згоди на OSV.dev / deps.dev — лише на комп'ютері
+        ("GET", "/api/reports/any-scan/sbom", 403),  # повний склад залежностей — лише на комп'ютері
+        ("GET", "/api/reports/any-scan/sbom/", 403),
+        ("POST", "/api/consents/osv", 403),
         ("POST", "/api/quit", 403),
         ("POST", "/__desktop/wake", 404),
         ("GET", "/docs", 404),
@@ -367,6 +372,22 @@ async def test_phone_cannot_confirm_private_network_or_open_permit_wizard(env: E
     # з комп'ютера ті самі дії працюють як раніше
     reply = (await env.pc.post("/api/action", json={"id": "wizard"})).json()["reply"]
     assert reply["open_screen"] == "permit_wizard"
+
+
+async def test_phone_cannot_confirm_code_plan_made_on_pc(env: Env, tmp_path: Path) -> None:
+    """План «перевір папку» створено на комп'ютері; «Так, починай» з телефона його не запускає."""
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "requirements.txt").write_text("flask==3.0.0\n", encoding="utf-8")
+    reply = (await env.pc.post("/api/chat", json={"text": f'перевір папку "{project}"'})).json()["reply"]
+    assert any(a["id"] == "confirm" for a in reply["actions"]), reply
+    token = await env.pair()
+    async with env.phone(token=token) as phone:
+        reply = (await phone.post("/api/action", json={"id": "confirm"})).json()["reply"]
+    assert "лише на самому комп'ютері" in reply["text"] and not reply.get("start_scan")
+    assert env.state.conversation.confirmed_plan is None
+    reply = (await env.pc.post("/api/action", json={"id": "confirm"})).json()["reply"]
+    assert reply.get("start_scan")  # з комп'ютера — запускається
 
 
 async def test_pc_session_token_is_not_accepted_from_lan(env: Env) -> None:

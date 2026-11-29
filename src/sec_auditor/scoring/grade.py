@@ -3,6 +3,9 @@
 Алгоритм:
 1. Старт зі 100. Штраф за кожну знахідку за рівнем: Critical −40, High −20, Medium −8, Low −3.
    Сумарний штраф за Medium — не більше 40, за Low — не більше 15 (20 дрібниць ≠ один .env).
+   Один тип знахідки (той самий код, напр. «схожий на секрет рядок» у 30 файлах) забирає не
+   більше `CODE_PENALTY_LIMIT` балів — інакше один «галасливий» детектор сам потопив би оцінку.
+   Найсерйозніша знахідка коду рахується завжди повністю; жорсткі обмеження (п. 3) — теж.
 2. Бал → літера: A ≥ 90, B ≥ 80, C ≥ 70, D ≥ 60, E ≥ 50, F < 50.
 3. Жорсткі обмеження («не вище»): є Critical → F; є High → не вище C; плюс обмеження
    з каталогу (немає HTTPS / прострочений сертифікат → F, TLS 1.0/1.1 → не вище B).
@@ -24,6 +27,7 @@ PENALTY = {
     Severity.INFO: 0,
 }
 PENALTY_LIMIT = {Severity.MEDIUM: 40, Severity.LOW: 15}
+CODE_PENALTY_LIMIT = 40  # скільки балів може забрати один код знахідки разом
 BANDS = [(90, "A"), (80, "B"), (70, "C"), (60, "D"), (50, "E")]
 GRADES = "ABCDEF"  # від найкращої до найгіршої
 
@@ -48,9 +52,17 @@ def compute_grade(results: Iterable[CheckResult]) -> GradeInfo:
         return GradeInfo(score=None, grade="—", incomplete=incomplete)
 
     findings: list[Finding] = [f for r in evaluated for f in r.findings]
-    penalties: dict[Severity, int] = {}
+    by_code: dict[str, list[Finding]] = {}
     for finding in findings:
-        penalties[finding.severity] = penalties.get(finding.severity, 0) + PENALTY[finding.severity]
+        by_code.setdefault(finding.code or finding.title, []).append(finding)
+    penalties: dict[Severity, int] = {}
+    for group in by_code.values():
+        group.sort(key=lambda f: PENALTY[f.severity], reverse=True)
+        budget = max(CODE_PENALTY_LIMIT, PENALTY[group[0].severity])
+        for finding in group:
+            taken = min(PENALTY[finding.severity], budget)
+            budget -= taken
+            penalties[finding.severity] = penalties.get(finding.severity, 0) + taken
     total = 0
     for severity, value in penalties.items():
         total += min(value, PENALTY_LIMIT.get(severity, value))

@@ -79,10 +79,17 @@ _KIND_STEMS: list[tuple[TargetKind, tuple[str, ...]]] = [
             "проект",
             "репозитор",
             "залежност",
+            "папк",
+            "каталог",
+            "секрет",
             "code",
             "project",
             "repo",
             "dependenc",
+            "folder",
+            "director",
+            "secret",
+            "sbom",
         ),
     ),
     (TargetKind.IMAGE, ("docker", "докер", "образ", "image", "контейнер", "container")),
@@ -328,6 +335,10 @@ _LOCALHOST_RE = re.compile(r"(?<![\w.-])localhost(?::\d{1,5})?\b", re.IGNORECASE
 _PATH_RE = re.compile(
     r"(?:(?<![\w])[A-Za-z]:[\\/][^\s\"'«»]*|(?<![\w:/])(?:\.{1,2}|~)?/[\w.-][^\s\"'«»]*|(?<![\w])\.\\[^\s\"'«»]*)"
 )
+# Шлях у лапках — може містити пробіли: "D:\My Projects\shop" або «/home/me/my app».
+_QUOTED_PATH_RE = re.compile(
+    r"[\"«“](?P<path>(?:[A-Za-z]:[\\/]|\\\\|(?:\.{1,2}|~)?/)[^\"«»“”\n]*)[\"»”]"
+)
 _EMAIL_RE = re.compile(r"\b[\w.+-]+@([\w-]+(?:\.[\w-]+)+)\b", re.UNICODE)
 _REF_RE = re.compile(
     r"(?:^|\s)(?:#|№|пункт\w*\s+|знахідк\w*\s+|item\s+|finding\s+|номер\s+)?(\d{1,2})(?=\s|$|[.,!?])"
@@ -421,6 +432,12 @@ class RuleBasedParser:
             return " "
 
         rest = _EMAIL_RE.sub(email_repl, rest)
+
+        def quoted_repl(match: re.Match[str]) -> str:
+            paths.append(match.group("path").strip())
+            return " "
+
+        rest = _QUOTED_PATH_RE.sub(quoted_repl, rest)
         rest = take(_PATH_RE, paths, rest)
         rest = take(_IP_RE, targets, rest)
         rest = take(_LOCALHOST_RE, targets, rest)

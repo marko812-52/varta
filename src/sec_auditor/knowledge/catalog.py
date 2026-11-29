@@ -123,18 +123,29 @@ class Catalog:
         confidence: Confidence = Confidence.HIGH,
         level: EvidenceLevel = EvidenceLevel.DETECTED,
         key: str = "",
+        cvss_vector: str | None = None,
+        severity: Severity | None = None,
     ) -> Finding:
-        """`key` розрізняє однакові знахідки в одному місці (напр., дві cookies на одній сторінці)."""
+        """`key` розрізняє однакові знахідки в одному місці (напр., дві cookies на одній сторінці).
+
+        `cvss_vector` / `severity` — для знахідок, чия серйозність приходить із зовнішньої бази
+        (вразливості пакетів з OSV): тоді вектор чи рівень шаблону замінюються цими значеннями.
+        """
         t = self.get(code)
         params = dict(params or {})
-        cvss = Cvss(vector=t.cvss, score=base_score(t.cvss)) if t.cvss else None
+        vector = cvss_vector or (t.cvss if severity is None else None)
+        cvss = Cvss(vector=vector, score=base_score(vector)) if vector else None
+        if cvss is not None:
+            resolved = severity_from_score(cvss.score)
+        else:
+            resolved = severity or t.resolved_severity
         fingerprint = hashlib.sha256(f"{code}|{location}|{key}".encode()).hexdigest()[:16]
         return Finding(
             code=code,
             check_id=check_id,
             category=t.category,
             title=render(t.title, params),
-            severity=t.resolved_severity,
+            severity=resolved,
             cvss=cvss,
             confidence=confidence,
             evidence_level=level,

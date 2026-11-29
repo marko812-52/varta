@@ -27,7 +27,7 @@ from sec_auditor.knowledge.explainer import (
 )
 from sec_auditor.models import Finding, Intensity, Mode, ScanReport, Severity
 from sec_auditor.nlp.parser import Intent, ParsedRequest, RequestParser, RuleBasedParser
-from sec_auditor.targets import TargetKind
+from sec_auditor.targets import TargetKind, parse_code_target
 
 MAX_TARGETS = 5
 Lang = Literal["uk", "en"]
@@ -90,14 +90,20 @@ class Turn(BaseModel):
 
 _T: dict[str, tuple[str, str]] = {
     "intro": (
-        "Я — відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери. Зараз уже вмію перевіряти сайти, пошту й домени і пояснюю знахідки простими словами. "
-        "Нічого не ламаю: дивлюся лише те, що бачить звичайний відвідувач, а активні перевірки "
-        "вмикаються тільки за записаним дозволом власника.\n\n"
-        "Напишіть, наприклад: «перевір мій сайт example.com» або «перевір пошту example.com швидко».",
-        "I am an open security auditor for websites, code, domains, mail and computers. Right now I can check websites, mail and domains and explain findings in plain words. "
-        "I never break anything: by default I only look at what any visitor sees; active checks "
-        "require the owner's written permission.\n\n"
-        "Try: “check my site example.com” or “check mail for example.com quickly”.",
+        "Я — відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери. Зараз уже вмію "
+        "перевіряти сайти, пошту й домени, а також залежності й секрети в папці вашого проєкту, і "
+        "пояснюю знахідки простими словами. Нічого не ламаю: на сайтах дивлюся лише те, що бачить "
+        "звичайний відвідувач (активні перевірки — тільки за записаним дозволом власника), а код "
+        "лише читаю.\n\n"
+        "Напишіть, наприклад: «перевір мій сайт example.com», «перевір пошту example.com швидко» "
+        "або «перевір папку D:\\work\\shop».",
+        "I am an open security auditor for websites, code, domains, mail and computers. Right now I "
+        "can check websites, mail and domains, plus dependencies and secrets in your project folder, "
+        "and explain findings in plain words. I never break anything: on websites I only look at "
+        "what any visitor sees (active checks require the owner's written permission), and code is "
+        "read-only.\n\n"
+        "Try: “check my site example.com”, “check mail for example.com quickly” or "
+        "“check folder D:\\work\\shop”.",
     ),
     "ask_target": (
         "Яку адресу перевірити? Наприклад: example.com або https://shop.example.com",
@@ -127,24 +133,53 @@ _T: dict[str, tuple[str, str]] = {
         f"За один раз можу перевірити до {MAX_TARGETS} адрес. Розділіть, будь ласка, на кілька перевірок.",
         f"I can check up to {MAX_TARGETS} addresses at once. Please split them into several scans.",
     ),
-    "code_later": (
-        "Перевірка коду проєкту (залежності, секрети, SAST) з'явиться в етапах 5–6. "
-        "Поки що можу перевірити сайт або пошту й домен.",
-        "Project code checks (dependencies, secrets, SAST) arrive in stages 5–6. "
-        "For now I can check a website or a mail domain.",
+    "ask_folder": (
+        "Яку папку проєкту перевірити? Напишіть повний шлях, наприклад D:\\work\\shop "
+        "(шлях з пробілами — у лапках). Я лише читаю файли: нічого не запускаю й не змінюю.",
+        "Which project folder should I check? Give the full path, e.g. D:\\work\\shop (quote "
+        "paths with spaces). I only read files: nothing is run or changed.",
+    ),
+    "code_pc_only": (
+        "Папку проєкту можна перевірити лише на самому комп'ютері, де вона лежить: з телефона "
+        "перевірки локальних файлів не запускаю.",
+        "Project folders can only be checked on the computer itself: I don't start local file "
+        "checks from a phone.",
+    ),
+    "code_and_site": (
+        "Сайт і папку перевіряю окремо. Спершу — {targets}; папку ({paths}) напишіть наступним "
+        "повідомленням: «перевір папку …».",
+        "Sites and folders are checked separately. First {targets}; send the folder ({paths}) in "
+        "your next message: “check folder …”.",
+    ),
+    "quote_hint": (
+        "Якщо в шляху є пробіли — візьміть його в лапки: \"D:\\My Projects\\shop\".",
+        "If the path contains spaces, put it in quotes: \"D:\\My Projects\\shop\".",
+    ),
+    "consent_ask": (
+        "{text}\n\nДозволити?",
+        "{text}\n\nAllow?",
+    ),
+    "consent_done": (
+        "Згоду на {service} записано (відкликати — у «Налаштуваннях» або `audit deps consent {sid} "
+        "--revoke`). Ось оновлений план.",
+        "Consent for {service} recorded (revoke in Settings or with `audit deps consent {sid} "
+        "--revoke`). Here is the updated plan.",
+    ),
+    "consent_declined": (
+        "Добре, без онлайн-запитів. План лишається таким:",
+        "OK, no online requests. The plan stays as is:",
     ),
     "host_later": (
         "Перевірка цього комп'ютера (порти, оновлення, шифрування, брандмауер) з'явиться в етапі 7. "
-        "Поки що можу перевірити сайт або пошту й домен.",
-        "Checks of this computer arrive in stage 7. For now I can check a website or a mail domain.",
+        "Поки що можу перевірити сайт, пошту й домен або папку проєкту.",
+        "Checks of this computer arrive in stage 7. For now I can check a website, a mail domain or a "
+        "project folder.",
     ),
     "image_later": (
-        "Перевірка Docker-образів з'явиться в етапі 6. Поки що можу перевірити сайт або пошту й домен.",
-        "Docker image checks arrive in stage 6. For now I can check a website or a mail domain.",
-    ),
-    "paths_ignored": (
-        "Шляхи до файлів ({paths}) поки пропускаю — перевірка коду з'явиться в етапах 5–6.",
-        "File paths ({paths}) are skipped for now — code checks arrive in stages 5–6.",
+        "Перевірка Docker-образів з'явиться в етапі 6. Поки що можу перевірити сайт, пошту й домен "
+        "або папку проєкту.",
+        "Docker image checks arrive in stage 6. For now I can check a website, a mail domain or a "
+        "project folder.",
     ),
     "need_report": (
         "Спершу потрібна перевірка — тоді зможу пояснити знахідки. Напишіть, що перевірити.",
@@ -251,6 +286,10 @@ _LABELS: dict[str, tuple[str, str]] = {
     "ex_site": ("Перевір сайт google.com", "Check google.com"),
     "ex_mail": ("Перевір пошту google.com", "Check mail for google.com"),
     "stop": ("Зупинити", "Stop"),
+    "ex_code": ("Перевір папку проєкту", "Check a project folder"),
+    "allow_osv": ("Дозволити OSV.dev", "Allow OSV.dev"),
+    "consent_yes": ("Погоджуюсь", "I agree"),
+    "consent_no": ("Без онлайн-запитів", "No online requests"),
 }
 
 
@@ -374,8 +413,15 @@ class Conversation:
             return Reply(text=self._t("pending_hint"), actions=self._plan_actions())
         return Reply(text=self._t("unknown"), actions=self._examples())
 
+    def _phone_touches_code_plan(self) -> bool:
+        """Телефон не змінює й не запускає план перевірки папки (навіть створений на комп'ютері)."""
+        req = self.pending_request
+        return self._from_phone and req is not None and req.kind is TargetKind.CODE
+
     def _action(self, action_id: str) -> Reply:
         name, _, arg = action_id.partition(":")
+        if self._phone_touches_code_plan() and name not in ("cancel", "open", "stop", "priority"):
+            return Reply(text=self._t("code_pc_only"))
         if name == "confirm":
             return self._confirm()
         if name == "cancel":
@@ -394,6 +440,12 @@ class Conversation:
             return Reply.model_validate({"text": "", "open_screen": arg})
         if name == "start":  # картки швидкого старту
             return self._quick_start(arg)
+        if name == "consent" and arg in ("osv", "depsdev"):
+            return self._consent_ask(arg)
+        if name == "consent_yes" and arg in ("osv", "depsdev"):
+            return self._consent_grant(arg)
+        if name == "consent_no":
+            return self._consent_declined()
         if name == "passive" and self.pending_request is not None:
             return self._plan_reply(self.pending_request.model_copy(update={"passive_only": True}))
         if name == "mail_only" and self.pending_request is not None:
@@ -416,6 +468,8 @@ class Conversation:
             return self._fix(None, arg or None)
         if name == "fix_n" and arg.isdigit():
             return self._fix(int(arg), None)
+        if name == "example" and arg == "code":
+            return self._quick_start("code")
         if name == "example" and arg in ("site", "mail"):
             text = "перевір сайт google.com" if arg == "site" else "перевір пошту google.com"
             return self._dispatch(self.parser.parse(text))
@@ -428,7 +482,10 @@ class Conversation:
 
     def _quick_start(self, card: str) -> Reply:
         if card == "code":
-            return Reply(text=self._t("code_later"), actions=self._examples())
+            if self._from_phone:
+                return Reply(text=self._t("code_pc_only"))
+            self._awaiting_target = ScanRequest(targets=[], kind=TargetKind.CODE)
+            return Reply(text=self._t("ask_folder"))
         if card == "host":
             return Reply(text=self._t("host_later"), actions=self._examples())
         kind = TargetKind.MAIL_DOMAIN if card == "mail" else TargetKind.WEB
@@ -442,10 +499,17 @@ class Conversation:
             return Reply(text=self._t("host_later"), actions=self._examples())
         if p.kind is TargetKind.IMAGE:
             return Reply(text=self._t("image_later"), actions=self._examples())
-        if p.kind is TargetKind.CODE and not p.targets:
-            return Reply(text=self._t("code_later"), actions=self._examples())
-
         base = self._awaiting_target
+        wants_code = p.kind is TargetKind.CODE or (
+            bool(p.paths) and not p.targets and (p.kind is None or (base is not None and base.kind is TargetKind.CODE))
+        )
+        if wants_code and not p.targets:
+            return self._scan_code(p)
+        if p.paths and p.targets:
+            note = self._t("code_and_site", targets=", ".join(p.targets), paths=", ".join(p.paths))
+        else:
+            note = ""
+
         kind: TargetKind
         if p.kind in (TargetKind.WEB, TargetKind.MAIL_DOMAIN):
             kind = p.kind
@@ -467,11 +531,79 @@ class Conversation:
         reply = self._plan_reply(
             ScanRequest(targets=p.targets, kind=kind, intensity=intensity, passive_only=passive)
         )
-        if p.paths:
-            reply.text = self._t("paths_ignored", paths=", ".join(p.paths)) + "\n\n" + reply.text
+        if note:
+            reply.text = note + "\n\n" + reply.text
+        return reply
+
+    def _scan_code(self, p: ParsedRequest) -> Reply:
+        """«Перевір папку D:\\work\\shop»: лише читання, лише на самому комп'ютері."""
+        if self._from_phone:
+            return Reply(text=self._t("code_pc_only"))
+        base = self._awaiting_target
+        intensity = p.intensity or (base.intensity if base is not None else Intensity.STANDARD)
+        if not p.paths:
+            self._awaiting_target = ScanRequest(targets=[], kind=TargetKind.CODE, intensity=intensity)
+            return Reply(text=self._t("ask_folder"))
+        if len(p.paths) > MAX_TARGETS:
+            return Reply(text=self._t("too_many"))
+        for path in p.paths:
+            try:
+                # У розмові — лише повний шлях: відносний залежав би від того, звідки запущено програму.
+                parse_code_target(path, require_absolute=True)
+            except ValueError as exc:
+                self._awaiting_target = ScanRequest(targets=[], kind=TargetKind.CODE, intensity=intensity)
+                hint = " " + self._t("quote_hint") if not p.raw.count('"') and "«" not in p.raw else ""
+                return Reply(text=str(exc) + hint)
+        self._awaiting_target = None
+        lower = p.raw.lower()
+        vulns = "auto"
+        if any(w in lower for w in ("офлайн", "offline", "без мережі", "без інтернету")):
+            vulns = "offline"
+        elif any(w in lower for w in ("онлайн", "online", "osv")):
+            vulns = "online"
+        return self._plan_reply(
+            ScanRequest(targets=p.paths, kind=TargetKind.CODE, intensity=intensity, vulns=vulns)
+        )
+
+    # --- згода на онлайн-бази пакетів ------------------------------------------------
+
+    def _consent_ask(self, sid: str) -> Reply:
+        from sec_auditor.code.consent import consent_text
+
+        if self._from_phone:
+            return Reply(text=self._t("code_pc_only"))
+        return Reply(
+            text=self._t("consent_ask", text=consent_text(sid)),
+            actions=[
+                Action(id=f"consent_yes:{sid}", label=self._l("consent_yes"), primary=True),
+                Action(id="consent_no", label=self._l("consent_no")),
+            ],
+        )
+
+    def _consent_grant(self, sid: str) -> Reply:
+        from sec_auditor.code.consent import SERVICES, ConsentStore
+
+        if self._from_phone:
+            return Reply(text=self._t("code_pc_only"))
+        ConsentStore(self.planner.settings.data_dir).grant(sid, via="ui")
+        req = self.pending_request
+        if req is None or req.kind is not TargetKind.CODE:
+            return Reply(text=self._t("consent_done", service=SERVICES[sid].name, sid=sid).split(".")[0] + ".")
+        update = {"vulns": "online"} if sid == "osv" and req.vulns in ("auto", "online") else {}
+        reply = self._plan_reply(req.model_copy(update=update))
+        reply.text = self._t("consent_done", service=SERVICES[sid].name, sid=sid) + "\n\n" + reply.text
+        return reply
+
+    def _consent_declined(self) -> Reply:
+        if self.pending_request is None:
+            return Reply(text=self._t("cancelled"), actions=self._examples())
+        reply = self._plan_reply(self.pending_request)
+        reply.text = self._t("consent_declined") + "\n\n" + reply.text
         return reply
 
     def _modify(self, p: ParsedRequest) -> Reply:
+        if self._phone_touches_code_plan():
+            return Reply(text=self._t("code_pc_only"))
         update: dict[str, object] = {}
         if p.intensity is not None:
             update["intensity"] = p.intensity
@@ -503,6 +635,10 @@ class Conversation:
                 actions.append(Action(id="intensity:deep", label=self._l("deep")))
             if req.kind is TargetKind.WEB:
                 actions.append(Action(id="mail_only", label=self._l("mail_only")))
+            code = plan.targets[0].code if plan.targets else None
+            if code is not None and code.vulns != "online" and req.vulns != "offline":
+                # Онлайн-база вразливостей — лише зі згоди; кнопка відкриває текст згоди.
+                actions.append(Action(id="consent:osv", label=self._l("allow_osv")))
             if plan.pending_private:  # приватна мережа: одне коротке підтвердження
                 actions.append(Action(id="private_ok", label=self._l("private_ok")))
             elif any(n.startswith("Активні перевірки") for n in plan.notes):
@@ -516,6 +652,10 @@ class Conversation:
             return Reply(text=self._t("busy"))
         if self.pending_request is None:
             return Reply(text=self._t("nothing_to_confirm"), actions=self._examples())
+        if self._from_phone and self.pending_request.kind is TargetKind.CODE:
+            # План перевірки папки міг бути створений на комп'ютері — але «Так» з телефона
+            # однаково не запускає читання папки: це лише на самому комп'ютері.
+            return Reply(text=self._t("code_pc_only"))
         try:
             # План перебудовуємо в момент підтвердження: дозволи чи межі могли змінитися.
             plan = self.planner.build(self.pending_request)
@@ -686,6 +826,7 @@ class Conversation:
         return [
             Action(id="example:site", label=self._l("ex_site")),
             Action(id="example:mail", label=self._l("ex_mail")),
+            Action(id="example:code", label=self._l("ex_code")),
         ]
 
     def _t(self, key: str, **params: object) -> str:

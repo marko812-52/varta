@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+import sys
 from enum import StrEnum
 from urllib.parse import urlsplit
 
@@ -162,6 +163,75 @@ def parse_web_target(text: str, kind: TargetKind = TargetKind.WEB) -> Target:
         port=port,
         scheme=parts.scheme if explicit_scheme else None,
     )
+
+
+def looks_like_path(text: str) -> bool:
+    """Чи це шлях до папки, а не адреса сайту: `D:\\work\\app`, `./app`, `~/app`, `.`."""
+    raw = text.strip().strip("\"'«»")
+    if re.match(r"^[A-Za-z]:[\\/]", raw) or raw.startswith(("\\\\", "/", "~", "./", ".\\", "..")):
+        return True
+    return raw == "."
+
+
+_NETWORK_HINT = (
+    "Мережеві папки (\\\\сервер\\спільна-папка, мережеві диски) не перевіряю: це вже не «ваша "
+    "локальна папка», а звернення до них може передати серверу ваш обліковий запис Windows. "
+    "Скопіюйте проєкт на цей комп'ютер і вкажіть локальний шлях."
+)
+
+
+def network_path_problem(raw: str) -> str | None:
+    """Чому шлях не локальний (UNC, пристрій, мережевий диск) — або None.
+
+    Перевіряється ДО будь-якого звернення до шляху: навіть `resolve()` мережевого шляху вже
+    з'єднується з сервером.
+    """
+    text = raw.replace("/", "\\")
+    if text.startswith("\\\\"):
+        if text.startswith("\\\\?\\") and re.match(r"^[A-Za-z]:\\", text[4:]):
+            return None  # \\?\C:\… — локальний довгий шлях
+        if text.startswith("\\\\.\\") or text.startswith("\\\\?\\"):
+            return "Шляхи до пристроїв (\\\\.\\…, \\\\?\\…) не перевіряю — вкажіть звичайну папку."
+        return _NETWORK_HINT
+    if sys.platform == "win32" and re.match(r"^[A-Za-z]:", text):
+        import ctypes
+
+        drive_remote = 4  # DRIVE_REMOTE з GetDriveTypeW
+        if ctypes.windll.kernel32.GetDriveTypeW(f"{text[0]}:\\") == drive_remote:
+            return _NETWORK_HINT
+    return None
+
+
+def parse_code_target(text: str, *, require_absolute: bool = False) -> Target:
+    """Папка проєкту для перевірки коду (етап 5). Лише читання — нічого в ній не змінюємо.
+
+    `require_absolute=True` — для розмови й застосунку: їхня поточна тека невідома людині,
+    тож відносний шлях міг би вказати не туди, куди вона думає.
+    """
+    from pathlib import Path
+
+    raw = text.strip().strip("\"'«»")
+    if not raw:
+        raise ValueError("Не вказано папку проєкту.")
+    problem = network_path_problem(raw)
+    if problem:
+        raise ValueError(problem)
+    path = Path(raw).expanduser()
+    if require_absolute and not path.is_absolute():
+        raise ValueError(
+            f"Вкажіть повний шлях до папки, наприклад D:\\work\\shop — «{raw}» неоднозначно."
+        )
+    try:
+        resolved = path.resolve(strict=True)
+    except (FileNotFoundError, OSError):
+        raise ValueError(f"Папки «{raw}» не існує або до неї немає доступу.") from None
+    if network_path_problem(str(resolved)):  # локальна назва, що веде в мережу (мережевий диск)
+        raise ValueError(_NETWORK_HINT)
+    if not resolved.is_dir():
+        raise ValueError(
+            f"«{raw}» — це файл. Вкажіть папку проєкту (ту, де лежить {resolved.name})."
+        )
+    return Target(kind=TargetKind.CODE, raw=raw, path=str(resolved))
 
 
 def mail_domain_for(host: str) -> str:

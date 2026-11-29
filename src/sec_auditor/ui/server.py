@@ -46,11 +46,12 @@ from pydantic import BaseModel, Field, ValidationError
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from sec_auditor import __version__
+from sec_auditor.code.redact import mask_secrets
 from sec_auditor.config import MAX_CONCURRENCY_PER_HOST, MAX_RATE_PER_HOST, Settings
 from sec_auditor.core.guard import StopToken
 from sec_auditor.engine.events import EventLog
 from sec_auditor.engine.planner import Planner, ScanPlan, ScanRequest
-from sec_auditor.engine.runner import Scanner
+from sec_auditor.engine.runner import Scanner, masked_traceback
 from sec_auditor.knowledge.explainer import PLATFORM_LABELS, TemplateExplainer
 from sec_auditor.models import Category, Intensity, ScanReport, Severity
 from sec_auditor.nlp.dialog import Conversation, Reply
@@ -88,8 +89,11 @@ REMOTE_TICK_S = 10
 # З телефона доступні лише ці сторінки й префікси. Решта — 404, навіть якщо маршрут існує.
 LAN_PAGES = frozenset({"/", "/pair", "/pair/request", "/pair/status"})
 LAN_PREFIXES = ("/static/", "/api/", "/report/")
-# Лише на самому комп'ютері: керування доступом, дозволи власників (там персональні дані), вихід.
-PC_ONLY_PREFIXES = ("/api/remote", "/api/permits", "/api/quit")
+# Лише на самому комп'ютері: керування доступом, дозволи власників (там персональні дані),
+# згоди на онлайн-бази пакетів, вихід.
+PC_ONLY_PREFIXES = ("/api/remote", "/api/permits", "/api/consents", "/api/quit")
+# SBOM — повний склад залежностей проєкту (назви приватних пакетів, хеші): лише на комп'ютері.
+PC_ONLY_PATTERN = re.compile(r"/api/reports/[^/]+/sbom/?")
 # Для uvicorn: X-Forwarded-For не довіряємо (ми перевіряємо IP клієнта), зайвих заголовків не шлемо.
 UVICORN_SAFE: dict[str, Any] = {"proxy_headers": False, "server_header": False, "access_log": False}
 
@@ -123,6 +127,10 @@ class ActionIn(BaseModel):
 
 class SettingsIn(BaseModel):
     rate: float = Field(gt=0, le=MAX_RATE_PER_HOST)
+
+
+class ConsentIn(BaseModel):
+    granted: bool
 
 
 # Файли доказів приходять як base64 у JSON — без multipart і без додаткових бібліотек.
@@ -511,7 +519,8 @@ class UiState:
             job.report = await job.scanner.run(job.plan, job.stop)
             job.final_reply = self.conversation.scan_finished(job.report)
         except Exception as exc:  # збій усього скану (не окремої перевірки) — показуємо людям
-            job.error = f"Скан завершився помилкою: {type(exc).__name__}: {exc}"
+            log.error("Скан завершився помилкою:\n%s", masked_traceback(exc))
+            job.error = f"Скан завершився помилкою: {type(exc).__name__}: {mask_secrets(str(exc), max_len=300)}"
             job.final_reply = self.conversation.scan_finished(None, job.error)
 
     def after_reply(self, reply: Reply) -> dict[str, Any]:
@@ -572,6 +581,7 @@ class UiState:
                     "grade": report.overall.grade,
                     "score": report.overall.score,
                     "summary": report.summary,
+                    "kinds": report.kinds,
                     "incomplete": report.overall.incomplete,
                     "_fp": fingerprints,
                 }
@@ -686,7 +696,8 @@ def _lan_problem(state: UiState, request: Request) -> Response | None:
     path = request.url.path
     if path not in LAN_PAGES and not path.startswith(LAN_PREFIXES):
         return _deny(404, "Не знайдено")
-    if path.startswith(PC_ONLY_PREFIXES) or (path == "/api/settings" and request.method != "GET"):
+    pc_only = path.startswith(PC_ONLY_PREFIXES) or PC_ONLY_PATTERN.fullmatch(path) is not None
+    if pc_only or (path == "/api/settings" and request.method != "GET"):
         return _deny(403, "Це можна зробити лише на самому комп'ютері")
     if path.startswith("/api/"):
         device = remote.device_for(request.headers.get(TOKEN_HEADER, ""), client)
@@ -809,6 +820,21 @@ def create_app(
     async def report(scan_id: str) -> dict[str, Any]:
         return report_payload(state.load_report(scan_id))
 
+    @app.get("/api/reports/{scan_id}/sbom")
+    async def report_sbom(scan_id: str) -> Response:
+        """SBOM (CycloneDX JSON) перевірки папки — для Dependency-Track, Grype, Trivy."""
+        folder = state.report_dir(scan_id)
+        name = state.load_report(scan_id).artifacts.get("sbom")
+        path = folder / name if name else None
+        # Лише файл із самого звіту і лише з теки цього звіту — без шляхів ззовні.
+        if path is None or path.parent != folder or not path.is_file():
+            raise HTTPException(404, "У цьому звіті немає SBOM")
+        return Response(
+            path.read_bytes(),
+            media_type="application/vnd.cyclonedx+json",
+            headers={"Content-Disposition": f'attachment; filename="sbom-{scan_id}.cdx.json"'},
+        )
+
     @app.get("/api/reports/{scan_id}/json")
     async def report_json(scan_id: str) -> Response:
         path = state.report_dir(scan_id) / "report.json"
@@ -824,8 +850,15 @@ def create_app(
         return {"url": f"/report/{scan_id}?ticket={state.issue_ticket(scan_id)}"}
 
     @app.post("/api/reports/{scan_id}/retest")
-    async def retest(scan_id: str) -> dict[str, Any]:
+    async def retest(scan_id: str, request: Request) -> dict[str, Any]:
         old = state.load_report(scan_id)
+        if old.is_code:
+            if via_lan(request):
+                raise HTTPException(403, "Папку проєкту можна перевірити лише на самому комп'ютері")
+            reply = state.conversation.propose(
+                ScanRequest(targets=old.targets, kind=TargetKind.CODE, intensity=old.intensity)
+            )
+            return state.after_reply(reply)
         kind = TargetKind.MAIL_DOMAIN if set(old.by_category) == {"mail"} else TargetKind.WEB
         reply = state.conversation.propose(
             ScanRequest(targets=old.targets, kind=kind, intensity=old.intensity)
@@ -950,6 +983,29 @@ def create_app(
     async def set_settings(body: SettingsIn) -> dict[str, Any]:
         state.apply_settings(Settings(**{**state.settings.model_dump(), "rate": body.rate}))
         return _settings_view(state.settings)
+
+    # --- API: згоди на онлайн-бази пакетів (лише з комп'ютера — див. PC_ONLY_PREFIXES) ------
+
+    @app.get("/api/consents")
+    async def consents() -> dict[str, Any]:
+        from sec_auditor.code.consent import ConsentStore, consent_text
+
+        status = ConsentStore(state.settings.data_dir).status()
+        return {sid: {**entry, "text": consent_text(sid)} for sid, entry in status.items()}
+
+    @app.post("/api/consents/{service_id}")
+    async def set_consent(service_id: str, body: ConsentIn) -> dict[str, Any]:
+        from sec_auditor.code.consent import SERVICES, ConsentStore, consent_text
+
+        if service_id not in SERVICES:
+            raise HTTPException(404, "Невідомий сервіс")
+        store = ConsentStore(state.settings.data_dir)
+        if body.granted:
+            store.grant(service_id, via="ui")
+        else:
+            store.revoke(service_id)
+        status = store.status()
+        return {sid: {**entry, "text": consent_text(sid)} for sid, entry in status.items()}
 
     # --- API: доступ з телефона (керується ЛИШЕ з комп'ютера — див. PC_ONLY_PREFIXES) ----
 

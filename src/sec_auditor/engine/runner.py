@@ -8,24 +8,33 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import platform
 import re
 import time
+import traceback
 from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 
 import httpx
 
 from sec_auditor import __version__
 from sec_auditor.checks.base import Check
+from sec_auditor.code.consent import ConsentStore
+from sec_auditor.code.env import CodeEnv
+from sec_auditor.code.freshness import DepsDevClient
+from sec_auditor.code.osv import VulnSource
+from sec_auditor.code.redact import mask_finding, mask_secrets
 from sec_auditor.config import Settings
 from sec_auditor.core.auditlog import AuditLog
 from sec_auditor.core.errors import (
     CheckFailed,
     CheckSkipped,
     GuardError,
+    NetworkError,
     PermissionRequired,
     RequestRefused,
     ScanHalted,
@@ -61,8 +70,14 @@ from sec_auditor.net.http import GuardedHttpClient
 from sec_auditor.net.smtp import GuardedSmtp, SmtpProber, blocking_smtp_probe
 from sec_auditor.net.tls import GuardedTls, Handshaker, blocking_handshake
 from sec_auditor.scoring.grade import compute_grade
+from sec_auditor.targets import TargetKind
 
 log = logging.getLogger(__name__)
+
+
+def masked_traceback(exc: BaseException) -> str:
+    """Traceback для журналу — з маскуванням секретів у повідомленнях винятків."""
+    return mask_secrets("".join(traceback.format_exception(exc)), max_len=8000)
 
 
 @dataclass
@@ -94,6 +109,9 @@ class Scanner:
         smtp_prober: SmtpProber | None = None,
         axfr_client: AxfrClient | None = None,
         write_files: bool = True,
+        vuln_source: VulnSource | None = None,
+        freshness_client: DepsDevClient | None = None,
+        external_transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         self.settings = settings
         self.catalog = catalog or builtin_catalog()
@@ -113,6 +131,12 @@ class Scanner:
         self._smtp_prober = smtp_prober or (None if injected else blocking_smtp_probe)
         self._axfr_client = axfr_client or (None if injected else blocking_axfr)
         self._write_files = write_files
+        # Перевірка коду: заглушки баз пакетів (тести) і транспорт до OSV/deps.dev.
+        self._vuln_source = vuln_source
+        self._freshness_client = freshness_client
+        self._external_transport = external_transport
+        self._code_envs: list[CodeEnv] = []
+        self.sboms: list[dict[str, object]] = []  # SBOM останнього скану (і без запису файлів)
         self.progress = ScanProgress()
         self._budget: RequestBudget | None = None
 
@@ -129,7 +153,10 @@ class Scanner:
     async def run(self, plan: ScanPlan, stop: StopToken | None = None) -> ScanReport:
         started_at = datetime.now(UTC)
         t0 = time.monotonic()
-        scan_id = f"{started_at:%Y%m%d-%H%M%S}-{_slug(plan.targets[0].target.display)}"
+        first = plan.targets[0].target
+        # Для папки — лише її назва: повний шлях (з іменем користувача) не потрібен у назві теки.
+        label = Path(first.path).name if first.kind is TargetKind.CODE and first.path else first.display
+        scan_id = f"{started_at:%Y%m%d-%H%M%S}-{_slug(label)}"
         report_dir = self.settings.reports_dir / scan_id
         audit = AuditLog(report_dir / "audit-log.jsonl" if self._write_files else None)
         stop = stop or StopToken(stop_file=self.settings.stop_file)
@@ -163,10 +190,13 @@ class Scanner:
         )
 
         results: list[CheckResult] = []
+        self._code_envs = []
+        self.sboms = []
         primary, secondary = self._resolvers()
         for tp in plan.targets:
             results += await self._run_target(tp, plan, guard, primary, secondary)
 
+        artifacts, databases = await self._code_artifacts(report_dir)
         audit.record(
             "scan_finished", requests=budget.used, stopped=stop.stopped, reason=stop.reason
         )
@@ -178,7 +208,9 @@ class Scanner:
         counts = Counter(f.severity.value for f in findings)
         report = ScanReport(
             scan_id=scan_id,
-            tool=ToolInfo(version=__version__, python=platform.python_version()),
+            tool=ToolInfo(
+                version=__version__, python=platform.python_version(), databases=databases
+            ),
             targets=[tp.target.display for tp in plan.targets],
             mode=plan.mode,
             intensity=plan.intensity,
@@ -206,9 +238,16 @@ class Scanner:
                 "check_timeout_s": self.settings.check_timeout,
                 "user_agent": self.settings.user_agent,
                 "plan_id": plan.id,
+                **(
+                    {"code": plan.targets[0].code.as_config()}
+                    if plan.targets[0].code is not None
+                    else {}
+                ),
             },
             report_dir=str(report_dir) if self._write_files else None,
             authorizations=plan.authorizations,
+            kinds=list(dict.fromkeys(tp.target.kind.value for tp in plan.targets)),
+            artifacts=artifacts,
         )
         if self._write_files:
             from sec_auditor.report import write_reports
@@ -291,6 +330,7 @@ class Scanner:
             smtp=smtp,
             axfr=axfr,
             dkim_selectors=tuple(self.settings.dkim_selectors),
+            code=self._code_env(tp, guard),
         )
         try:
             results = list(
@@ -329,8 +369,10 @@ class Scanner:
         status = CheckStatus.PASSED
         error: str | None = None
         skipped_reason: str | None = None
+        # Довгі локальні перевірки (історія git) мають власний ліміт; решта — загальний.
+        timeout = check_cls.timeout_s or self.settings.check_timeout
         try:
-            await asyncio.wait_for(check.run(ctx), timeout=self.settings.check_timeout)
+            await asyncio.wait_for(check.run(ctx), timeout=timeout)
             # Примітки (Info) — не проблеми: перевірка з самими примітками вважається пройденою.
             problems = [f for f in ctx.findings if f.severity is not Severity.INFO]
             status = CheckStatus.FAILED if problems else CheckStatus.PASSED
@@ -350,12 +392,17 @@ class Scanner:
         except CheckFailed as exc:
             status, error = CheckStatus.ERROR, str(exc)
         except TimeoutError:
-            status, error = CheckStatus.ERROR, f"перевищено час ({self.settings.check_timeout:g} с)"
+            status, error = CheckStatus.ERROR, f"перевищено час ({timeout:g} с)"
         except GuardError as exc:
             status, error = CheckStatus.ERROR, str(exc)
+        except NetworkError as exc:
+            status, error = CheckStatus.ERROR, f"мережева помилка: {exc}"
         except Exception as exc:  # саме тут ізолюємо будь-які збої перевірки
-            log.exception("Перевірка %s завершилась помилкою", check.id)
-            status, error = CheckStatus.ERROR, f"внутрішня помилка: {type(exc).__name__}: {exc}"
+            # Повідомлення винятку може процитувати рядок файлу (а там — секрет): і в журнал,
+            # і у звіт воно йде лише після маскування.
+            log.error("Перевірка %s завершилась помилкою:\n%s", check.id, masked_traceback(exc))
+            detail = mask_secrets(str(exc), max_len=300)
+            status, error = CheckStatus.ERROR, f"внутрішня помилка: {type(exc).__name__}: {detail}"
         duration_ms = int((time.perf_counter() - started) * 1000)
         if status in (CheckStatus.ERROR, CheckStatus.SKIPPED) and ctx.findings:
             # Часткові знахідки — це справжні спостереження, їх не губимо.
@@ -379,13 +426,55 @@ class Scanner:
             target=tp.target.display,
             mode=check.mode,
             status=status,
-            findings=ctx.findings,
-            good=ctx.good,
-            limits=ctx.limits,
-            error=error,
-            skipped_reason=skipped_reason,
+            # Остання лінія захисту для перевірок коду: навіть якщо секрет приніс шлях, назва
+            # пакета чи параметр, у звіт він не потрапить.
+            findings=[mask_finding(f) for f in ctx.findings] if check.category is Category.CODE else ctx.findings,
+            good=[mask_secrets(g) for g in ctx.good] if check.category is Category.CODE else ctx.good,
+            limits=[mask_secrets(x) for x in ctx.limits],
+            error=mask_secrets(error) if error else None,
+            skipped_reason=mask_secrets(skipped_reason) if skipped_reason else None,
             duration_ms=duration_ms,
         )
+
+    def _code_env(self, tp: TargetPlan, guard: NetworkGuard) -> CodeEnv | None:
+        if tp.target.kind is not TargetKind.CODE or tp.target.path is None or tp.code is None:
+            return None
+        env = CodeEnv(
+            Path(tp.target.path),
+            tp.code,
+            guard=guard,
+            consent=ConsentStore(self.settings.data_dir),
+            data_dir=self.settings.data_dir,
+            osv_db=self.settings.osv_db,
+            key_dir=self.settings.key_dir,
+            transport=self._external_transport,
+            vuln_source=self._vuln_source if tp.code.vulns != "off" else None,
+            freshness_client=self._freshness_client,
+        )
+        self._code_envs.append(env)
+        return env
+
+    async def _code_artifacts(self, report_dir: Path) -> tuple[dict[str, str], dict[str, str]]:
+        """SBOM і версії баз для перевірок коду. SBOM — з того, що вже відомо, без мережі."""
+        artifacts: dict[str, str] = {}
+        databases: dict[str, str] = {}
+        for index, env in enumerate(self._code_envs):
+            databases.update(env.database_info())
+            try:
+                sbom = await env.sbom()
+            except (GuardError, OSError) as exc:  # зупинка чи нечитабельна папка — без SBOM
+                log.warning("SBOM не створено: %s", exc)
+                continue
+            self.sboms.append(sbom)
+            if not self._write_files:
+                continue
+            name = "sbom.cdx.json" if index == 0 else f"sbom-{index + 1}.cdx.json"
+            report_dir.mkdir(parents=True, exist_ok=True)
+            (report_dir / name).write_text(
+                json.dumps(sbom, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            artifacts["sbom" if index == 0 else f"sbom-{index + 1}"] = name
+        return artifacts, databases
 
     @property
     def requests_used(self) -> int:

@@ -27,8 +27,12 @@ class Scope:
         excluded_hosts: Iterable[str] = (),
         excluded_paths: Iterable[str] = (),
         fixed_urls: Iterable[str] = (),
+        local_paths: Iterable[str] = (),
     ) -> None:
         self.hosts = frozenset(normalize_host(h) for h in hosts)
+        # Папки проєктів (перевірка коду): лише читання файлів. Мережевих хостів у такого scope
+        # немає зовсім — будь-який HTTP/DNS/TLS-запит «до цілі» буде відхилено.
+        self.local_paths = tuple(local_paths)
         # Окремі точні адреси поза хостами цілі, які стандарт робить частиною домену
         # (політика MTA-STS на mta-sts.<домен>). Дозволено лише ЦЕЙ шлях, без параметрів, і
         # жодні інші адреси того хоста; редирект із нього — вже інша адреса, тож відмова.
@@ -81,6 +85,10 @@ class Scope:
     @classmethod
     def for_target(cls, target: Target) -> Scope:
         """Типовий scope пасивного скану: сам хост і його варіант з/без `www.`."""
+        if target.kind is TargetKind.CODE:
+            if not target.path:
+                raise ValueError("Scope для коду без папки не визначено")
+            return cls((), local_paths=(target.path,))
         if not target.host:
             raise ValueError("Scope для цілі без хоста не визначено")
         host = target.host
@@ -102,8 +110,10 @@ class Scope:
             excluded_hosts=self.excluded_hosts | frozenset(hosts),
             excluded_paths=(*self.excluded_paths, *paths),
             fixed_urls=self.fixed_urls,
+            local_paths=self.local_paths,
         )
 
     def describe(self) -> list[str]:
         fixed = [f"{u.removeprefix('https://')} (лише цей файл)" for u in sorted(self.fixed_urls)]
-        return sorted(self.hosts - self.excluded_hosts) + fixed
+        local = [f"{p} (лише читання)" for p in self.local_paths]
+        return sorted(self.hosts - self.excluded_hosts) + fixed + local

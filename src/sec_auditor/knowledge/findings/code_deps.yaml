@@ -1,0 +1,336 @@
+# Шаблони знахідок: залежності проєкту (етап 5) — гігієна, відомі вразливості (OSV), свіжість.
+#
+# Виправлення: generic — суть; command — команда менеджера пакетів (підказка: програма сама нічого
+# не запускає); config — що змінити у файлі налаштувань.
+# Рівень вразливостей пакетів (CODE-VULN) береться з бази OSV: CVSS 3.x вектор, якщо є, інакше —
+# оцінка бази (GitHub: LOW/MODERATE/HIGH/CRITICAL). Рівень у шаблоні — лише запасний.
+
+CODE-VULN:
+  title: "{{package}} {{version}}{{dev}}: відомі вразливості ({{count}})"
+  category: code
+  severity: medium
+  effort: low
+  cwe: [CWE-1395]
+  owasp: ["A06:2021 Vulnerable and Outdated Components"]
+  asvs: ["ASVS 4.0.3 V14.2.1"]
+  summary: "{{package}} {{version}} ({{ecosystem}}) має відомі вразливості ({{count}}): {{ids}}."
+  simple: >
+    У версії пакета {{package}}, яку використовує проєкт, уже знайшли вразливості — і опис того, як
+    їх використати, публічний. Найсерйозніша: {{worst_summary}}. Чи вразливий саме ваш код, залежить
+    від того, чи викликає він уразливу частину пакета, але найпростіше й найнадійніше — оновитися.
+  technical: >
+    {{ecosystem}} {{package}}@{{version}} ({{manifest}}). OSV: {{ids}}. Найсерйозніша — {{worst}}
+    ({{severity_source}}). Мінімальна версія з виправленням усіх записів: {{fix_version}}.
+    Деталі: {{url}}
+  impact: >
+    Залежно від вразливості — від витоку даних і обходу перевірок до виконання чужого коду на
+    сервері. Публічні вразливості популярних пакетів автоматично шукають боти.
+  fix:
+    generic: "{{fix_text}} Після оновлення запустіть тести й перевірку ще раз."
+    command: "{{command}}"
+  references:
+    - https://osv.dev
+    - https://owasp.org/Top10/A06_2021-Vulnerable_and_Outdated_Components/
+
+CODE-VULN-MALICIOUS:
+  title: "{{package}} {{version}} — ШКІДЛИВИЙ пакет"
+  category: code
+  severity: critical
+  grade_cap: F
+  effort: medium
+  cwe: [CWE-506]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  summary: "{{package}} {{version}} ({{ecosystem}}) — у базі OSV позначено як шкідливий: {{ids}}."
+  simple: >
+    Це не помилка в пакеті, а пакет, який навмисно зроблено шкідливим: він може красти паролі й
+    ключі, ставити бекдор чи майнер. Найчастіше так «підробляють» назви популярних пакетів
+    (одна літера різниці). Вважайте комп'ютер, на якому його встановлювали, скомпрометованим.
+  technical: "OSV {{ids}} (MAL-…, база OpenSSF Malicious Packages). Пакет: {{ecosystem}} {{package}}@{{version}}, файл {{manifest}}. {{url}}"
+  impact: >
+    Код пакета виконувався під час встановлення чи запуску — з вашими правами, з доступом до
+    файлів, змінних оточення і ключів.
+  fix:
+    generic: >
+      1) Негайно приберіть пакет із {{manifest}} і lock-файлу; перевірте, чи правильно написано назву
+      того пакета, який ви хотіли. 2) Перевстановіть залежності з нуля на чистій машині. 3) Змініть
+      усі паролі й ключі, які були на комп'ютерах і в CI, де пакет встановлювали. 4) Перевірте журнали
+      на підозрілі з'єднання.
+  references:
+    - https://github.com/ossf/malicious-packages
+
+CODE-DEP-UNMAINTAINED:
+  title: "{{package}}{{dev}}: пакет більше не підтримується"
+  category: code
+  severity: low
+  effort: medium
+  cwe: [CWE-1104]
+  owasp: ["A06:2021 Vulnerable and Outdated Components"]
+  asvs: ["ASVS 4.0.3 V14.2.4"]
+  summary: "База OSV позначила {{package}} як непідтримуваний: {{ids}}."
+  simple: >
+    Автори пакета {{package}} офіційно припинили його розвиток. Зараз вразливостей може й не бути,
+    але якщо їх знайдуть — виправлень уже не вийде.
+  technical: "{{ecosystem}} {{package}}@{{version}} ({{manifest}}). OSV: {{ids}} — {{summary}}"
+  impact: Майбутні вразливості в пакеті не буде кому виправити.
+  fix:
+    generic: Знайдіть підтримувану альтернативу (у записі OSV часто її названо) і заплануйте перехід.
+
+CODE-DEP-STALE:
+  title: "{{package}}: жодного релізу {{age}}"
+  category: code
+  severity: low
+  effort: medium
+  cwe: [CWE-1104]
+  owasp: ["A06:2021 Vulnerable and Outdated Components"]
+  asvs: ["ASVS 4.0.3 V14.2.4"]
+  summary: "Остання версія {{package}} ({{ecosystem}}) — {{latest}} від {{latest_date}}: {{age}} без оновлень."
+  simple: >
+    Пакет {{package}} давно ніхто не оновлює. Можливо, він просто «готовий», але частіше — покинутий:
+    тоді знайдені в ньому вразливості не виправлять.
+  technical: "deps.dev: {{ecosystem}} {{package}}, у проєкті {{version}}, найновіша опублікована версія {{latest}} ({{latest_date}})."
+  impact: Ризик на майбутнє — без підтримки вразливості лишаються назавжди.
+  fix:
+    generic: >
+      Перевірте сторінку пакета: чи є активні форки або офіційна заміна. Для простих пакетів іноді
+      легше перенести потрібну функцію у свій код.
+
+CODE-DEP-OLD-VERSIONS:
+  title: "Пакети у версіях, старших за 3 роки ({{count}})"
+  category: code
+  severity: info
+  effort: low
+  cwe: [CWE-1104]
+  owasp: ["A06:2021 Vulnerable and Outdated Components"]
+  summary: "За датами з lock-файлу ці версії вийшли понад 3 роки тому: {{packages}}."
+  simple: >
+    Це не обов'язково проблема: офлайн видно лише дату вашої версії, а не те, чи є новіші. Але старі
+    версії частіше мають відомі вразливості — варто перевірити, чи нема оновлень.
+  technical: "upload-time з uv.lock: {{packages}}. Найновіші версії офлайн невідомі (deps.dev не дозволено)."
+  impact: Можливо, ви пропускаєте виправлення безпеки, які вже вийшли.
+  fix:
+    generic: Перегляньте оновлення (uv tree --outdated) або дозвольте deps.dev, щоб програма сама порівняла з найновішими версіями.
+    command: uv tree --outdated
+
+CODE-DEP-NO-LOCK:
+  title: "{{manifest}}: немає lock-файлу"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-1357, CWE-829]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  asvs: ["ASVS 4.0.3 V14.2.4"]
+  summary: "Поруч із {{manifest}} немає {{lock}}: точні версії пакетів не закріплено."
+  simple: >
+    Lock-файл записує, які саме версії пакетів встановлено. Без нього кожне встановлення бере
+    «найновіше, що підходить», — сьогодні одна версія, завтра інша, зокрема щойно зламана чи
+    вразлива. А ми не можемо точно сказати, які версії у вас насправді.
+  technical: "{{manifest}} без {{lock}}. Збірки невідтворювані; перевірка вразливостей за діапазонами неможлива."
+  impact: Непередбачувані версії в продакшені; швидке поширення скомпрометованих релізів.
+  fix:
+    generic: "Згенеруйте lock-файл ({{hint}}) і додайте його в git."
+    command: "{{hint}}"
+  references:
+    - https://docs.npmjs.com/cli/v10/configuring-npm/package-lock-json
+
+CODE-DEP-UNPINNED:
+  title: "{{manifest}}: пакети без точної версії ({{count}})"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-1357]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  summary: "У {{manifest}} не закріплено версії: {{packages}}."
+  simple: >
+    Записи на кшталт «requests>=2» дозволяють встановити будь-яку новішу версію. Якщо одну з них
+    зламають або вона матиме вразливість, вона потрапить до вас без вашого відома.
+  technical: "{{manifest}}: специфікатори без == (або діапазони/LATEST/SNAPSHOT у pom.xml): {{packages}}."
+  impact: Невідтворювані збірки; неможливо точно перевірити вразливості.
+  fix:
+    generic: >
+      Закріпіть точні версії (==1.2.3) або використовуйте lock-файл: pip-compile (pip-tools),
+      uv pip compile чи uv lock. У Maven — конкретна версія без діапазонів і SNAPSHOT.
+    command: uv pip compile requirements.in -o requirements.txt --generate-hashes
+
+CODE-DEP-NO-HASHES:
+  title: "{{manifest}}: пакети без хешів цілісності"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-494, CWE-353]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  asvs: ["ASVS 4.0.3 V14.2.4"]
+  summary: "У {{manifest}} пакети закріплено ({{count}}), але без --hash — pip не перевірить вміст."
+  simple: >
+    Хеш — «відбиток» файлу пакета. Якщо він записаний, pip відмовиться встановлювати пакет, у якому
+    бодай байт відрізняється (підмінений дзеркалом чи в мережі). Зараз такого захисту немає.
+  technical: "{{manifest}}: записів ==версія без --hash=sha256:… — {{count}}; режим --require-hashes не діє."
+  impact: Підмінений пакет встановиться без помилки.
+  fix:
+    generic: Згенеруйте requirements.txt з хешами (pip-compile --generate-hashes або uv pip compile --generate-hashes).
+    command: pip-compile --generate-hashes requirements.in
+  references:
+    - https://pip.pypa.io/en/stable/topics/secure-installs/
+
+CODE-DEP-INTEGRITY-MISSING:
+  title: "{{manifest}}: пакети без хешу цілісності ({{count}})"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-494, CWE-353]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  summary: "У {{manifest}} без хешу (integrity / checksum) записано пакетів: {{count}} з {{total}}."
+  simple: >
+    Зазвичай lock-файл зберігає хеш кожного пакета, щоб менеджер пакетів помітив підміну. Для
+    частини пакетів хешу немає — їх буде встановлено без перевірки.
+  technical: "{{manifest}}: {{count}}/{{total}} записів без integrity/checksum (або без рядка в go.sum)."
+  impact: Підміна цих пакетів у реєстрі, дзеркалі чи мережі лишиться непоміченою.
+  fix:
+    generic: >
+      Перегенеруйте lock-файл звичайною командою менеджера пакетів (npm install, yarn, go mod tidy,
+      bundle lock --add-checksums) і перевірте, що реєстр віддає хеші.
+    command: go mod tidy   # або: npm install --package-lock-only
+
+CODE-DEP-VCS:
+  title: "{{package}} встановлюється з {{source}}, а не з реєстру"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-829]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  asvs: ["ASVS 4.0.3 V14.2.4"]
+  summary: "{{package}} береться з {{url}} ({{manifest}})."
+  simple: >
+    Пакет завантажується не з реєстру (PyPI, npm…), а напряму з репозиторію чи за адресою. Версію
+    закріплено, але такі пакети обходять перевірки реєстру, і в базах вразливостей їх не знайти.
+  technical: "{{manifest}}: {{package}} → {{url}} (закріплено конкретний коміт або архів)."
+  impact: Немає перевірки вразливостей; залежність від доступності чужого репозиторію.
+  fix:
+    generic: Якщо пакет є в реєстрі — перейдіть на версію з реєстру. Якщо ні — тримайте закріплений коміт і стежте за оновленнями вручну.
+
+CODE-DEP-VCS-UNPINNED:
+  title: "{{package}}: git-залежність без закріпленого коміту"
+  category: code
+  severity: medium
+  effort: low
+  cwe: [CWE-829, CWE-494]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  asvs: ["ASVS 4.0.3 V14.2.4"]
+  summary: "{{package}} береться з {{url}} без конкретного коміту ({{manifest}})."
+  simple: >
+    Пакет щоразу завантажується з гілки чи тега чужого репозиторію. Хто має доступ до того
+    репозиторію (або зламає його), може змінити код — і наступне встановлення в вас візьме новий.
+  technical: "{{manifest}}: {{package}} → {{url}}; ref не є хешем коміту, lock-файлу з комітом немає."
+  impact: Будь-яка зміна в чужому репозиторії потрапляє у ваш проєкт без перевірки.
+  fix:
+    generic: "Закріпіть повний хеш коміту (…@<40 символів> або #<коміт>) або перейдіть на версію з реєстру."
+    command: "pip install \"{{package}} @ git+https://…@<повний хеш коміту>\""
+
+CODE-DEP-HTTP-REGISTRY:
+  title: Пакети завантажуються через незахищений HTTP
+  category: code
+  cvss: "CVSS:3.1/AV:A/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:H"
+  effort: low
+  cwe: [CWE-494, CWE-319]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  asvs: ["ASVS 4.0.3 V14.2.4"]
+  summary: "{{manifest}}: {{option}} = {{url}} — реєстр пакетів без HTTPS."
+  simple: >
+    Пакети завантажуються без шифрування. Будь-хто в тій самій мережі (публічний Wi-Fi, зламаний
+    роутер, провайдер) може непомітно підмінити пакет на шкідливий.
+  technical: "{{manifest}}: {{option}} {{url}} (схема http://). Немає автентифікації сервера й цілісності каналу."
+  impact: Виконання чужого коду на комп'ютерах розробників і в CI під час встановлення.
+  fix:
+    generic: Замініть адресу на https://. Якщо внутрішній реєстр не має HTTPS — налаштуйте його (наприклад, через зворотний проксі з сертифікатом).
+    config: "{{option}} = https://… (у {{manifest}})"
+
+CODE-DEP-TLS-OFF:
+  title: Перевірку сертифіката реєстру пакетів вимкнено
+  category: code
+  cvss: "CVSS:3.1/AV:A/AC:H/PR:N/UI:R/S:U/C:H/I:H/A:H"
+  effort: low
+  cwe: [CWE-295]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  summary: "{{manifest}}: {{option}} для {{url}} — менеджер пакетів не перевіряє сертифікат."
+  simple: >
+    HTTPS без перевірки сертифіката майже не захищає: підробити «захищене» з'єднання може будь-хто
+    в мережі. Це налаштування часто додають «щоб запрацювало» і забувають.
+  technical: "{{manifest}}: {{option}} ({{url}}) — strict-ssl=false / verify_ssl=false / --trusted-host."
+  impact: Підміна пакетів під час встановлення.
+  fix:
+    generic: >
+      Приберіть {{option}}. Якщо реєстр має власний сертифікат — вкажіть його явно (npm config set
+      cafile, pip --cert, PIP_CERT) замість вимкнення перевірки.
+
+CODE-DEP-EXTRA-INDEX:
+  title: "Кілька індексів пакетів: ризик «dependency confusion»"
+  category: code
+  severity: medium
+  effort: medium
+  cwe: [CWE-427, CWE-829]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  asvs: ["ASVS 4.0.3 V14.2.4"]
+  summary: "{{manifest}}: --extra-index-url {{url}} — pip шукає пакети в усіх індексах одночасно."
+  simple: >
+    Якщо у вас є внутрішній пакет, а хтось опублікує в PyPI пакет з такою самою назвою і вищою
+    версією, pip може встановити саме його — і чужий код виконається у вас.
+  technical: "{{manifest}}: --extra-index-url {{url}}. pip обирає найвищу версію серед усіх індексів (dependency confusion)."
+  impact: Встановлення підробленого пакета замість внутрішнього.
+  fix:
+    generic: >
+      Використовуйте один індекс-проксі (Artifactory, Nexus, devpi), який сам вирішує, звідки брати
+      кожен пакет, або в uv — явні [[tool.uv.index]] з explicit = true для внутрішніх пакетів.
+      Резервуйте назви своїх пакетів у PyPI.
+  references:
+    - https://docs.astral.sh/uv/configuration/indexes/
+
+CODE-DEP-INSTALL-SCRIPTS:
+  title: "Пакети, що виконують код під час встановлення ({{count}})"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-829]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  summary: "Пакети зі скриптами preinstall/install/postinstall: {{packages}}."
+  simple: >
+    Ці пакети запускають свої програми ще під час npm install — з вашими правами. Зазвичай це
+    законно (компіляція, завантаження бінарника), але саме так працює більшість шкідливих пакетів.
+  technical: "{{manifest}}: hasInstallScript/requiresBuild для {{packages}}."
+  impact: Якщо котрийсь із цих пакетів зламають, його код виконається на кожній машині, де ставлять залежності.
+  fix:
+    generic: >
+      У CI ставте залежності з вимкненими скриптами і дозволяйте їх лише потрібним пакетам
+      (npm ci --ignore-scripts; pnpm — onlyBuiltDependencies; yarn — enableScripts: false).
+    command: npm ci --ignore-scripts
+  references:
+    - https://docs.npmjs.com/cli/v10/using-npm/scripts
+
+CODE-DEP-OWN-SCRIPTS:
+  title: "{{manifest}}: скрипти, що запускаються під час встановлення"
+  category: code
+  severity: info
+  effort: low
+  cwe: [CWE-829]
+  summary: "У {{manifest}} є скрипти встановлення: {{scripts}}."
+  simple: >
+    Ці команди виконуються автоматично, коли хтось встановлює ваш проєкт чи пакет. Переконайтеся,
+    що вони роблять лише те, що потрібно, і не завантажують нічого з інтернету без перевірки.
+  technical: "{{manifest}}: scripts.{{scripts}}."
+  impact: Помилка чи підміна скрипта виконається на кожній машині, де ставлять проєкт.
+  fix:
+    generic: Перенесіть разові кроки у явні команди (npm run setup) замість preinstall/postinstall, якщо це можливо.
+
+CODE-DEP-DEPRECATED:
+  title: "{{package}} {{version}}: реєстр позначив пакет застарілим"
+  category: code
+  severity: low
+  effort: medium
+  cwe: [CWE-1104]
+  owasp: ["A06:2021 Vulnerable and Outdated Components"]
+  summary: "{{package}} {{version}} — deprecated: {{message}}"
+  simple: >
+    Автори позначили цей пакет (чи версію) як застарілий і радять перейти на інший. Застарілі пакети
+    перестають отримувати виправлення безпеки.
+  technical: "lock-файл: deprecated = «{{message}}»."
+  impact: Майбутні вразливості можуть лишитися невиправленими.
+  fix:
+    generic: Перейдіть на рекомендовану заміну (зазвичай її названо в повідомленні) або на новішу версію.

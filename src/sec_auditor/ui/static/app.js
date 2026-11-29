@@ -108,7 +108,7 @@
   // Телефон у домашній мережі відкриває інтерфейс не з 127.0.0.1; його токен — від спарювання.
   const ON_PHONE = !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
   // Ці кнопки з телефона не працюють (сервер однаково відмовить) — тож і не показуємо.
-  const PC_ONLY_ACTIONS = new Set(["private_ok", "wizard"]);
+  const PC_ONLY_ACTIONS = new Set(["private_ok", "wizard", "consent:osv", "consent_yes:osv", "consent_yes:depsdev", "example:code"]);
 
   function showLocked() {
     if (ON_PHONE) { // токен пристрою застарів або відкликаний — спарюємося заново
@@ -151,7 +151,7 @@
     $$(".nav nav button").forEach((b) => b.classList.toggle("active", b.dataset.screen === screen));
     if (screen === "history") loadHistory();
     if (screen === "result") ensureResult();
-    if (screen === "settings") { loadSettings(); if (!state.viaLan) loadRemote(); }
+    if (screen === "settings") { loadSettings(); if (!state.viaLan) { loadRemote(); loadConsents(); } }
     if (screen === "permits") loadPermits();
     if (screen === "chat" && !ON_PHONE) $("#chat-input").focus(); // без раптової клавіатури
   }
@@ -392,6 +392,7 @@
     $("#r-target").textContent = r.targets.join(", ");
     $("#r-meta").textContent = `${fmtDate(r.started_at)} · режим: ${MODE_LABEL[r.mode] || r.mode} · ${INTENSITY_LABEL[r.intensity] || r.intensity} · ${r.duration_s.toFixed(1)} с · запитів: ${r.requests_made} з ${r.request_budget}`;
     $("#r-summary").textContent = r.executive_summary;
+    $("#dl-sbom").hidden = !(r.artifacts && r.artifacts.sbom);
     $("#r-cats").replaceChildren(...Object.entries(r.by_category).map(([cat, g]) =>
       h("span", { class: "cat" },
         h("span", { class: `mini ${gradeClass(g.grade)}` }, g.grade),
@@ -537,6 +538,21 @@
     }
   }
 
+  async function downloadSbom() {
+    if (!state.result) return;
+    try {
+      const id = encodeURIComponent(state.result.scan_id);
+      const response = await api(`/api/reports/${id}/sbom`, { raw: true });
+      const blob = await response.blob();
+      const link = h("a", { href: URL.createObjectURL(blob), download: `sbom-${state.result.scan_id}.cdx.json` });
+      document.body.append(link);
+      link.click();
+      setTimeout(() => { URL.revokeObjectURL(link.href); link.remove(); }, 1000);
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
   // --- 5. Історія ---------------------------------------------------------------------------
 
   function sparkline(scores) {
@@ -599,7 +615,9 @@
             diff)),
         h("div", { class: "h-actions" },
           h("button", { type: "button", onclick: () => openResult(item.scan_id) }, "Відкрити"),
-          h("button", { type: "button", class: "primary", onclick: () => retest(item.scan_id) }, "Перевірити ще раз")));
+          // Папку проєкту перевіряють лише на самому комп'ютері — з телефона кнопки немає.
+          state.viaLan && (item.kinds || []).includes("code") ? null
+            : h("button", { type: "button", class: "primary", onclick: () => retest(item.scan_id) }, "Перевірити ще раз")));
     }));
   }
 
@@ -661,11 +679,39 @@
       ["Одночасних з'єднань на сайт", `${s.concurrency} (максимум ${s.max_concurrency})`],
       ["Тайм-аути", `з'єднання ${s.connect_timeout} с · читання ${s.read_timeout} с · перевірка ${s.check_timeout} с`],
       ["Бюджет запитів на ціль", "швидко 40 · стандартно 100 · глибоко 300 · максимально 800"],
+      ["Папка проєкту", "лише читання; назовні — лише назви й версії пакетів до OSV.dev / deps.dev і лише зі згоди"],
       ["Circuit breaker", "зупинка, якщо сайт сповільнюється або сиплеться помилками"],
       ["Методи HTTP", "лише GET, HEAD, OPTIONS — нічого не змінюю на сайті"],
       ["User-Agent", s.user_agent],
     ];
     $("#limits").replaceChildren(...rows.flatMap(([k, v]) => [h("dt", null, k), h("dd", null, v)]));
+  }
+
+  // --- 6б. Згоди на онлайн-бази пакетів (лише на комп'ютері) -----------------------------------
+
+  async function loadConsents() {
+    try { renderConsents(await api("/api/consents")); } catch (e) { /* 401/403 уже показано */ }
+  }
+
+  function renderConsents(data) {
+    $("#consents").replaceChildren(...Object.entries(data).map(([sid, c]) => {
+      const details = h("details", null, h("summary", null, "Що саме буде надіслано"), h("pre", { class: "consent-text" }, c.text));
+      const status = c.granted ? `дозволено ${c.granted_at ? fmtDate(c.granted_at) : ""}`
+        : c.outdated ? "текст змінився — потрібна нова згода" : "не дозволено";
+      const button = h("button", {
+        type: "button",
+        class: c.granted ? "" : "primary",
+        onclick: async () => {
+          try {
+            renderConsents(await api(`/api/consents/${encodeURIComponent(sid)}`, { method: "POST", body: { granted: !c.granted } }));
+            toast(c.granted ? "Згоду відкликано — запитів туди більше не буде." : "Згоду записано.");
+          } catch (e) { toast(e.message); }
+        },
+      }, c.granted ? "Відкликати" : "Дозволити");
+      return h("div", { class: "setting" },
+        h("div", null, h("b", null, `${c.name} (${c.host})`), h("p", { class: "muted" }, status), details),
+        button);
+    }));
   }
 
   // --- 6а. Доступ з телефона (керується лише на комп'ютері) ------------------------------------
@@ -1071,6 +1117,7 @@
     $("#stop-btn").addEventListener("click", stopScan);
     $("#open-html").addEventListener("click", openHtmlReport);
     $("#dl-json").addEventListener("click", downloadJson);
+    $("#dl-sbom").addEventListener("click", downloadSbom);
     if (!token) { showLocked(); return; }
     let initial;
     try {

@@ -7,14 +7,16 @@
 from __future__ import annotations
 
 import hashlib
+import re
 from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
-# Версія формату JSON-звіту. Змінюється, лише коли ламається сумісність.
-SCHEMA_VERSION = "1.0"
+# Версія формату JSON-звіту. Мажорна частина змінюється, лише коли ламається сумісність;
+# 1.1 (етап 5) додала необов'язкові поля `kinds` і `artifacts` — звіти 1.0 читаються як раніше.
+SCHEMA_VERSION = "1.1"
 
 
 class Severity(StrEnum):
@@ -176,6 +178,12 @@ class Finding(BaseModel):
     remediation: dict[str, str]  # "generic", "nginx", "apache", ...
     references: list[str] = Field(default_factory=list)
     classification: Classification = Field(default_factory=Classification)
+
+    @field_validator("references")
+    @classmethod
+    def _http_only(cls, value: list[str]) -> list[str]:
+        # Посилання з чужих баз (OSV) у звіті стають <a href>: лише http(s), без пробілів і лапок.
+        return [r for r in value if re.fullmatch(r"https?://[^\s\"'<>`]{1,2000}", r)]
     grade_cap: str | None = None  # жорстке обмеження оцінки, напр. "F"
     effort: str = "low"  # наскільки складно виправити: low / medium / high
     params: dict[str, Any] = Field(default_factory=dict)
@@ -252,6 +260,14 @@ class ScanReport(BaseModel):
     config: dict[str, Any] = Field(default_factory=dict)
     authorizations: list[dict[str, Any]] = Field(default_factory=list)
     report_dir: str | None = None
+    # Типи цілей скану ("web", "mail_domain", "code"...) — щоб звіт пояснив, як саме перевіряли.
+    kinds: list[str] = Field(default_factory=list)
+    # Додаткові файли в теці звіту: {"sbom": "sbom.cdx.json"}.
+    artifacts: dict[str, str] = Field(default_factory=dict)
+
+    @property
+    def is_code(self) -> bool:
+        return "code" in self.kinds
 
     def all_findings(self) -> list[Finding]:
         """Усі знахідки, від найсерйозніших до найменш серйозних."""

@@ -378,3 +378,6 @@ input:not([type="checkbox"]):not([type="range"]):not([type="file"]), .wizard tex
   .live-dot, .st-running { animation: none; }
 }
 .page-head > button { flex-shrink: 0; white-space: nowrap; }
+
+/* Етап 5: текст згоди на онлайн-бази пакетів */
+.consent-text { white-space: pre-wrap; font-size: 0.85rem; max-width: 60ch; }

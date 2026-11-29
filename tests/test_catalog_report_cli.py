@@ -161,9 +161,12 @@ def test_domain_helpers() -> None:
 
 def test_planner_rejects_unsupported_kinds_with_explanation(settings) -> None:  # type: ignore[no-untyped-def]
     planner = Planner(settings)
-    for kind in (TargetKind.CODE, TargetKind.HOST, TargetKind.IMAGE):
+    for kind in (TargetKind.HOST, TargetKind.IMAGE):
         with pytest.raises(PlanError, match="етап"):
             planner.build(ScanRequest(targets=["example.com"], kind=kind))
+    # Перевірка коду вже є (етап 5), але «example.com» — не папка.
+    with pytest.raises(PlanError, match="не існує"):
+        planner.build(ScanRequest(targets=["example.com"], kind=TargetKind.CODE))
     with pytest.raises(PlanError):
         planner.build(ScanRequest(targets=[]))
 

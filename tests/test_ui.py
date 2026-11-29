@@ -126,3 +126,42 @@ async def test_stop_button(client: httpx.AsyncClient, harness: ScanHarness) -> N
     await client.post("/api/stop")
     status = await wait_done(client, r["job_id"])
     assert status["done"]
+
+
+# --- етап 5: згоди на онлайн-бази пакетів і SBOM ------------------------------------------------------
+
+
+async def test_consents_api(client: httpx.AsyncClient, harness: ScanHarness) -> None:
+    from sec_auditor.code.consent import ConsentStore
+
+    data = (await client.get("/api/consents")).json()
+    assert set(data) == {"osv", "depsdev"}
+    assert not data["osv"]["granted"] and "жодного коду і секретів" in data["osv"]["text"]
+    r = await client.post("/api/consents/osv", json={"granted": True})
+    assert r.status_code == 200 and r.json()["osv"]["granted"]
+    assert ConsentStore(harness.settings.data_dir).granted("osv")
+    r = await client.post("/api/consents/osv", json={"granted": False})
+    assert not r.json()["osv"]["granted"]
+    assert (await client.post("/api/consents/evil", json={"granted": True})).status_code == 404
+    assert (await client.post("/api/consents/osv", json={"granted": "так"})).status_code == 422
+
+
+async def test_sbom_download(client: httpx.AsyncClient, harness: ScanHarness, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from sec_auditor.engine.planner import Planner, ScanRequest
+    from sec_auditor.engine.runner import Scanner
+    from sec_auditor.targets import TargetKind
+
+    project = tmp_path / "proj"
+    project.mkdir()
+    (project / "requirements.txt").write_text("django==3.2.0\n", encoding="utf-8")
+    plan = Planner(harness.settings).build(
+        ScanRequest(targets=[str(project)], kind=TargetKind.CODE, vulns="off")
+    )
+    report = await Scanner(harness.settings).run(plan)
+    r = await client.get(f"/api/reports/{report.scan_id}/sbom")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/vnd.cyclonedx+json")
+    assert "pkg:pypi/django@3.2.0" in r.text
+    # Звіт без SBOM (сайт) — 404, а не чужий файл.
+    web = await harness.run("example.com")
+    assert (await client.get(f"/api/reports/{web.scan_id}/sbom")).status_code == 404
+    assert (await client.get("/api/reports/..%2F..%2Fetc/sbom")).status_code in (400, 404)
