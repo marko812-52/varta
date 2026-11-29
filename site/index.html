@@ -193,12 +193,12 @@
                 <span class="feature-name">Пасивно</span>
                 <span class="feature-desc">HTTPS і перенаправлення, TLS і сертифікат, заголовки (HSTS, CSP…),
                   cookies і JWT, SRI, змішаний вміст, застарілі версії ПЗ і відомі CVE</span>
-              </li>
+               <span class="badge" data-status="available">Доступно</span></li>
               <li data-feature="web-active">
                 <span class="feature-name">Безпечно-активно</span>
                 <span class="feature-desc">відбитий XSS, SQL-ін'єкції за помилками бази, open redirect, CORS,
                   відкриті .git і .env (лише HEAD), перелік файлів, HTTP-методи</span>
-              </li>
+               <span class="badge" data-status="available">Доступно</span></li>
             </ul>
           </article>
 
@@ -212,12 +212,12 @@
                 <span class="feature-name">Уже зараз</span>
                 <span class="feature-desc">SPF (зокрема ліміт 10 DNS-запитів), DMARC, висячі CNAME для
                   цілі та її www-варіанту з підтвердженням другим резолвером</span>
-              </li>
+               <span class="badge" data-status="available">Доступно</span></li>
               <li data-feature="mail-full">
                 <span class="feature-name">Повністю</span>
                 <span class="feature-desc">DKIM, MX, MTA-STS, TLS-RPT, BIMI, DNSSEC, CAA, NS; висновок «чи можна
                   підробити лист» без надсилання листів; з дозволом — AXFR і STARTTLS лише на хостах із дозволу</span>
-              </li>
+               <span class="badge" data-status="available">Доступно</span></li>
             </ul>
           </article>
 
@@ -229,15 +229,15 @@
               <li data-feature="code-deps">
                 <span class="feature-name">Залежності</span>
                 <span class="feature-desc">бібліотеки з відомими вразливостями (OSV), SBOM</span>
-              </li>
+               <span class="badge" data-status="available">Доступно</span></li>
               <li data-feature="code-secrets">
                 <span class="feature-name">Секрети</span>
                 <span class="feature-desc">паролі й ключі в репозиторії — без показу самих значень</span>
-              </li>
+               <span class="badge" data-status="available">Доступно</span></li>
               <li data-feature="code-sast">
                 <span class="feature-name">Аналіз коду</span>
                 <span class="feature-desc">SAST, а також Dockerfile, Terraform і GitHub Actions</span>
-              </li>
+               <span class="badge badge-long" data-status="available">Доступно (Python повністю, JS/TS — лексично, PHP/Java/Go/C# — базово)</span></li>
             </ul>
           </article>
 
@@ -248,15 +248,15 @@
               письмовим дозволом власника.</p>
             <ul class="feature-list">
               <li data-feature="local-audit">
-                <span class="feature-name">audit local</span>
+                <span class="feature-name">varta local</span>
                 <span class="feature-desc">оновлення й вразливе ПЗ, відкриті порти й служби, фаєрвол,
                   шифрування диска, облікові записи, автозапуск, секрети на диску без показу значень</span>
-              </li>
+               <span class="badge badge-long" data-status="soon">Скоро (етап 7)</span></li>
               <li data-feature="malware">
                 <span class="feature-name">Шкідливе ПЗ</span>
                 <span class="feature-desc">через готові безкоштовні рушії: Microsoft Defender, ClamAV,
                   YARA. Нічого не видаляє без вашого підтвердження</span>
-              </li>
+               <span class="badge" data-status="later">Пізніше</span></li>
             </ul>
           </article>
         </div>
@@ -369,7 +369,7 @@
           </article>
 
           <article class="card safety-card reveal" data-delay="1">
-            <h3 class="h3" data-feature="permits">Письмовий дозвіл власника</h3>
+            <h3 class="h3" data-feature="permits">Письмовий дозвіл власника <span class="badge" data-status="available">Доступно</span></h3>
             <ol class="wizard">
               <li><strong>Лист-запит</strong> українською й англійською: хто, які адреси, на який строк,
                 що буде і чого не буде. Власнику досить відповісти «Дозволяю».</li>
@@ -547,14 +547,14 @@
               бюджет і кількість запитів, SHA-256 аудит-логу й голову хеш-ланцюжка.</p>
           </header>
           <ul class="pro-list reveal">
-            <li data-feature="reports"><span><strong>JSON зі схемою</strong> — CVSS-вектор, CWE, OWASP Top 10 2021, ASVS 4.0.3 і MITRE ATT&amp;CK у кожній знахідці</span></li>
-            <li data-feature="reports"><span><strong>Власний калькулятор CVSS 3.1</strong> за специфікацією FIRST</span></li>
-            <li data-feature="cli"><span><strong>Коди виходу</strong> 0 / 1 / 2 / 3 / 130 і <code>--fail-on high</code> для скриптів</span></li>
-            <li data-feature="cli"><span><strong><code>--dry-run</code></strong> — усі заплановані запити без жодного надсилання</span></li>
-            <li data-feature="reports"><span><strong>Каталог знахідок у YAML</strong> — три рівні пояснень, інструкції для nginx, Apache, IIS, Cloudflare</span></li>
-            <li data-feature="ci"><span><strong>SARIF і CI</strong> — знахідки в code scanning і перевірка в пайплайні</span></li>
-            <li data-feature="plugins"><span><strong>Плагіни</strong> — власні перевірки поза ядром</span></li>
-            <li data-feature="llm"><span><strong>LLM-шар</strong> — через уже наявні інтерфейси <code>RequestParser</code> і <code>Explainer</code></span></li>
+            <li data-feature="reports"><span><strong>JSON зі схемою</strong> — CVSS-вектор, CWE, OWASP Top 10 2021, ASVS 4.0.3 і MITRE ATT&amp;CK у кожній знахідці</span> <span class="badge" data-status="available">Доступно</span></li>
+            <li data-feature="reports"><span><strong>Власний калькулятор CVSS 3.1</strong> за специфікацією FIRST</span> <span class="badge" data-status="available">Доступно</span></li>
+            <li data-feature="cli"><span><strong>Коди виходу</strong> 0 / 1 / 2 / 3 / 130 і <code>--fail-on high</code> для скриптів</span> <span class="badge" data-status="available">Доступно</span></li>
+            <li data-feature="cli"><span><strong><code>--dry-run</code></strong> — усі заплановані запити без жодного надсилання</span> <span class="badge" data-status="available">Доступно</span></li>
+            <li data-feature="reports"><span><strong>Каталог знахідок у YAML</strong> — три рівні пояснень, інструкції для nginx, Apache, IIS, Cloudflare</span> <span class="badge" data-status="available">Доступно</span></li>
+            <li data-feature="ci"><span><strong>SARIF і CI</strong> — знахідки в code scanning і перевірка в пайплайні</span> <span class="badge badge-long" data-status="soon">Скоро (етап 8)</span></li>
+            <li data-feature="plugins"><span><strong>Плагіни</strong> — власні перевірки поза ядром</span> <span class="badge badge-long" data-status="soon">Скоро (етап 8)</span></li>
+            <li data-feature="llm"><span><strong>LLM-шар</strong> — через уже наявні інтерфейси <code>RequestParser</code> і <code>Explainer</code></span> <span class="badge" data-status="later">Пізніше</span></li>
           </ul>
         </div>
 
@@ -610,7 +610,7 @@ audit scan example.com -i deep --dry-run
             <h3 class="h3">Це не антивірус</h3>
             <p>Власного рушія виявлення шкідливого ПЗ немає. <span data-feature="malware">Згодом
               програма зможе запускати готові рушії — Microsoft Defender, ClamAV, YARA — і пояснювати
-              їхній результат.</span></p>
+              їхній результат. <span class="badge" data-status="later">Пізніше</span></span></p>
           </article>
           <article class="card limit reveal" data-delay="1">
             <h3 class="h3">Не замінює пентестера</h3>
@@ -650,16 +650,11 @@ audit scan example.com -i deep --dry-run
           <h2 class="h2" id="download-title">Три способи встановити.</h2>
         </header>
 
-        <!-- Показується, доки в js/status.js release.published === false. -->
-        <div class="soon-banner reveal" id="soon" data-release-pending>
-          <p class="soon-title">Публічний реліз — скоро</p>
-          <p>Збірки вже перевірено локально, але публічного релізу ще немає. Посилання на файли
-            з'являться тут разом із ним — не раніше.</p>
-        </div>
+        <p class="section-lead reveal">Поточна версія — <a href="https://github.com/marko812-52/varta/releases/latest">Varta 0.1.0 на GitHub Releases</a>.</p>
 
         <div class="dl-grid">
           <article class="card dl reveal">
-            <h3 class="h3" data-feature="app-exe">Windows</h3>
+            <h3 class="h3" data-feature="app-exe">Windows <span class="badge" data-status="available">Доступно</span></h3>
             <p>Подвійне клацання — і інтерфейс відкривається в браузері, без терміналу. Іконка в треї:
               «Відкрити», «Зупинити всі скани», «Вийти».</p>
             <div class="callout">
@@ -673,13 +668,13 @@ audit scan example.com -i deep --dry-run
                 <svg class="i" aria-hidden="true" focusable="false"><use href="#i-copy"/></svg>
               </button>
             </div>
-            <a class="btn btn-primary btn-block" data-release-link="exe" hidden>Завантажити .exe</a>
-            <a class="btn btn-ghost btn-block" data-release-link="sha256" hidden>Файл .sha256</a>
-            <a class="btn btn-ghost btn-block" data-release-link="page" hidden>Усі файли релізу на GitHub</a>
+            <a class="btn btn-primary btn-block" data-release-link="exe" href="https://github.com/marko812-52/varta/releases/latest/download/varta-windows-x64.exe">Завантажити .exe</a>
+            <a class="btn btn-ghost btn-block" data-release-link="sha256" href="https://github.com/marko812-52/varta/releases/latest/download/varta-windows-x64.exe.sha256">Файл .sha256</a>
+            <a class="btn btn-ghost btn-block" data-release-link="page" href="https://github.com/marko812-52/varta/releases/latest">Усі файли релізу на GitHub</a>
           </article>
 
           <article class="card dl reveal" data-delay="1">
-            <h3 class="h3" data-feature="pipx">pipx</h3>
+            <h3 class="h3" data-feature="pipx">pipx <span class="badge" data-status="available">Доступно</span></h3>
             <p>Будь-яка ОС з Python 3.12+. <code>[desktop]</code> додає іконку в треї.</p>
             <div class="cmd" data-copy-wrap>
               <pre class="code" tabindex="0"><code>pipx install "varta[desktop] @ git+https://github.com/marko812-52/varta"</code></pre>
@@ -692,7 +687,7 @@ audit scan example.com -i deep --dry-run
           </article>
 
           <article class="card dl reveal" data-delay="2">
-            <h3 class="h3" data-feature="docker">Docker</h3>
+            <h3 class="h3" data-feature="docker">Docker <span class="badge" data-status="available">Доступно</span></h3>
             <p>Порт публікуйте <strong>лише</strong> на 127.0.0.1 — інакше Docker відкриє інтерфейс усій
               мережі. Ваш комп'ютер для контейнера — <code>host.docker.internal</code>.</p>
             <div class="cmd" data-copy-wrap>
@@ -710,7 +705,7 @@ docker run --rm -p 127.0.0.1:8765:8765 -v varta-data:/data varta</code></pre>
 
         <div class="dl-extra reveal">
           <div>
-            <h3 class="h4" data-feature="phone">Телефон у домашній Wi-Fi</h3>
+            <h3 class="h4" data-feature="phone">Телефон у домашній Wi-Fi <span class="badge badge-long" data-status="available">Доступно (ще не перевірено на реальному телефоні)</span></h3>
             <p>Типово вимкнено. Вмикається лише на комп'ютері: код спарювання на 5 хвилин, окреме
               підтвердження кожного пристрою, автовимкнення. Телефон — пульт, а не другий сканер:
               дозволи й налаштування — лише за комп'ютером.</p>

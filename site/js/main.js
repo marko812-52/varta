@@ -71,7 +71,11 @@
         return;
       }
       node.dataset.status = feature.status;
-      node.append(" ", badge(feature.status, feature.note));
+      // Значок уже є в статичному HTML (видно й без JS) — замінюємо, щоб не дублювати.
+      const fresh = badge(feature.status, feature.note);
+      const old = node.querySelector(":scope > .badge");
+      if (old) old.replaceWith(fresh);
+      else node.append(" ", fresh);
     });
 
     // Легенда в герої: три значки замість тексту «доступно, скоро чи пізніше».
@@ -107,7 +111,11 @@
 
   function renderRelease() {
     const rel = CONFIG.release || {};
-    if (!rel.published) return; // релізу немає — лишається банер «Скоро», кнопки приховані
+    // Статичний HTML уже містить опублікований реліз; якщо published: false — ховаємо кнопки.
+    if (!rel.published) {
+      document.querySelectorAll("[data-release-link]").forEach((n) => (n.hidden = true));
+      return;
+    }
     document.querySelectorAll("[data-release-pending]").forEach((n) => (n.hidden = true));
     document.querySelectorAll("[data-release-link]").forEach((link) => {
       const url = rel[link.dataset.releaseLink];

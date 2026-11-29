@@ -43,9 +43,9 @@ window.SA_CONFIG = {
                       note: "Python повністю, JS/TS — лексично, PHP/Java/Go/C# — базово" },
 
     // --- Скоро ---
-    "local-audit":  { status: "soon", title: "Аудит комп'ютера (varta local)" },
-    "ci":           { status: "soon", title: "CI і SARIF" },
-    "plugins":      { status: "soon", title: "Плагіни перевірок" },
+    "local-audit":  { status: "soon", title: "Аудит комп'ютера (varta local)", note: "етап 7" },
+    "ci":           { status: "soon", title: "CI і SARIF", note: "етап 8" },
+    "plugins":      { status: "soon", title: "Плагіни перевірок", note: "етап 8" },
 
     // --- Пізніше ---
     "llm":          { status: "later", title: "LLM-шар для пояснень і розмови" },
