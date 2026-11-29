@@ -120,7 +120,8 @@ vulnerability» (приватне повідомлення), не відкрив
    (вони аналізують погані сертифікати цілі), назва таблиці з фіксованого списку в `osv_db.py`, шлях
    з аргументу в скрипті збирання, навмисні вразливості навчального стенду в `lab/app.py`. Лишається гігієнічна Info про HEALTHCHECK у Dockerfile; усі 18 дій
    GitHub Actions закріплено на SHA — див. пункт 8. Остання перевірка (29.11.2026): у файлах — 0 секретів; в
-   історії — одна Low: приклад адреси `u:abc#def@host` у docstring тесту (коміт 5cf56ad), не секрет;
+   історії `master` (після склеювання комітів) — 0; стара Low (приклад адреси в docstring тесту)
+   лишилась лише в резервній гілці `backup/pre-squash-2026-11-29`, яку не пушимо;
    плюс примітка Info «5 пакетів у uv.lock старші за 3 роки».
 2. `git status --ignored` — переконатися, що `reports/`, `permits/`, `/data/`, `.sec-auditor/`,
    `lab/code-project/`, `lab/sast-project/` і локальні налаштування редактора ігноруються й не потрапили в індекс.
@@ -132,6 +133,8 @@ vulnerability» (приватне повідомлення), не відкрив
 5. Увімкнути на GitHub: secret scanning і push protection, Dependabot alerts, захист гілки `main`,
    приватне повідомлення про вразливості (Security → Advisories).
 6. Гілка: локально `master`, у планах — `main`; перейменувати до пушу (`git branch -m master main`).
+   Пушити **лише цю гілку** (`git push -u origin main`), не `--all`: резервна гілка
+   `backup/pre-squash-2026-11-29` містить стару історію — її видалити після перевірки.
 7. Прогнати `uv run pytest`, `uv run ruff check src tests lab`, `uv run mypy src tests` — CI
    повторить їх на трьох ОС.
 8. Дії в `.github/workflows/*.yml` за повним SHA коміту (`IAC-GHA-UNPINNED`) — усі 18 місць

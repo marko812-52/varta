@@ -181,9 +181,8 @@ def create_app() -> FastAPI:
     @app.get("/go")
     async def go(url: str = "/") -> RedirectResponse:
         # ВРАЗЛИВО: перенаправляє куди завгодно → open redirect «Доведено».
-        return RedirectResponse(
-            url, status_code=302
-        )  # sec-auditor: ignore[SAST-PY-OPEN-REDIRECT] навмисна вразливість стенду
+        # sec-auditor: ignore[SAST-PY-OPEN-REDIRECT] навмисна вразливість стенду (ключ відповідей)
+        return RedirectResponse(url, status_code=302)
 
     @app.get("/product", response_class=HTMLResponse)
     async def product(id: str = "1") -> HTMLResponse:
