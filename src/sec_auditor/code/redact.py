@@ -80,7 +80,14 @@ def mask_secrets(text: str, *, max_len: int = MAX_TEXT, assignments: bool = True
 _KEEP = frozenset(
     {"fingerprint", "code", "check_id", "id", "severity", "evidence_level", "confidence", "references"}
 )  # references — лише http(s) з каталогу й OSV, не з проєкту: маскування зламало б посилання
+# Усередині (params тощо) не маскуємо лише наші власні відбитки — не `code`: там рядок коду з проєкту.
+_KEEP_NESTED = frozenset({"stable_id", "fingerprint"})
 _TEMPLATE_FIELDS = frozenset({"simple", "technical", "impact", "remediation", "references", "classification", "cvss"})
+
+
+def _is_digest(value: Any) -> bool:
+    """Наш відбиток: 16–64 шістнадцяткові символи (інше під цими ключами маскується як завжди)."""
+    return isinstance(value, str) and 16 <= len(value) <= 64 and all(c in "0123456789abcdef" for c in value)
 
 
 def _mask_tree(value: Any, *, assignments: bool) -> Any:
@@ -89,7 +96,10 @@ def _mask_tree(value: Any, *, assignments: bool) -> Any:
     if isinstance(value, list):
         return [_mask_tree(v, assignments=assignments) for v in value]
     if isinstance(value, dict):
-        return {k: v if k in _KEEP else _mask_tree(v, assignments=assignments) for k, v in value.items()}
+        return {
+            k: v if k in _KEEP_NESTED and _is_digest(v) else _mask_tree(v, assignments=assignments)
+            for k, v in value.items()
+        }
     return value
 
 

@@ -15,7 +15,7 @@
 
 ![HTML-звіт для google.com (пасивна перевірка)](docs/img/report-google.png)
 
-## Що вміє зараз (етапи 0–5)
+## Що вміє зараз (етапи 0–6)
 
 | Група | Перевірки |
 |---|---|
@@ -31,6 +31,8 @@
 | Залежності проєкту | requirements.txt, Pipfile.lock, poetry.lock, uv.lock, package.json / package-lock.json, yarn.lock, pnpm-lock.yaml, go.mod / go.sum, Cargo.lock, pom.xml, Gemfile.lock, composer.lock; також маніфести `pyproject.toml`, `Pipfile`, `Cargo.toml`, `Gemfile`, `composer.json` і налаштування реєстрів `.npmrc`, `.yarnrc.yml`. Знаходить: немає lock-файлу, версії без закріплення, немає хешів цілісності, git- і URL-залежності без закріпленого коміту, HTTP-реєстри й вимкнений TLS, кілька індексів («dependency confusion»), скрипти встановлення npm, застарілі й давно не оновлювані пакети |
 | Вразливості пакетів | база **OSV.dev** — онлайн лише зі згоди (надсилаються тільки назви й версії пакетів) або з **офлайн-знімка** (`audit deps update-db`); одна знахідка на пакет, версія з виправленням і команда оновлення для свого менеджера пакетів, CVSS з бази; шкідливі пакети (`MAL-…`) — Critical |
 | Секрети | 17 відомих форматів (GitHub, GitLab, AWS, Google, Slack, Stripe, npm, PyPI, Telegram, JWT, приватні ключі, паролі в адресах…) і ентропійний пошук; у файлах та **в історії git**; файли `.env` і ключі в репозиторії, `.env` без `.gitignore`. Значення ніде не зберігаються — лише тип, файл, рядок і відбиток; токени GitHub перевіряються **офлайн** за контрольною сумою |
+| Аналіз коду (SAST) | Python — повністю, через синтаксичне дерево (`ast`) і простий потік даних «параметр запиту → небезпечний виклик» у межах функції; JavaScript/TypeScript — власний лексичний розбір (без повного дерева, впевненість нижча); PHP, Java, Go, C# — **базово**. Шукає: SQL- і NoSQL-ін'єкції, команди ОС і `shell=True`, `eval`/`exec`/`Function`, `render_template_string` (SSTI), `pickle`/`yaml.load`/`marshal`, path traversal, SSRF, open redirect, `innerHTML`/`dangerouslySetInnerHTML`/`document.write`, XXE, слабку криптографію (MD5/SHA-1 для паролів, ECB, сталий IV, `random` для токенів), `verify=False`, `debug=True`, CORS `*`, JWT без перевірки підпису, ключі фреймворків у коді, cookies без Secure/HttpOnly/SameSite, вимкнений CSRF, Django `DEBUG`/`ALLOWED_HOSTS=*`, `mktemp`, `assert` для перевірки прав. 95 правил у YAML (CWE, OWASP Top 10, поради «було → стало»), ігнор `# sec-auditor: ignore[ID] причина` (лише з причиною), baseline |
+| Інфраструктура як код (IaC) | **Dockerfile** (root, `latest`, `ADD` з URL, `curl \| sh`, секрети в `ENV`/`ARG`, `EXPOSE 22`, без `HEALTHCHECK`), **docker-compose** (privileged, `network_mode: host`, `docker.sock`, БД на 0.0.0.0, секрети в environment), **Kubernetes** (privileged, root, `allowPrivilegeEscalation`, hostPath/hostNetwork, без limits, `latest`, зайві capabilities), **Terraform** (22/3389 з 0.0.0.0/0, публічні сховища, диски без шифрування, IAM `*`), **GitHub Actions** (`pull_request_target` з кодом PR, ін'єкція `${{ github.event.* }}`, дії без SHA, `write-all`), **nginx/Apache** (версія, перелік файлів, старий TLS, HSTS). YAML — без якорів, HCL — без обчислення виразів |
 | SBOM | CycloneDX 1.6 JSON (purl, хеші, прямі/транзитивні, знайдені вразливості) — для Dependency-Track, Grype, Trivy |
 | Безпечний активний режим | відбитий XSS (маркер, потім інертний тег `<sa-…>`); SQL-ін'єкції (лише лапки, максимум «Підтверджено»); open redirect і CORS (домен `.invalid`, за редиректом не йдемо); відкриті `.git`, `.env`, архіви й діагностика (лише HEAD, вміст не завантажується); перелік файлів у теках; сторінки помилок з налагодженням; HTTP-методи (лише OPTIONS) |
 
@@ -132,9 +134,14 @@ uv run audit deps consent osv                       # дати або відкл
 uv run audit deps update-db -e PyPI -e npm          # завантажити офлайн-знімок бази OSV (покаже розмір і спитає)
 uv run audit deps status                            # згоди й стан знімка
 uv run python -m lab.code_project                   # навчальний проєкт із синтетичними секретами
+uv run audit code D:\work\shop --no-iac --write-baseline D:\tmp\baseline.json   # лише SAST; відомі знахідки — у baseline
+uv run audit code D:\work\shop --baseline D:\tmp\baseline.json                 # показати лише нові
+uv run python -m lab.sast_project --score           # стенд SAST/IaC: пари «вразливе / безпечне», точність
 ```
 
-Параметри `code`: `--no-history` (не читати історію git), `--no-vulns`, `-i quick|standard|deep|max`
+Параметри `code`: `--no-history` (не читати історію git), `--no-vulns`, `--no-sast`, `--no-iac`,
+`--baseline ФАЙЛ` (типово — `.sec-auditor-baseline.json` у папці, якщо він там є; лише читання),
+`--write-baseline ФАЙЛ` (тільки поза папкою: всередину проєкту нічого не пишемо), `-i quick|standard|deep|max`
 (скільки комітів історії і запитів до баз), `--dry-run`. У розмові: «перевір папку
 "D:\My Projects\shop"» (шлях з пробілами — у лапках), «перевір папку … офлайн». З телефона
 папки не перевіряються — лише на самому комп'ютері.
@@ -200,7 +207,7 @@ example.com», «чи можна підробити лист від example.com�
 
 ```powershell
 uv sync --extra desktop
-uv run pytest            # 713 тестів, без інтернету (MockTransport, ASGI-стенд lab/, DNS/SMTP стенду на 127.0.0.1, фейкові DNS/TLS, заглушка OSV)
+uv run pytest            # 759 тестів, без інтернету (MockTransport, ASGI-стенд lab/, DNS/SMTP стенду на 127.0.0.1, фейкові DNS/TLS, заглушка OSV, стенд SAST/IaC)
 uv run pytest --cov=sec_auditor
 uv run ruff check src tests lab
 uv run mypy src tests
@@ -229,7 +236,7 @@ Docker-образ і створює **чернетку** релізу з SHA-256
 | 3 | Пакування й запуск: Windows .exe з іконкою (подвійний клік → інтерфейс у браузері, без терміналу), релізи для Windows / macOS / Linux через GitHub Actions, `pipx install`, Docker-образ, адаптивний інтерфейс з опційним доступом з телефона в домашній мережі. Сторінка проєкту для Cloudflare Pages — окремим кроком | ✅ |
 | 4 | Пошта й DNS повністю: DKIM, MTA-STS, TLS-RPT, BIMI, MX, DNSSEC, CAA, NS, висячі CNAME, висновок «чи можна підробити лист»; AXFR і SMTP (банер, STARTTLS) лише для хостів із дозволу; DNS/SMTP-стенд у `lab/` | ✅ |
 | 5 | Залежності (12 форматів маніфестів і lock-файлів), вразливості пакетів з OSV.dev (за згодою) або офлайн-знімка, гігієна залежностей, SBOM CycloneDX, секрети у файлах та історії git; `audit code`, «перевір папку …» у розмові | ✅ |
-| 6 | SAST, IaC (Docker, Terraform, GitHub Actions) | |
+| 6 | SAST (Python через `ast` і потік даних, JS/TS лексично, PHP/Java/Go/C# базово), IaC (Dockerfile, compose, Kubernetes, Terraform, GitHub Actions, nginx/Apache), правила в YAML, ігнор із причиною, baseline; стенд «вразливе / безпечне» в `lab/` | ✅ |
 | 7 | Повний аудит безпеки комп'ютера (`audit local`, Windows і Linux): оновлення й вразливе ПЗ, відкриті порти й служби, фаєрвол, шифрування диска, облікові записи й права, автозапуск, небезпечні налаштування, секрети на диску (без показу значень), зіставлення версій ПЗ з базами вразливостей. Чужі комп'ютери — лише за записаним дозволом: мережевий огляд хоста або імпорт звіту, який власник зробив сам | |
 | 8 | CI, SARIF, плагіни, серверний режим лише на власній машині чи у власній мережі (не хмара) | |
 | 9 | Виявлення шкідливого ПЗ через готові безкоштовні рушії, без власного: Microsoft Defender (запуск сканування й читання результату), опційно ClamAV, правила YARA. Звітує й радить; нічого не видаляє без явного підтвердження | |

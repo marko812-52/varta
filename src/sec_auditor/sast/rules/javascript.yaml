@@ -1,0 +1,588 @@
+# Правила SAST для JavaScript/TypeScript (рушій lexical: власний лексер, без розбору AST).
+#
+# Повного розбирача JS/TS без компіляції і нових завантажень немає, тож впевненість цих правил
+# нижча, ніж у Python: шаблони шукаються у тексті без коментарів і (за замовчуванням) без
+# вмісту рядків. «Підтверджено» — лише коли в аргументі видно джерело (`req.query`, `location.hash`)
+# чи змінну, якій його присвоєно. Регулярні вирази — з обмеженими повтореннями (тест на ReDoS).
+# Регулярні вирази в одинарних лапках YAML: зворотна коса риска лишається як є, «'» — це «''».
+
+SAST-JS-EVAL:
+  title: "eval/new Function з даних, що змінюються — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+  effort: medium
+  cwe: [CWE-95]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    `eval`, `new Function` чи `setTimeout("рядок")` виконують текст як програму. Якщо текст хоч
+    частково приходить ззовні, виконається чужий код — у браузері користувача чи на сервері Node.js.
+  technical: "Рядок {{line}}: `{{code}}`. Аргумент — не рядок-константа."
+  impact: Виконання довільного коду (XSS у браузері, RCE у Node.js).
+  fix:
+    generic: "Приберіть eval: для даних — `JSON.parse`, для вибору дії — об'єкт «назва → функція», у таймерах — функція, а не рядок."
+    example: |
+      Було:
+        const result = eval(req.query.expr);
+        setTimeout("refresh(" + id + ")", 1000);
+      Стало:
+        const result = JSON.parse(req.query.expr);
+        setTimeout(() => refresh(id), 1000);
+  rule:
+    language: javascript
+    engine: lexical
+    message: "eval/new Function/vm виконують рядок, що не є константою"
+    confidence: medium
+    match:
+      - {pattern: '(?<![\w$.])eval\s*\(', arg: nonliteral}
+      - {pattern: '\bnew\s+Function\s*\(', arg: nonliteral}
+      - {pattern: '\b(?:setTimeout|setInterval)\s*\(\s*(?=["''`])', arg: dynamic}
+      - {pattern: '\bvm\.(?:runInNewContext|runInThisContext|runInContext|compileFunction)\s*\(', arg: nonliteral}
+      - {pattern: '\bnew\s+vm\.Script\s*\(', arg: nonliteral}
+
+SAST-JS-DOM-XSS:
+  title: "HTML вставляється без екранування (XSS) — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:L/I:L/A:N"
+  effort: low
+  cwe: [CWE-79]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    На сторінку вставляється HTML, зібраний з даних. Якщо там опиниться `<img src=x onerror=…>`,
+    браузер виконає чужий скрипт від імені вашого сайту: вкраде сесію, змінить сторінку.
+  technical: "Рядок {{line}}: `{{code}}`. innerHTML/outerHTML/insertAdjacentHTML/document.write/dangerouslySetInnerHTML з виразом, що не є константою, без DOMPurify."
+  impact: Виконання скриптів у браузері користувача (DOM XSS).
+  fix:
+    generic: "Для тексту — `textContent`; для HTML — `DOMPurify.sanitize()`; у React — звичайні {} замість dangerouslySetInnerHTML."
+    example: |
+      Було:
+        el.innerHTML = "<b>" + name + "</b>";
+        <div dangerouslySetInnerHTML={{ __html: comment }} />
+      Стало:
+        el.textContent = name;
+        <div dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(comment) }} />
+  rule:
+    language: javascript
+    engine: lexical
+    message: "HTML з виразу, що не є константою, вставляється без очищення"
+    confidence: medium
+    match:
+      - {pattern: '\.(?:innerHTML|outerHTML)\s*\+?=(?!=)', arg: nonliteral, unless: 'DOMPurify\.sanitize|sanitizeHtml\(|xss\(|escapeHtml\('}
+      - {pattern: '\.insertAdjacentHTML\s*\(\s*["''`][^"''`\n]{0,20}["''`]\s*,', arg: nonliteral, unless: 'DOMPurify\.sanitize|sanitizeHtml\('}
+      - {pattern: '\bdocument\.write(?:ln)?\s*\(', arg: nonliteral}
+      - {pattern: 'dangerouslySetInnerHTML\s*=\s*\{\s*\{\s*__html\s*:', arg: nonliteral, unless: 'DOMPurify\.sanitize|sanitizeHtml\(|marked\.parse\([^)]{0,80}sanitize'}
+      - {pattern: '\$\([^)\n]{0,100}\)\.(?:html|append|prepend|after|before|replaceWith)\s*\(', arg: tainted}
+
+SAST-JS-CMD:
+  title: "Команда ОС з даних, що змінюються — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+  effort: low
+  cwe: [CWE-78]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    Сервер запускає команду через оболонку, а текст команди складається з даних. Вписавши `; rm -rf`
+    чи `$(curl …)`, можна виконати на сервері свою команду.
+  technical: "Рядок {{line}}: `{{code}}`. child_process.exec/execSync (оболонка) чи spawn з `shell: true` і рядком, що не є константою."
+  impact: Виконання довільних команд на сервері.
+  fix:
+    generic: "Використовуйте `execFile`/`spawn` з масивом аргументів і без `shell: true`."
+    example: |
+      Було:
+        exec(`convert ${file} out.png`);
+      Стало:
+        execFile("convert", [file, "out.png"]);
+  rule:
+    language: javascript
+    engine: lexical
+    message: "Команда оболонки з рядка, що не є константою"
+    confidence: medium
+    match:
+      - {pattern: '\b(?:child_process|cp|childProcess)\.(?:exec|execSync)\s*\(', arg: nonliteral}
+      - {pattern: '(?<![\w$.])(?:exec|execSync)\s*\(', arg: nonliteral, file_requires: 'child_process'}
+      - {pattern: '\b(?:spawn|spawnSync|execFile|execFileSync)\s*\([^;]{0,300}?\bshell\s*:\s*true', view: code, arg: dynamic_or_tainted}
+
+SAST-JS-SQL:
+  title: "SQL-запит зібрано з рядків — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+  effort: low
+  cwe: [CWE-89]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    Запит до бази складається з шаблонного рядка `${…}` чи «склеюванням». Дані користувача можуть
+    дописати до запиту свої команди.
+  technical: "Рядок {{line}}: `{{code}}`. query/execute/raw отримують SQL з `${}` чи `+` замість параметрів."
+  impact: Читання, зміна чи видалення даних (SQL-ін'єкція).
+  fix:
+    generic: "Передавайте значення параметрами (`?`/`$1`), а не вставкою в рядок; у Prisma — `$queryRaw` з тегованим шаблоном, не `Unsafe`."
+    example: |
+      Було:
+        db.query(`SELECT * FROM users WHERE id = ${req.params.id}`);
+      Стало:
+        db.query("SELECT * FROM users WHERE id = $1", [req.params.id]);
+  rule:
+    language: javascript
+    engine: lexical
+    message: "SQL з шаблонного рядка чи конкатенації"
+    confidence: medium
+    match:
+      - {pattern: '\.(?:query|execute|raw|unsafe|\$queryRawUnsafe|\$executeRawUnsafe|sequelize\.query)\s*\(', view: code, arg: dynamic, sql: true}
+
+SAST-JS-NOSQL:
+  title: "Запит до MongoDB з даних користувача — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+  effort: low
+  cwe: [CWE-943]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    Фільтр запиту береться з тіла чи параметрів запиту. Замість рядка можна надіслати оператор
+    `{"$ne": null}` — і увійти без пароля чи отримати чужі записи.
+  technical: "Рядок {{line}}: `{{code}}`. find/findOne/update/delete з `req.body`/`req.query` без приведення типів, або `$where` з конкатенацією."
+  impact: Обхід входу, читання чи зміна чужих документів.
+  fix:
+    generic: "Приводьте значення до рядка (`String(x)`), використовуйте `mongo-sanitize`/`express-mongo-sanitize`, не використовуйте `$where`."
+    example: |
+      Було:
+        User.findOne({ login: req.body.login, password: req.body.password });
+      Стало:
+        User.findOne({ login: String(req.body.login) });   // пароль — перевірка хешу окремо
+  rule:
+    language: javascript
+    engine: lexical
+    message: "Фільтр MongoDB з даних запиту"
+    confidence: medium
+    match:
+      - {pattern: '\.(?:find|findOne|findOneAndUpdate|findOneAndDelete|updateOne|updateMany|deleteOne|deleteMany|countDocuments|where)\s*\(', arg: tainted, unless: 'String\(|sanitize\('}
+      - {pattern: '["'']?\$where["'']?\s*:', view: code, arg: dynamic}
+
+SAST-JS-PATH-TRAVERSAL:
+  title: "Шлях до файлу з даних користувача — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+  effort: low
+  cwe: [CWE-22]
+  owasp: ["A01:2021 Broken Access Control"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    Назва файлу береться з запиту. Вписавши `../../`, можна прочитати файли поза дозволеною текою:
+    налаштування, ключі, `.env`.
+  technical: "Рядок {{line}}: `{{code}}`. fs.*/res.sendFile/res.download/path.join з даних запиту."
+  impact: Читання чи перезапис довільних файлів сервера.
+  fix:
+    generic: "Беріть лише базове ім'я (`path.basename`), перевіряйте, що `path.resolve()` лишається в теці, а `res.sendFile` викликайте з опцією `root`."
+    example: |
+      Було:
+        res.sendFile(path.join(__dirname, "files", req.query.name));
+      Стало:
+        res.sendFile(path.basename(req.query.name), { root: path.join(__dirname, "files") });
+  rule:
+    language: javascript
+    engine: lexical
+    message: "Шлях до файлу залежить від запиту"
+    confidence: medium
+    taint: true
+    match:
+      - {pattern: '\bfs(?:\.promises)?\.(?:readFile|readFileSync|createReadStream|writeFile|writeFileSync|appendFile|unlink|unlinkSync|readdir|open|rm|rmSync)\s*\(', unless: 'path\.basename\('}
+      - {pattern: '\bres\.(?:sendFile|download)\s*\(', unless: 'path\.basename\(|\broot\s*:'}
+      - {pattern: '\bpath\.(?:join|resolve)\s*\(', unless: 'path\.basename\('}
+
+SAST-JS-SSRF:
+  title: "Запит на адресу з даних користувача (SSRF) — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:N"
+  effort: medium
+  cwe: [CWE-918]
+  owasp: ["A10:2021 Server-Side Request Forgery"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    Сервер іде на адресу, яку надіслав користувач. Так можна дістатися внутрішніх сервісів і
+    метаданих хмари (169.254.169.254), недоступних ззовні.
+  technical: "Рядок {{line}}: `{{code}}`. fetch/axios/got/http.get з адресою з даних запиту."
+  impact: Доступ до внутрішньої мережі від імені сервера.
+  fix:
+    generic: "Білий список хостів і схеми https, перевірка IP після розв'язання імені, без автоматичних редиректів."
+    example: |
+      Було:
+        const r = await fetch(req.query.url);
+      Стало:
+        const u = new URL(req.query.url);
+        if (u.protocol !== "https:" || !ALLOWED.has(u.hostname)) return res.sendStatus(400);
+        const r = await fetch(u, { redirect: "manual" });
+  rule:
+    language: javascript
+    engine: lexical
+    message: "Адреса HTTP-запиту залежить від запиту користувача"
+    confidence: medium
+    taint: true
+    match:
+      - {pattern: '(?<![\w$.])(?:fetch|got|needle)\s*\('}
+      - {pattern: '\baxios(?:\.(?:get|post|put|patch|delete|head|request))?\s*\('}
+      - {pattern: '\bhttps?\.(?:get|request)\s*\('}
+
+SAST-JS-OPEN-REDIRECT:
+  title: "Перенаправлення на адресу з запиту — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:L/A:N"
+  effort: low
+  cwe: [CWE-601]
+  owasp: ["A01:2021 Broken Access Control"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    Сайт перенаправляє туди, куди вказано в посиланні. Зловмисник розсилає посилання на ваш домен,
+    що веде на його фішингову сторінку.
+  technical: "Рядок {{line}}: `{{code}}`. res.redirect/location з даних запиту чи адреси сторінки."
+  impact: Фішинг від імені вашого домену; у браузері `javascript:`-адреса — ще й XSS.
+  fix:
+    generic: "Дозволяйте лише відносні шляхи свого сайту (починаються з одного «/») чи адреси з білого списку."
+    example: |
+      Було:
+        res.redirect(req.query.next);
+      Стало:
+        const next = String(req.query.next || "/");
+        res.redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/");
+  rule:
+    language: javascript
+    engine: lexical
+    message: "Перенаправлення на адресу з запиту"
+    confidence: medium
+    taint: true
+    match:
+      - {pattern: '\bres\.redirect\s*\('}
+      - {pattern: '\b(?:window\.|document\.)?location(?:\.href)?\s*=(?!=)'}
+      - {pattern: '\blocation\.(?:assign|replace)\s*\('}
+
+SAST-JS-SSTI:
+  title: "Шаблон сторінки з даних користувача — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+  effort: low
+  cwe: [CWE-1336]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    Сам текст шаблону (EJS, Pug, Handlebars, Nunjucks) береться з запиту. Шаблонізатор виконує
+    вирази в ньому — користувач зможе виконати код на сервері.
+  technical: "Рядок {{line}}: `{{code}}`. render/compile/renderString отримують шаблон із даних запиту."
+  impact: Виконання коду на сервері.
+  fix:
+    generic: "Шаблон — лише з файлу чи константи; дані — змінними контексту."
+    example: |
+      Було:
+        res.send(ejs.render(req.body.template, data));
+      Стало:
+        res.render("page", { name: req.body.name });
+  rule:
+    language: javascript
+    engine: lexical
+    message: "Текст шаблону береться з запиту"
+    confidence: medium
+    taint: true
+    match:
+      - {pattern: '\b(?:ejs|pug|jade|Handlebars|handlebars|nunjucks|Mustache|mustache|doT|_)\.(?:render|compile|renderString|template)\s*\('}
+
+SAST-JS-DESERIALIZE:
+  title: "Небезпечна десеріалізація (node-serialize) — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+  effort: medium
+  cwe: [CWE-502]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    `node-serialize` під час розпакування виконує функції, записані в даних. Дані ззовні з такою
+    «функцією» запустять код на сервері.
+  technical: "Рядок {{line}}: `{{code}}`. unserialize() з node-serialize/funcster."
+  impact: Виконання коду на сервері.
+  fix:
+    generic: "Для даних ззовні — лише `JSON.parse` і перевірка схеми (zod, ajv)."
+    example: |
+      Було:
+        const obj = serialize.unserialize(req.cookies.profile);
+      Стало:
+        const obj = ProfileSchema.parse(JSON.parse(req.cookies.profile));
+  rule:
+    language: javascript
+    engine: lexical
+    message: "unserialize() з node-serialize"
+    confidence: high
+    match:
+      - {pattern: '\b(?:serialize\.)?unserialize\s*\(', arg: nonliteral, file_requires: 'node-serialize|funcster'}
+
+SAST-JS-WEAK-HASH:
+  title: "Пароль хешується MD5/SHA-1 — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N"
+  effort: medium
+  cwe: [CWE-916, CWE-327]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: "MD5 і SHA-1 рахуються дуже швидко — викрадені хеші паролів підбираються за години."
+  technical: "Рядок {{line}}: `{{code}}`. createHash('md5'|'sha1') у рядку, де йдеться про пароль."
+  impact: Швидкий підбір паролів після витоку бази.
+  fix:
+    generic: "bcrypt, argon2 чи `crypto.scrypt` з сіллю."
+    example: |
+      Було:
+        const h = crypto.createHash("md5").update(password).digest("hex");
+      Стало:
+        const h = await bcrypt.hash(password, 12);
+  rule:
+    language: javascript
+    engine: lexical
+    message: "MD5/SHA-1 для пароля"
+    confidence: medium
+    match:
+      - {pattern: 'createHash\s*\(\s*["''](?:md5|sha1)["'']', view: code, line_mentions: 'passw|pwd'}
+
+SAST-JS-WEAK-CIPHER:
+  title: "Шифрування в режимі ECB чи сталий IV — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N"
+  effort: medium
+  cwe: [CWE-327, CWE-329]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: >
+    Режим ECB показує структуру даних, а сталий вектор ініціалізації робить однакові повідомлення
+    однаковими й у шифрі. Застарілий `createCipher` до того ж виводить ключ без солі.
+  technical: "Рядок {{line}}: `{{code}}`. `-ecb`, `CryptoJS.mode.ECB`, `createCipher()` чи IV-константа в `createCipheriv()`."
+  impact: Послаблення шифрування, витік структури даних.
+  fix:
+    generic: "AES-256-GCM з випадковим IV (`crypto.randomBytes(12)`) для кожного повідомлення."
+    example: |
+      Було:
+        crypto.createCipheriv("aes-256-cbc", key, "0000000000000000");
+      Стало:
+        const iv = crypto.randomBytes(12);
+        const c = crypto.createCipheriv("aes-256-gcm", key, iv);   // iv і authTag — поруч із шифром
+  rule:
+    language: javascript
+    engine: lexical
+    message: "Режим ECB, застарілий createCipher чи сталий IV"
+    confidence: high
+    match:
+      - {pattern: 'createCipher(?:iv)?\s*\(\s*["''][\w-]{0,30}-ecb["'']', view: code}
+      - {pattern: '\bCryptoJS\.mode\.ECB\b'}
+      - {pattern: '\bcrypto\.createCipher\s*\('}
+      - {pattern: 'createCipheriv\s*\([^,\n]{1,80},[^,\n]{1,120},\s*(?:["''`]|Buffer\.from\(\s*["''`])'}
+
+SAST-JS-INSECURE-RANDOM:
+  title: "Math.random() для токена чи пароля — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:N"
+  effort: low
+  cwe: [CWE-338]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: "`Math.random()` передбачуваний — токени й коди з нього можна вгадати."
+  technical: "Рядок {{line}}: `{{code}}`. Math.random() у рядку з token/secret/password/otp/nonce/session."
+  impact: Підробка токенів скидання пароля, сесій, кодів підтвердження.
+  fix:
+    generic: "`crypto.randomBytes()`, `crypto.randomUUID()` чи `crypto.getRandomValues()`."
+    example: |
+      Було:
+        const token = Math.random().toString(36).slice(2);
+      Стало:
+        const token = crypto.randomBytes(32).toString("base64url");
+  rule:
+    language: javascript
+    engine: lexical
+    message: "Math.random() для секретного значення"
+    confidence: medium
+    match:
+      - {pattern: '\bMath\.random\s*\(', line_mentions: 'token|secret|passw|otp|nonce|salt|session|reset|api_?key|verif'}
+
+SAST-JS-TLS-VERIFY:
+  title: "Перевірку сертифіката TLS вимкнено — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:A/AC:H/PR:N/UI:N/S:U/C:H/I:L/A:N"
+  effort: low
+  cwe: [CWE-295]
+  owasp: ["A02:2021 Cryptographic Failures", "A07:2021 Identification and Authentication Failures"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: "Програма приймає будь-який сертифікат — трафік можна перехопити й змінити в тій самій мережі."
+  technical: "Рядок {{line}}: `{{code}}`. `rejectUnauthorized: false` чи `NODE_TLS_REJECT_UNAUTHORIZED=0`."
+  impact: Перехоплення й підміна трафіку (MITM).
+  fix:
+    generic: "Приберіть вимкнення перевірки; для власного CA — опція `ca: fs.readFileSync('ca.pem')`."
+    example: |
+      Було:
+        https.request({ host, rejectUnauthorized: false });
+      Стало:
+        https.request({ host, ca: fs.readFileSync("company-ca.pem") });
+  rule:
+    language: javascript
+    engine: lexical
+    message: "Перевірку сертифіката TLS вимкнено"
+    confidence: high
+    match:
+      - {pattern: '\brejectUnauthorized\s*:\s*false\b'}
+      - {pattern: 'NODE_TLS_REJECT_UNAUTHORIZED["'']?\]?\s*=\s*["'']?0', view: code}
+
+SAST-JS-CORS-ANY:
+  title: "CORS дозволяє будь-яке джерело — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-942]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: "Будь-який сайт може читати відповіді цього API. Для публічних даних це нормально, для даних користувача — ні."
+  technical: "Рядок {{line}}: `{{code}}`. `cors()` без налаштувань, `origin: '*'` чи заголовок `Access-Control-Allow-Origin: *`."
+  impact: Чужі сайти читають дані API (якщо вони залежать від cookie чи мережі користувача).
+  fix:
+    generic: "Перелічіть дозволені джерела: `cors({ origin: ['https://app.example.com'] })`."
+    example: |
+      Було:
+        app.use(cors());
+      Стало:
+        app.use(cors({ origin: ["https://app.example.com"], credentials: true }));
+  rule:
+    language: javascript
+    engine: lexical
+    message: "CORS відкрито для всіх джерел"
+    confidence: medium
+    match:
+      - {pattern: '(?<![\w$.])cors\s*\(\s*\)'}
+      - {pattern: '\borigin\s*:\s*["'']\*["'']', view: code}
+      - {pattern: 'Access-Control-Allow-Origin["'']\s*,\s*["'']\*["'']', view: code}
+
+SAST-JS-JWT-NOVERIFY:
+  title: "JWT без перевірки підпису — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+  effort: low
+  cwe: [CWE-347]
+  owasp: ["A07:2021 Identification and Authentication Failures"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: "Токен читається без перевірки підпису (чи дозволено `none`) — будь-хто напише собі токен адміністратора."
+  technical: "Рядок {{line}}: `{{code}}`. `jwt.decode()` без `jwt.verify()` у файлі чи `none` серед алгоритмів."
+  impact: Підробка токенів, вхід під будь-яким користувачем.
+  fix:
+    generic: "Використовуйте `jwt.verify(token, key, { algorithms: ['RS256'] })`; `decode` — лише для налагодження."
+    example: |
+      Було:
+        const user = jwt.decode(req.headers.authorization);
+      Стало:
+        const user = jwt.verify(token, PUBLIC_KEY, { algorithms: ["RS256"] });
+  rule:
+    language: javascript
+    engine: lexical
+    message: "JWT без перевірки підпису"
+    confidence: medium
+    match:
+      - {pattern: '\bjwt\.decode\s*\(', file_unless: '\bjwt\.verify\s*\('}
+      - {pattern: '\balgorithms\s*:\s*\[[^\]\n]{0,100}["'']none["'']', view: code}
+
+SAST-JS-HARDCODED-KEY:
+  title: "Секрет сесій чи токенів записано в коді — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:H/A:N"
+  effort: low
+  cwe: [CWE-798, CWE-321]
+  owasp: ["A07:2021 Identification and Authentication Failures"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: "Ключ, яким підписуються сесії чи JWT, лежить у коді — хто бачив код, той підробить сесію."
+  technical: "Рядок {{line}}: `{{code}}` (значення приховано). `secret:` у session()/cookieParser()/jwt.sign() — рядок-константа."
+  impact: Підробка сесій і токенів.
+  fix:
+    generic: "Беріть ключ зі змінної оточення чи менеджера секретів; старий вважайте скомпрометованим."
+    example: |
+      Було:
+        app.use(session({ secret: "…ключ у коді…" }));
+      Стало:
+        app.use(session({ secret: process.env.SESSION_SECRET }));
+  rule:
+    language: javascript
+    engine: lexical
+    message: "Ключ підпису — константа в коді"
+    confidence: medium
+    match:
+      - {pattern: '\b(?:session|cookieSession|expressSession)\s*\(\s*\{[^}]{0,400}?\bsecret\s*:\s*["''`]'}
+      - {pattern: '\bjwt\.sign\s*\([^,\n]{1,200},\s*["''`]'}
+      - {pattern: '\bcookieParser\s*\(\s*["''`]'}
+
+SAST-JS-COOKIE-FLAGS:
+  title: "Cookie без Secure/HttpOnly — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-614, CWE-1004]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: "Без `secure` cookie йде і по HTTP, без `httpOnly` її читає JavaScript (і XSS), без `sameSite` її надсилає чужий сайт."
+  technical: "Рядок {{line}}: `{{code}}`. res.cookie() без обох прапорців httpOnly і secure, чи `secure: false` у налаштуваннях cookie."
+  impact: Крадіжка сесії, CSRF.
+  fix:
+    generic: "`res.cookie(name, value, { httpOnly: true, secure: true, sameSite: 'lax' })`."
+    example: |
+      Було:
+        res.cookie("sid", sid);
+      Стало:
+        res.cookie("sid", sid, { httpOnly: true, secure: true, sameSite: "lax" });
+  rule:
+    language: javascript
+    engine: lexical
+    message: "Cookie без захисних прапорців"
+    confidence: medium
+    match:
+      - {pattern: '\bres\.cookie\s*\(', view: code, unless: '(?s)httpOnly\s*:\s*true.{0,300}secure\s*:\s*true|secure\s*:\s*true.{0,300}httpOnly\s*:\s*true'}
+      - {pattern: '\bcookie\s*:\s*\{[^}]{0,300}?\bsecure\s*:\s*false', view: code}
+
+SAST-JS-CSRF-DISABLED:
+  title: "Захист від CSRF вимкнено — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:L/A:N"
+  effort: low
+  cwe: [CWE-352]
+  owasp: ["A01:2021 Broken Access Control"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: "Без захисту від CSRF чужий сайт може надіслати форму від імені користувача, що увійшов."
+  technical: "Рядок {{line}}: `{{code}}`. `csrf: false` у налаштуваннях фреймворку."
+  impact: Дії від імені користувача без його відома.
+  fix:
+    generic: "Увімкніть CSRF-захист фреймворку; для API з токеном у заголовку переконайтесь, що немає входу через cookie."
+    example: |
+      Було:
+        csrf: false
+      Стало:
+        csrf: true   // і токен у кожній формі
+  rule:
+    language: javascript
+    engine: lexical
+    message: "CSRF-захист вимкнено"
+    confidence: low
+    match:
+      - {pattern: '\b(?:csrf|csrfProtection|xsrf)\s*:\s*false\b'}
+
+SAST-JS-XXE:
+  title: "Розбір XML із зовнішніми сутностями — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+  effort: low
+  cwe: [CWE-611]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: "Розбирач XML підставляє зовнішні сутності — підкинутий документ прочитає файли сервера."
+  technical: "Рядок {{line}}: `{{code}}`. libxmljs parseXml з `noent: true`."
+  impact: Читання файлів сервера, SSRF.
+  fix:
+    generic: "Приберіть `noent: true` (типово сутності не підставляються)."
+    example: |
+      Було:
+        libxmljs.parseXml(body, { noent: true });
+      Стало:
+        libxmljs.parseXml(body, { noent: false, nonet: true });
+  rule:
+    language: javascript
+    engine: lexical
+    message: "XML з підстановкою зовнішніх сутностей"
+    confidence: high
+    match:
+      - {pattern: '\bparseXml(?:String)?\s*\([^;]{0,300}?\bnoent\s*:\s*true', view: code}

@@ -28,6 +28,8 @@ PLATFORM_LABELS = {
     "revoke": "як відкликати",
     "history": "очистити історію git",
     "gitignore": ".gitignore",
+    # SAST і IaC (етап 6): «було → стало»
+    "example": "приклад: було → стало",
     "manager": "де зберігати секрети",
 }
 

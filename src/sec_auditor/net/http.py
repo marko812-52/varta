@@ -127,6 +127,7 @@ class GuardedHttpClient:
         # Два клієнти: з перевіркою сертифіката і без. Другий потрібен, щоб проаналізувати
         # заголовки сайту, навіть якщо сертифікат зламаний (про сертифікат звітує TLS-перевірка).
         self._verified = httpx.AsyncClient(verify=True, transport=transport, **common)  # type: ignore[arg-type]
+        # sec-auditor: ignore[SAST-PY-TLS-VERIFY] окремий клієнт для аналізу поганих сертифікатів цілі
         self._unverified = httpx.AsyncClient(verify=False, transport=transport, **common)  # type: ignore[arg-type]  # noqa: S501
 
     async def aclose(self) -> None:

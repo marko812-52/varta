@@ -41,6 +41,9 @@ class CodeSettings:
     freshness_online: bool  # дати релізів з deps.dev (лише зі згоди «depsdev»)
     history: bool  # читати історію git
     max_commits: int
+    sast: bool = True  # аналіз коду (етап 6)
+    iac: bool = True  # Dockerfile, compose, Kubernetes, Terraform, GitHub Actions, nginx/Apache
+    baseline: str | None = None  # шлях до baseline поза папкою (інакше — .sec-auditor-baseline.json у ній)
 
     def as_config(self) -> dict[str, Any]:
         return {
@@ -48,6 +51,9 @@ class CodeSettings:
             "freshness_online": self.freshness_online,
             "git_history": self.history,
             "max_commits": self.max_commits,
+            "sast": self.sast,
+            "iac": self.iac,
+            "baseline": "вказано" if self.baseline else "з папки, якщо є",
         }
 
 

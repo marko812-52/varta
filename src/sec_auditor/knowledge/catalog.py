@@ -67,6 +67,8 @@ class FindingTemplate(BaseModel):
     impact: str
     fix: dict[str, str]
     references: list[str] = Field(default_factory=list)
+    # Узяти поради з іншого шаблону (напр., nginx/apache з перевірки сайту); власні ключі fix — головніші.
+    fix_from: str | None = None
 
     @model_validator(mode="after")
     def _check(self) -> FindingTemplate:
@@ -102,6 +104,13 @@ class Catalog:
                 if code in templates:
                     raise ValueError(f"Код {code} визначено двічі")
                 templates[code] = FindingTemplate(code=code, **body)
+        for code, t in list(templates.items()):
+            if t.fix_from is None:
+                continue
+            source = templates.get(t.fix_from)
+            if source is None or source.fix_from is not None:
+                raise ValueError(f"{code}: fix_from вказує на {t.fix_from!r}, якого немає (чи це теж посилання)")
+            templates[code] = t.model_copy(update={"fix": {**source.fix, **t.fix}})
         return cls(templates)
 
     def get(self, code: str) -> FindingTemplate:
@@ -167,10 +176,15 @@ class Catalog:
 
 @lru_cache(maxsize=1)
 def builtin_catalog() -> Catalog:
-    """Вбудований каталог з пакета (`sec_auditor/knowledge/findings/*.yaml`)."""
-    folder = resources.files("sec_auditor.knowledge") / "findings"
+    """Вбудований каталог з пакета (`knowledge/findings/*.yaml` і `sast/rules/*.yaml`)."""
+    # Шаблони знахідок + правила SAST/IaC (у них ті самі поля шаблону, плюс `rule:`).
+    folders = [
+        resources.files("sec_auditor.knowledge") / "findings",
+        resources.files("sec_auditor.sast") / "rules",
+    ]
     texts = [
         entry.read_text(encoding="utf-8")
+        for folder in folders
         for entry in sorted(folder.iterdir(), key=lambda e: e.name)
         if entry.name.endswith(".yaml")
     ]

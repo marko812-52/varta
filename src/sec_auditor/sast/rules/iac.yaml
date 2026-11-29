@@ -1,0 +1,663 @@
+# Правила IaC: Dockerfile, docker-compose, Kubernetes, Terraform, GitHub Actions, nginx/Apache.
+#
+# Логіку перевірок написано в sast/iac.py (структура файлів різна, загальна мова умов тут
+# незручна); цей файл дає метадані й тексти. Правило без запису тут не спрацює — так плагін
+# етапу 8 може вимкнути чи перевизначити текст. `match: []` — умови в коді рушія.
+# Файли читаються лише безпечним YAML (без якорів) і власним розбором HCL без обчислень.
+# `fix_from` — взяти поради для nginx/Apache з наявного шаблону перевірки сайту.
+
+# ---------- Dockerfile ----------
+
+IAC-DOCKER-ROOT:
+  title: "Dockerfile: контейнер працює від root — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:U/C:L/I:L/A:L"
+  effort: low
+  cwe: [CWE-250]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "Контейнер з {{file}} запускається від root ({{detail}})."
+  simple: >
+    Якщо програму в контейнері зламають, нападник одразу матиме права root у контейнері — йому
+    значно легше вибратися на сам сервер чи зіпсувати змонтовані теки.
+  technical: "Рядок {{line}}: `{{code}}`. {{detail}} в останньому етапі збирання."
+  impact: Більша шкода після зламу програми, простіший вихід із контейнера.
+  fix:
+    generic: "Створіть звичайного користувача й перемкніться на нього в кінці Dockerfile."
+    example: |
+      Було:
+        FROM python:3.12-slim
+        CMD ["python", "app.py"]
+      Стало:
+        FROM python:3.12-slim
+        RUN useradd --create-home app
+        USER app
+        CMD ["python", "app.py"]
+  rule: {language: dockerfile, engine: iac, message: "Контейнер працює від root", confidence: high}
+
+IAC-DOCKER-LATEST:
+  title: "Dockerfile: образ без зафіксованої версії — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-1357]
+  owasp: ["A06:2021 Vulnerable and Outdated Components", "A08:2021 Software and Data Integrity Failures"]
+  summary: "Базовий образ `{{detail}}` у {{file}} без версії чи з `latest`."
+  simple: "`latest` щоразу може бути іншим образом — збирання непередбачуване, а підмінений образ потрапить непомітно."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Непередбачувані збирання, ризик підміни образу.
+  fix:
+    generic: "Вкажіть конкретну версію, а краще — ще й дайджест `@sha256:…`."
+    example: |
+      Було:
+        FROM node:latest
+      Стало:
+        FROM node:22.11-alpine@sha256:<дайджест з docker buildx imagetools inspect>
+  rule: {language: dockerfile, engine: iac, message: "Образ без версії", confidence: high}
+
+IAC-DOCKER-ADD-URL:
+  title: "Dockerfile: ADD завантажує файл з інтернету — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-494]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  summary: "ADD з адресою в {{file}}:{{line}}: файл береться з мережі без перевірки."
+  simple: "ADD з посиланням кладе в образ те, що віддав сервер у момент збирання, — без перевірки цілісності."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Підміна файлу під час збирання.
+  fix:
+    generic: "Завантажуйте через RUN з перевіркою контрольної суми, або ADD --checksum=sha256:…"
+    example: |
+      Було:
+        ADD https://example.com/tool.tar.gz /opt/
+      Стало:
+        ADD --checksum=sha256:<хеш> https://example.com/tool.tar.gz /opt/
+  rule: {language: dockerfile, engine: iac, message: "ADD з URL", confidence: high}
+
+IAC-DOCKER-CURL-SH:
+  title: "Dockerfile: скрипт з мережі виконується напряму (curl | sh) — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:H/A:N"
+  effort: low
+  cwe: [CWE-494]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  summary: "У {{file}}:{{line}} скрипт з інтернету одразу передається оболонці."
+  simple: "Що сервер віддасть — те й виконається під час збирання з правами root. Підміна чи злам сайту = злам образу."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Виконання чужого коду під час збирання.
+  fix:
+    generic: "Завантажте файл, перевірте контрольну суму (чи підпис), лише потім запускайте."
+    example: |
+      Було:
+        RUN curl -fsSL https://example.com/install.sh | sh
+      Стало:
+        RUN curl -fsSLo install.sh https://example.com/install.sh \
+         && echo "<sha256>  install.sh" | sha256sum -c - && sh install.sh
+  rule: {language: dockerfile, engine: iac, message: "curl | sh", confidence: high}
+
+IAC-DOCKER-SECRET-ENV:
+  title: "Dockerfile: секрет у ENV/ARG — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:U/C:H/I:N/A:N"
+  effort: low
+  cwe: [CWE-798, CWE-538]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "Змінна `{{detail}}` у {{file}}:{{line}} схожа на секрет зі значенням."
+  simple: "ENV і ARG зберігаються в шарах і історії образу — хто має образ, той прочитає `docker history`."
+  technical: "Рядок {{line}}: `{{code}}` (значення приховано)."
+  impact: Витік ключів разом з образом.
+  fix:
+    generic: "Секрети під час збирання — `RUN --mount=type=secret`, під час роботи — змінні оточення чи сховище секретів."
+    example: |
+      Було:
+        ENV API_TOKEN=…значення…
+      Стало:
+        RUN --mount=type=secret,id=api_token  API_TOKEN=$(cat /run/secrets/api_token) ./setup.sh
+  rule: {language: dockerfile, engine: iac, message: "Секрет у ENV/ARG", confidence: medium}
+
+IAC-DOCKER-SSH:
+  title: "Dockerfile: відкрито порт SSH (22) — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-1327]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "{{file}}:{{line}} відкриває порт 22 — схоже, в контейнері працює SSH."
+  simple: "SSH у контейнері — ще одні двері для входу, які треба оновлювати й захищати. Зазвичай досить `docker exec`."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Додаткова поверхня атаки.
+  fix:
+    generic: "Приберіть SSH-сервер з образу; для налагодження — `docker exec` / `kubectl exec`."
+    example: |
+      Було:
+        EXPOSE 22 8080
+      Стало:
+        EXPOSE 8080
+  rule: {language: dockerfile, engine: iac, message: "EXPOSE 22", confidence: medium}
+
+IAC-DOCKER-NO-HEALTHCHECK:
+  title: "Dockerfile: немає HEALTHCHECK — {{file}}"
+  category: code
+  severity: info
+  effort: low
+  cwe: [CWE-1059]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "У {{file}} немає HEALTHCHECK."
+  simple: "Без перевірки стану завислий контейнер вважається робочим. Це гігієна, не вразливість (у Kubernetes замість цього — probes)."
+  technical: "Етап, що починається в рядку {{line}}, не має HEALTHCHECK."
+  impact: Довше простоювання при збоях.
+  fix:
+    generic: "Додайте HEALTHCHECK (або liveness/readiness probes у Kubernetes)."
+    example: |
+      Було:
+        CMD ["node", "server.js"]
+      Стало:
+        HEALTHCHECK --interval=30s CMD wget -qO- http://localhost:8080/health || exit 1
+        CMD ["node", "server.js"]
+  rule: {language: dockerfile, engine: iac, message: "Немає HEALTHCHECK", confidence: high}
+
+# ---------- docker-compose ----------
+
+IAC-COMPOSE-PRIVILEGED:
+  title: "compose: сервіс {{detail}} у привілейованому режимі — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:C/C:H/I:H/A:H"
+  effort: low
+  cwe: [CWE-250]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "Сервіс `{{detail}}` у {{file}} має `privileged: true`."
+  simple: "Привілейований контейнер майже не відрізняється від root на самому сервері: злам програми — злам машини."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Повний контроль над хостом після зламу контейнера.
+  fix:
+    generic: "Приберіть privileged; якщо потрібна окрема можливість — `cap_add` лише з нею."
+    example: |
+      Було:
+        privileged: true
+      Стало:
+        cap_add: ["NET_ADMIN"]   # лише якщо справді потрібно
+  rule: {language: compose, engine: iac, message: "privileged: true", confidence: high}
+
+IAC-COMPOSE-HOST-NETWORK:
+  title: "compose: сервіс {{detail}} у мережі хоста — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-653]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "Сервіс `{{detail}}` у {{file}} використовує `network_mode: host`."
+  simple: "Контейнер бачить усі мережеві інтерфейси сервера й слухає порти прямо на ньому — без ізоляції."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Немає мережевої ізоляції, доступ до локальних сервісів хоста.
+  fix:
+    generic: "Звичайна мережа compose і `ports:` лише для потрібних портів."
+    example: |
+      Було:
+        network_mode: host
+      Стало:
+        ports: ["127.0.0.1:8080:8080"]
+  rule: {language: compose, engine: iac, message: "network_mode: host", confidence: high}
+
+IAC-COMPOSE-DOCKER-SOCK:
+  title: "compose: у сервіс {{detail}} змонтовано docker.sock — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:C/C:H/I:H/A:H"
+  effort: medium
+  cwe: [CWE-250]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "Сервіс `{{detail}}` у {{file}} має доступ до /var/run/docker.sock."
+  simple: "Хто керує docker.sock, той запустить на сервері будь-який контейнер з правами root — це те саме, що root на хості."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Повний контроль над хостом.
+  fix:
+    generic: "Не монтуйте сокет; якщо потрібно — проксі з обмеженим API (docker-socket-proxy) і лише читання."
+    example: |
+      Було:
+        volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+      Стало:
+        # сокет не монтується; моніторинг — через docker-socket-proxy з CONTAINERS=1, POST=0
+  rule: {language: compose, engine: iac, message: "Змонтовано docker.sock", confidence: high}
+
+IAC-COMPOSE-DB-EXPOSED:
+  title: "compose: порт бази даних відкрито на всі інтерфейси — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+  effort: low
+  cwe: [CWE-668]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "У {{file}} порт {{detail}} опубліковано на 0.0.0.0."
+  simple: "Порт бази даних слухає на всіх адресах сервера — до неї можна дістатися з інтернету й підбирати пароль."
+  technical: "Рядок {{line}}: `{{code}}`. Порт без `127.0.0.1:` попереду відкривається на всіх інтерфейсах (і Docker обходить ufw)."
+  impact: Доступ до бази ззовні.
+  fix:
+    generic: "Приберіть `ports:` для бази (сервіси бачать її у внутрішній мережі) чи прив'яжіть до 127.0.0.1."
+    example: |
+      Було:
+        ports: ["5432:5432"]
+      Стало:
+        ports: ["127.0.0.1:5432:5432"]   # або без ports зовсім
+  rule: {language: compose, engine: iac, message: "Порт БД на 0.0.0.0", confidence: medium}
+
+IAC-COMPOSE-SECRET-ENV:
+  title: "compose: секрет записано в environment — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:U/C:H/I:N/A:N"
+  effort: low
+  cwe: [CWE-798]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "Змінна `{{detail}}` у {{file}}:{{line}} має значення прямо у файлі."
+  simple: "Пароль, записаний у compose-файлі, потрапляє в git і до кожного, хто бачить репозиторій."
+  technical: "Рядок {{line}}: `{{code}}` (значення приховано)."
+  impact: Витік паролів і ключів.
+  fix:
+    generic: "Підставляйте з `.env` (поза git) через `${VAR}` або `secrets:` compose."
+    example: |
+      Було:
+        POSTGRES_PASSWORD: …значення…
+      Стало:
+        POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+  rule: {language: compose, engine: iac, message: "Секрет у environment", confidence: medium}
+
+# ---------- Kubernetes ----------
+
+IAC-K8S-PRIVILEGED:
+  title: "Kubernetes: привілейований контейнер {{detail}} — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:C/C:H/I:H/A:H"
+  effort: low
+  cwe: [CWE-250]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "Контейнер `{{detail}}` у {{file}} має `privileged: true`."
+  simple: "Привілейований контейнер має доступ до вузла кластера — злам програми стає зламом вузла."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Контроль над вузлом кластера.
+  fix:
+    generic: "`privileged: false`; потрібні можливості — через `capabilities.add` по одній."
+    example: |
+      Було:
+        securityContext: {privileged: true}
+      Стало:
+        securityContext: {privileged: false, allowPrivilegeEscalation: false, capabilities: {drop: ["ALL"]}}
+  rule: {language: kubernetes, engine: iac, message: "privileged: true", confidence: high}
+
+IAC-K8S-RUN-AS-ROOT:
+  title: "Kubernetes: контейнер {{detail}} може працювати від root — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:U/C:L/I:L/A:L"
+  effort: low
+  cwe: [CWE-250]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "Для контейнера `{{detail}}` у {{file}} не заборонено root (`runAsNonRoot`) чи задано `runAsUser: 0`."
+  simple: "Без `runAsNonRoot: true` контейнер запуститься від root, якщо так зібрано образ."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Більша шкода після зламу.
+  fix:
+    generic: "`runAsNonRoot: true` і `runAsUser` > 0 на рівні pod чи контейнера."
+    example: |
+      Було:
+        securityContext: {}
+      Стало:
+        securityContext: {runAsNonRoot: true, runAsUser: 10001}
+  rule: {language: kubernetes, engine: iac, message: "Root не заборонено", confidence: medium}
+
+IAC-K8S-PRIV-ESC:
+  title: "Kubernetes: дозволено підвищення привілеїв у {{detail}} — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-269]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "Для контейнера `{{detail}}` у {{file}} не задано `allowPrivilegeEscalation: false`."
+  simple: "Процес у контейнері може отримати більше прав, ніж мав (через setuid-програми). Типово це дозволено — треба вимкнути явно."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Підвищення прав усередині контейнера.
+  fix:
+    generic: "`allowPrivilegeEscalation: false` у securityContext кожного контейнера."
+    example: |
+      Було:
+        securityContext: {runAsNonRoot: true}
+      Стало:
+        securityContext: {runAsNonRoot: true, allowPrivilegeEscalation: false}
+  rule: {language: kubernetes, engine: iac, message: "allowPrivilegeEscalation не вимкнено", confidence: high}
+
+IAC-K8S-HOST-ACCESS:
+  title: "Kubernetes: доступ до вузла ({{detail}}) — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:C/C:H/I:H/A:N"
+  effort: medium
+  cwe: [CWE-653]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "У {{file}} pod використовує {{detail}}."
+  simple: "hostPath, hostNetwork, hostPID чи hostIPC дають pod доступ до файлів, мережі чи процесів самого вузла — ізоляції немає."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Читання даних вузла, вихід за межі контейнера.
+  fix:
+    generic: "Приберіть host*-доступ; для даних — PersistentVolume, для мережі — Service."
+    example: |
+      Було:
+        hostNetwork: true
+        volumes: [{name: data, hostPath: {path: /}}]
+      Стало:
+        volumes: [{name: data, persistentVolumeClaim: {claimName: data}}]
+  rule: {language: kubernetes, engine: iac, message: "Доступ до вузла", confidence: high}
+
+IAC-K8S-CAPABILITIES:
+  title: "Kubernetes: додаткові можливості ядра ({{detail}}) — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-250]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "У {{file}} контейнеру додано можливості: {{detail}}."
+  simple: "Можливості на кшталт SYS_ADMIN чи NET_RAW дають частину прав root — їх варто додавати лише свідомо."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Більше прав у контейнері після зламу.
+  fix:
+    generic: "`capabilities: {drop: ['ALL']}` і додавати лише ту, без якої програма не працює."
+    example: |
+      Було:
+        capabilities: {add: ["SYS_ADMIN", "NET_RAW"]}
+      Стало:
+        capabilities: {drop: ["ALL"]}
+  rule: {language: kubernetes, engine: iac, message: "Додаткові capabilities", confidence: high}
+
+IAC-K8S-NO-LIMITS:
+  title: "Kubernetes: контейнер {{detail}} без обмежень ресурсів — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-770]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "Для контейнера `{{detail}}` у {{file}} не задано `resources.limits` (cpu/memory)."
+  simple: "Без обмежень один контейнер (через помилку чи атаку) може забрати всю пам'ять і процесор вузла."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Відмова в обслуговуванні сусідніх сервісів.
+  fix:
+    generic: "Задайте requests і limits для cpu та memory."
+    example: |
+      Було:
+        image: app:1.4
+      Стало:
+        image: app:1.4
+        resources: {requests: {cpu: 100m, memory: 128Mi}, limits: {cpu: 500m, memory: 256Mi}}
+  rule: {language: kubernetes, engine: iac, message: "Немає limits", confidence: high}
+
+IAC-K8S-LATEST:
+  title: "Kubernetes: образ без версії ({{detail}}) — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-1357]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  summary: "Образ `{{detail}}` у {{file}} без версії чи з `latest`."
+  simple: "Кожен перезапуск pod може взяти інший образ — збої й підміна непомітні."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Непередбачувані розгортання.
+  fix:
+    generic: "Конкретна версія, а краще дайджест `@sha256:…`."
+    example: |
+      Було:
+        image: nginx:latest
+      Стало:
+        image: nginx:1.27.2@sha256:<дайджест>
+  rule: {language: kubernetes, engine: iac, message: "Образ latest", confidence: high}
+
+# ---------- Terraform ----------
+
+IAC-TF-OPEN-ADMIN-PORT:
+  title: "Terraform: адмін-порт відкрито для всього інтернету ({{detail}}) — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:L"
+  effort: low
+  cwe: [CWE-284]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "У {{file}} правило {{detail}} відкриває SSH/RDP для 0.0.0.0/0."
+  simple: "Порт входу (22 чи 3389) відкритий усьому інтернету — боти почнуть підбирати пароль за хвилини."
+  technical: "Рядок {{line}}: `{{code}}`. Джерело 0.0.0.0/0 чи ::/0 для порту 22/3389 (чи діапазону з ним)."
+  impact: Підбір паролів, експлуатація вразливостей SSH/RDP.
+  fix:
+    generic: "Дозвольте лише свої адреси, VPN чи бастіон; краще — SSM Session Manager / IAP без відкритих портів."
+    example: |
+      Було:
+        cidr_blocks = ["0.0.0.0/0"]
+      Стало:
+        cidr_blocks = [var.office_cidr]
+  rule: {language: terraform, engine: iac, message: "22/3389 з 0.0.0.0/0", confidence: high}
+
+IAC-TF-PUBLIC-STORAGE:
+  title: "Terraform: публічне сховище ({{detail}}) — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"
+  effort: low
+  cwe: [CWE-732]
+  owasp: ["A01:2021 Broken Access Control"]
+  summary: "У {{file}} сховище стає публічним: {{detail}}."
+  simple: "Файли в цьому сховищі зможе прочитати будь-хто в інтернеті. Так стаються великі витоки баз і резервних копій."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Витік даних зі сховища.
+  fix:
+    generic: "Приватний доступ, увімкнений block public access; для сайтів — CDN з власним доступом (OAC)."
+    example: |
+      Було:
+        acl = "public-read"
+      Стало:
+        # acl не задано; aws_s3_bucket_public_access_block з усіма чотирма = true
+  rule: {language: terraform, engine: iac, message: "Публічне сховище", confidence: high}
+
+IAC-TF-UNENCRYPTED-DISK:
+  title: "Terraform: диск чи база без шифрування ({{detail}}) — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: medium
+  cwe: [CWE-311]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  summary: "Ресурс `{{detail}}` у {{file}} не має явного `encrypted = true`."
+  simple: "Без шифрування дані на диску читаються зі знімка чи резервної копії, якщо вони потраплять не туди."
+  technical: "Рядок {{line}}: `{{code}}`. Примітка: якщо в обліковому записі ввімкнено шифрування за замовчуванням, ризик менший — це з файлу не видно."
+  impact: Витік даних зі знімків і копій.
+  fix:
+    generic: "`encrypted = true` (EBS), `storage_encrypted = true` (RDS), за потреби — свій ключ KMS."
+    example: |
+      Було:
+        resource "aws_ebs_volume" "data" { size = 50 }
+      Стало:
+        resource "aws_ebs_volume" "data" { size = 50  encrypted = true }
+  rule: {language: terraform, engine: iac, message: "Немає шифрування диска", confidence: medium}
+
+IAC-TF-IAM-WILDCARD:
+  title: "Terraform: політика IAM дозволяє все («*») — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:U/C:H/I:H/A:H"
+  effort: medium
+  cwe: [CWE-269]
+  owasp: ["A01:2021 Broken Access Control"]
+  summary: "Політика `{{detail}}` у {{file}} має `Action: \"*\"` з `Effect: Allow`."
+  simple: "Ключ чи сервіс з такою політикою може робити в хмарі абсолютно все. Витік ключа = втрата всього облікового запису."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Повний контроль над хмарним обліковим записом.
+  fix:
+    generic: "Перелічіть лише потрібні дії й ресурси (принцип найменших привілеїв); IAM Access Analyzer підкаже їх."
+    example: |
+      Було:
+        actions = ["*"]
+      Стало:
+        actions   = ["s3:GetObject", "s3:PutObject"]
+        resources = ["arn:aws:s3:::my-bucket/*"]
+  rule: {language: terraform, engine: iac, message: "IAM Action *", confidence: high}
+
+# ---------- GitHub Actions ----------
+
+IAC-GHA-PRT-CHECKOUT:
+  title: "GitHub Actions: pull_request_target запускає код із PR — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+  effort: medium
+  cwe: [CWE-829]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  summary: "Робота `{{detail}}` у {{file}} під pull_request_target забирає код PR."
+  simple: >
+    pull_request_target працює з секретами й правами на запис вашого репозиторію. Якщо в ньому
+    забрати й зібрати код із чужого PR, автор PR виконає свій код із вашими секретами.
+  technical: "Рядок {{line}}: `{{code}}`. actions/checkout з ref, що вказує на head PR."
+  impact: Крадіжка секретів, запис у репозиторій.
+  fix:
+    generic: "Для коду з PR — подія pull_request (без секретів); якщо потрібен pull_request_target — не забирайте код PR чи не запускайте його."
+    example: |
+      Було:
+        on: pull_request_target
+        - uses: actions/checkout@<sha>
+          with: {ref: "${{ github.event.pull_request.head.sha }}"}
+      Стало:
+        on: pull_request
+        - uses: actions/checkout@<sha>
+  rule: {language: github-actions, engine: iac, message: "pull_request_target + checkout PR", confidence: high}
+
+IAC-GHA-INJECTION:
+  title: "GitHub Actions: дані з події вставляються в скрипт — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+  effort: low
+  cwe: [CWE-78, CWE-94]
+  owasp: ["A03:2021 Injection"]
+  summary: "У {{file}}:{{line}} `{{detail}}` підставляється прямо в run."
+  simple: >
+    Назву PR, текст issue чи гілку пише будь-хто. GitHub вставляє `${{ … }}` у скрипт до запуску,
+    тож назва `"; curl … | sh #` виконається як команда — з токеном робочого процесу.
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Виконання команд у робочому процесі, крадіжка токена й секретів.
+  fix:
+    generic: "Передайте значення через `env:` і використовуйте як змінну оболонки в лапках."
+    example: |
+      Було:
+        run: echo "${{ github.event.pull_request.title }}"
+      Стало:
+        env: {TITLE: "${{ github.event.pull_request.title }}"}
+        run: echo "$TITLE"
+  rule: {language: github-actions, engine: iac, message: "Ін'єкція ${{ github.event.* }}", confidence: high}
+
+IAC-GHA-UNPINNED:
+  title: "GitHub Actions: дія не закріплена за SHA ({{detail}}) — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-829]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  summary: "`{{detail}}` у {{file}} вказано тегом чи гілкою, а не повним SHA коміту."
+  simple: "Тег можна перенести на інший код. Якщо репозиторій дії зламають, ваш процес виконає підмінений код із вашими секретами."
+  technical: "Рядок {{line}}: `{{code}}`. Дії від GitHub (`actions/*`, `github/*`) теж рахуються — так радить сам GitHub."
+  impact: Атака через ланцюг постачання (як tj-actions/changed-files у 2025 р.).
+  fix:
+    generic: "Закріпіть повний 40-символьний SHA і залиште тег коментарем; оновлення — через Dependabot."
+    example: |
+      Було:
+        - uses: actions/checkout@v4
+      Стало:
+        - uses: actions/checkout@<повний SHA коміту v4>  # v4
+  rule: {language: github-actions, engine: iac, message: "Дія без SHA", confidence: high}
+
+IAC-GHA-WRITE-ALL:
+  title: "GitHub Actions: права write-all ({{detail}}) — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-250]
+  owasp: ["A01:2021 Broken Access Control"]
+  summary: "У {{file}} для {{detail}} задано `permissions: write-all`."
+  simple: "Токен процесу зможе змінювати все в репозиторії. Якщо крок зламають — шкода максимальна."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Запис у репозиторій, релізи, пакети від імені процесу.
+  fix:
+    generic: "`permissions: {contents: read}` на рівні процесу, а потрібні права на запис — у конкретній роботі."
+    example: |
+      Було:
+        permissions: write-all
+      Стало:
+        permissions: {contents: read}
+  rule: {language: github-actions, engine: iac, message: "write-all", confidence: high}
+
+# ---------- nginx / Apache (поради — з шаблонів перевірки сайту) ----------
+
+IAC-WEBSRV-VERSION:
+  title: "Конфігурація вебсервера показує версію — {{file}}:{{line}}"
+  category: code
+  severity: info
+  effort: low
+  cwe: [CWE-200]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "У {{file}}:{{line}} увімкнено показ версії ({{detail}})."
+  simple: "Сервер повідомлятиме свою версію — нападнику легше підібрати відомі вразливості."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Полегшена розвідка.
+  fix_from: WEB-HDR-VERSION-DISCLOSURE
+  fix:
+    generic: "Приховайте версію сервера."
+    example: |
+      Було:
+        server_tokens on;
+      Стало:
+        server_tokens off;
+  rule: {language: nginx, engine: iac, message: "Показ версії", confidence: high}
+
+IAC-WEBSRV-LISTING:
+  title: "Конфігурація вебсервера дозволяє перелік файлів — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-548]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "У {{file}}:{{line}} увімкнено перелік файлів у теці ({{detail}})."
+  simple: "Будь-хто побачить список файлів у теці — серед них можуть бути копії, логи, ключі."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Витік файлів, що не мали бути публічними.
+  fix_from: WEB-DIR-LISTING
+  fix:
+    generic: "Вимкніть автоматичний перелік файлів."
+    example: |
+      Було:
+        autoindex on;
+      Стало:
+        autoindex off;
+  rule: {language: nginx, engine: iac, message: "Перелік файлів", confidence: high}
+
+IAC-WEBSRV-OLD-TLS:
+  title: "Конфігурація вебсервера дозволяє застарілий TLS — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-327]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  summary: "У {{file}}:{{line}} дозволено застарілі протоколи: {{detail}}."
+  simple: "SSLv3, TLS 1.0 і 1.1 мають відомі слабкості, браузери їх уже не підтримують."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Послаблення шифрування з'єднань.
+  fix_from: TLS-LEGACY-PROTOCOL
+  fix:
+    generic: "Залиште лише TLS 1.2 і 1.3."
+    example: |
+      Було:
+        ssl_protocols TLSv1 TLSv1.1 TLSv1.2;
+      Стало:
+        ssl_protocols TLSv1.2 TLSv1.3;
+  rule: {language: nginx, engine: iac, message: "Застарілий TLS", confidence: high}
+
+IAC-WEBSRV-NO-HSTS:
+  title: "Конфігурація HTTPS без HSTS — {{file}}:{{line}}"
+  category: code
+  severity: info
+  effort: low
+  cwe: [CWE-319]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "У {{file}} є HTTPS (рядок {{line}}), але немає заголовка Strict-Transport-Security."
+  simple: "Без HSTS перший запит браузера може піти по HTTP, і його перехоплять. Заголовок може додаватися деінде (CDN, include) — перевірте."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Можливе пониження до HTTP.
+  fix_from: WEB-HDR-HSTS-MISSING
+  fix:
+    generic: "Додайте заголовок Strict-Transport-Security."
+    example: |
+      Було:
+        listen 443 ssl;
+      Стало:
+        listen 443 ssl;
+        add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+  rule: {language: nginx, engine: iac, message: "Немає HSTS", confidence: low}

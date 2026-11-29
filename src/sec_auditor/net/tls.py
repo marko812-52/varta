@@ -80,7 +80,7 @@ def _make_context(
 ) -> ssl.SSLContext:
     if trust is TrustStore.NONE:
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        ctx.check_hostname = False
+        ctx.check_hostname = False  # sec-auditor: ignore[SAST-PY-TLS-VERIFY] сканер TLS навмисно приймає будь-який сертифікат, щоб його оцінити
         ctx.verify_mode = ssl.CERT_NONE
     elif trust is TrustStore.SYSTEM:
         ctx = ssl.create_default_context()

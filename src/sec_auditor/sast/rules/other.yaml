@@ -1,0 +1,495 @@
+# Базові правила SAST для PHP, Java/Kotlin, Go і C# (рушій lexical).
+#
+# «Базово» — чесна позначка: тут лише кілька найочевидніших шаблонів на мову, без розбору коду
+# й без розуміння фреймворків. Пропуски тут очікувані, впевненість — низька чи середня.
+# У звіті такі знахідки мають примітку {{basic_note}}.
+
+# ---------- PHP ----------
+
+SAST-PHP-SQL:
+  title: "PHP: SQL-запит зібрано з рядків — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+  effort: low
+  cwe: [CWE-89]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}{{basic_note}}"
+  simple: "Запит до бази склеюється з даних — дописавши свій SQL, можна читати чи змінювати чужі дані."
+  technical: "Рядок {{line}}: `{{code}}`. mysqli_query/->query/pg_query з конкатенацією чи змінною в рядку."
+  impact: SQL-ін'єкція.
+  fix:
+    generic: "PDO чи mysqli з підготовленими запитами (`prepare` + параметри)."
+    example: |
+      Було:
+        $db->query("SELECT * FROM users WHERE id = " . $_GET['id']);
+      Стало:
+        $st = $db->prepare("SELECT * FROM users WHERE id = ?");
+        $st->execute([$_GET['id']]);
+  rule:
+    language: php
+    engine: lexical
+    message: "SQL з конкатенації чи змінної в рядку"
+    confidence: medium
+    match:
+      - {pattern: '\b(?:mysqli_query|mysql_query|pg_query)\s*\(|->(?:query|exec)\s*\(', view: code, arg: dynamic_or_tainted, sql: true}
+
+SAST-PHP-CMD:
+  title: "PHP: команда ОС з даних — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+  effort: low
+  cwe: [CWE-78]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}{{basic_note}}"
+  simple: "Сервер запускає команду, складену з даних — можна дописати свою команду."
+  technical: "Рядок {{line}}: `{{code}}`. system/exec/shell_exec/passthru/popen/proc_open з виразом, що не є константою."
+  impact: Виконання команд на сервері.
+  fix:
+    generic: "Уникайте оболонки; якщо без неї ніяк — `escapeshellarg()` для кожного аргументу."
+    example: |
+      Було:
+        system("ping " . $_GET['host']);
+      Стало:
+        system("ping -c 1 " . escapeshellarg($host));   // і перевірка формату $host
+  rule:
+    language: php
+    engine: lexical
+    message: "Команда оболонки з виразу, що не є константою"
+    confidence: medium
+    match:
+      - {pattern: '(?<![\w$>:])(?:system|exec|shell_exec|passthru|popen|proc_open)\s*\(', arg: dynamic_or_tainted, unless: 'escapeshellarg\('}
+
+SAST-PHP-EVAL:
+  title: "PHP: eval/include з даних — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+  effort: low
+  cwe: [CWE-95, CWE-98]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}{{basic_note}}"
+  simple: "eval чи include отримують дані з запиту — сервер виконає чужий PHP-код чи файл."
+  technical: "Рядок {{line}}: `{{code}}`. eval/assert(рядок)/include/require з виразом, що залежить від запиту."
+  impact: Виконання коду на сервері, читання файлів.
+  fix:
+    generic: "Приберіть eval; для include — білий список назв сторінок."
+    example: |
+      Було:
+        include $_GET['page'] . ".php";
+      Стало:
+        $pages = ["home" => "home.php", "about" => "about.php"];
+        include $pages[$_GET['page']] ?? "home.php";
+  rule:
+    language: php
+    engine: lexical
+    message: "eval/include з даних запиту"
+    confidence: medium
+    match:
+      - {pattern: '(?<![\w$>:])eval\s*\(', arg: nonliteral}
+      - {pattern: '\b(?:include|include_once|require|require_once)\b\s*\(?', arg: tainted}
+
+SAST-PHP-DESERIALIZE:
+  title: "PHP: unserialize() даних користувача — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+  effort: medium
+  cwe: [CWE-502]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}{{basic_note}}"
+  simple: "unserialize() даних ззовні створює довільні об'єкти — це відомий шлях до виконання коду."
+  technical: "Рядок {{line}}: `{{code}}`. unserialize() з даних запиту без `allowed_classes => false`."
+  impact: Виконання коду через «ланцюжки гаджетів».
+  fix:
+    generic: "`json_decode()`; якщо unserialize потрібен — `['allowed_classes' => false]`."
+    example: |
+      Було:
+        $data = unserialize($_COOKIE['prefs']);
+      Стало:
+        $data = json_decode($_COOKIE['prefs'], true);
+  rule:
+    language: php
+    engine: lexical
+    message: "unserialize() з даних запиту"
+    confidence: medium
+    match:
+      - {pattern: '\bunserialize\s*\(', arg: tainted, unless: 'allowed_classes'}
+
+SAST-PHP-WEAK-HASH:
+  title: "PHP: пароль хешується md5/sha1 — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N"
+  effort: medium
+  cwe: [CWE-916]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  summary: "{{message}} у {{file}}:{{line}}.{{basic_note}}"
+  simple: "md5/sha1 для паролів підбираються дуже швидко після витоку бази."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Швидкий підбір паролів.
+  fix:
+    generic: "`password_hash($p, PASSWORD_DEFAULT)` і `password_verify()`."
+    example: |
+      Було:
+        $h = md5($password);
+      Стало:
+        $h = password_hash($password, PASSWORD_DEFAULT);
+  rule:
+    language: php
+    engine: lexical
+    message: "md5/sha1 для пароля"
+    confidence: medium
+    match:
+      - {pattern: '\b(?:md5|sha1)\s*\(', line_mentions: 'passw|pwd'}
+
+# ---------- Java / Kotlin ----------
+
+SAST-JAVA-SQL:
+  title: "Java: SQL-запит зібрано з рядків — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+  effort: low
+  cwe: [CWE-89]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}{{basic_note}}"
+  simple: "SQL-запит склеюється з даних — це класична SQL-ін'єкція."
+  technical: "Рядок {{line}}: `{{code}}`. executeQuery/executeUpdate/execute/createQuery/createNativeQuery з `+` чи String.format."
+  impact: SQL-ін'єкція.
+  fix:
+    generic: "PreparedStatement з `?`, у JPA — параметри `:name`."
+    example: |
+      Було:
+        st.executeQuery("SELECT * FROM users WHERE id = " + id);
+      Стало:
+        PreparedStatement ps = conn.prepareStatement("SELECT * FROM users WHERE id = ?");
+        ps.setLong(1, id);
+  rule:
+    language: java
+    engine: lexical
+    message: "SQL з конкатенації"
+    confidence: medium
+    match:
+      - {pattern: '\.(?:executeQuery|executeUpdate|execute|addBatch|createQuery|createNativeQuery|prepareStatement)\s*\(', view: code, arg: dynamic, sql: true}
+
+SAST-JAVA-CMD:
+  title: "Java: команда ОС з даних — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+  effort: low
+  cwe: [CWE-78]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}{{basic_note}}"
+  simple: "Команда ОС складається з даних запиту — можна підмінити чи дописати аргументи."
+  technical: "Рядок {{line}}: `{{code}}`. Runtime.exec/ProcessBuilder з виразом, що не є константою."
+  impact: Виконання команд на сервері.
+  fix:
+    generic: "ProcessBuilder з окремими аргументами, без `sh -c`, з перевіркою значень."
+    example: |
+      Було:
+        Runtime.getRuntime().exec("ping " + host);
+      Стало:
+        new ProcessBuilder("ping", "-c", "1", host).start();   // host — перевірений формат
+  rule:
+    language: java
+    engine: lexical
+    message: "Команда ОС з виразу, що не є константою"
+    confidence: low
+    match:
+      - {pattern: '\.exec\s*\(', arg: dynamic_or_tainted, file_requires: 'Runtime'}
+      - {pattern: '\bnew\s+ProcessBuilder\s*\(', arg: tainted}
+
+SAST-JAVA-DESERIALIZE:
+  title: "Java: ObjectInputStream.readObject — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+  effort: high
+  cwe: [CWE-502]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  summary: "{{message}} у {{file}}:{{line}}.{{basic_note}}"
+  simple: "Стандартна десеріалізація Java з ненадійного джерела — відомий шлях до виконання коду."
+  technical: "Рядок {{line}}: `{{code}}`. readObject() без ObjectInputFilter у файлі."
+  impact: Виконання коду через «ланцюжки гаджетів».
+  fix:
+    generic: "JSON з явною схемою; якщо без ObjectInputStream ніяк — `setObjectInputFilter` з білим списком класів."
+    example: |
+      Було:
+        Object o = new ObjectInputStream(in).readObject();
+      Стало:
+        MyDto o = objectMapper.readValue(in, MyDto.class);
+  rule:
+    language: java
+    engine: lexical
+    message: "readObject() без фільтра класів"
+    confidence: low
+    match:
+      - {pattern: '\.readObject\s*\(\s*\)', file_requires: 'ObjectInputStream', file_unless: 'ObjectInputFilter|setObjectInputFilter'}
+
+SAST-JAVA-WEAK-CRYPTO:
+  title: "Java: слабка криптографія — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N"
+  effort: medium
+  cwe: [CWE-327, CWE-338]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  summary: "{{message}} у {{file}}:{{line}}.{{basic_note}}"
+  simple: "ECB показує структуру даних, MD5 для паролів швидко підбирається, java.util.Random передбачуваний."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Послаблення шифрування, передбачувані токени.
+  fix:
+    generic: "AES/GCM/NoPadding з випадковим IV, bcrypt/argon2 для паролів, SecureRandom для токенів."
+    example: |
+      Було:
+        Cipher.getInstance("AES/ECB/PKCS5Padding");
+      Стало:
+        Cipher.getInstance("AES/GCM/NoPadding");
+  rule:
+    language: java
+    engine: lexical
+    message: "ECB, MD5 для пароля чи Random для токена"
+    confidence: medium
+    match:
+      - {pattern: 'Cipher\.getInstance\s*\(\s*"(?:AES|DES|DESede)(?:/ECB[^"\n]{0,20})?"', view: code}
+      - {pattern: 'MessageDigest\.getInstance\s*\(\s*"(?:MD5|SHA-?1)"', view: code, line_mentions: 'passw|pwd'}
+      - {pattern: '\bnew\s+Random\s*\(', line_mentions: 'token|secret|passw|otp|nonce|session'}
+
+SAST-JAVA-TLS-VERIFY:
+  title: "Java: перевірку сертифіката чи імені хоста вимкнено — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:A/AC:H/PR:N/UI:N/S:U/C:H/I:L/A:N"
+  effort: low
+  cwe: [CWE-295]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  summary: "{{message}} у {{file}}:{{line}}.{{basic_note}}"
+  simple: "Програма приймає будь-який сертифікат — трафік можна перехопити."
+  technical: "Рядок {{line}}: `{{code}}`. Порожній checkServerTrusted чи HostnameVerifier, що завжди повертає true."
+  impact: Перехоплення трафіку (MITM).
+  fix:
+    generic: "Типовий TrustManager; для власного CA — окремий KeyStore з ним."
+    example: |
+      Було:
+        conn.setHostnameVerifier((h, s) -> true);
+      Стало:
+        // типова перевірка; власний CA — через SSLContext з TrustManagerFactory
+  rule:
+    language: java
+    engine: lexical
+    message: "Перевірку TLS вимкнено"
+    confidence: medium
+    match:
+      - {pattern: 'checkServerTrusted\s*\([^)]{0,200}\)\s*(?:throws\s+[\w.,\s]{1,100})?\{\s*\}', view: code}
+      - {pattern: '\(\s*\w{1,30}\s*,\s*\w{1,30}\s*\)\s*->\s*true\b', line_mentions: 'Hostname'}
+      - {pattern: '\bNoopHostnameVerifier\b|ALLOW_ALL_HOSTNAME_VERIFIER'}
+
+# ---------- Go ----------
+
+SAST-GO-SQL:
+  title: "Go: SQL-запит зібрано з рядків — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+  effort: low
+  cwe: [CWE-89]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}{{basic_note}}"
+  simple: "SQL склеюється через `+` чи fmt.Sprintf — це SQL-ін'єкція."
+  technical: "Рядок {{line}}: `{{code}}`. Query/Exec/QueryRow з `+` чи Sprintf замість `?`/`$1`."
+  impact: SQL-ін'єкція.
+  fix:
+    generic: "Параметри запиту: `db.Query(\"... WHERE id = $1\", id)`."
+    example: |
+      Було:
+        db.Query(fmt.Sprintf("SELECT * FROM users WHERE id = %s", id))
+      Стало:
+        db.Query("SELECT * FROM users WHERE id = $1", id)
+  rule:
+    language: go
+    engine: lexical
+    message: "SQL з конкатенації чи Sprintf"
+    confidence: medium
+    match:
+      - {pattern: '\.(?:Query|QueryRow|Exec|QueryContext|QueryRowContext|ExecContext)\s*\(', view: code, arg: dynamic, sql: true}
+
+SAST-GO-CMD:
+  title: "Go: команда оболонки з даних — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+  effort: low
+  cwe: [CWE-78]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}{{basic_note}}"
+  simple: "exec.Command запускає `sh -c` з рядком, зібраним з даних — можна дописати свою команду."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Виконання команд на сервері.
+  fix:
+    generic: "`exec.Command(\"програма\", аргумент1, аргумент2)` без оболонки."
+    example: |
+      Було:
+        exec.Command("sh", "-c", "ping "+host)
+      Стало:
+        exec.Command("ping", "-c", "1", host)
+  rule:
+    language: go
+    engine: lexical
+    message: "sh -c з рядка, що не є константою"
+    confidence: medium
+    match:
+      - {pattern: '\bexec\.Command(?:Context)?\s*\([^)\n]{0,60}"(?:ba|z)?sh"\s*,\s*"-c"\s*,', view: code, arg: dynamic_or_tainted}
+      - {pattern: '\bexec\.Command(?:Context)?\s*\(', arg: tainted}
+
+SAST-GO-TLS-VERIFY:
+  title: "Go: InsecureSkipVerify — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:A/AC:H/PR:N/UI:N/S:U/C:H/I:L/A:N"
+  effort: low
+  cwe: [CWE-295]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  summary: "{{message}} у {{file}}:{{line}}.{{basic_note}}"
+  simple: "Клієнт приймає будь-який сертифікат — трафік можна перехопити."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Перехоплення трафіку (MITM).
+  fix:
+    generic: "Приберіть InsecureSkipVerify; власний CA — у `RootCAs`."
+    example: |
+      Було:
+        &tls.Config{InsecureSkipVerify: true}
+      Стало:
+        &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+  rule:
+    language: go
+    engine: lexical
+    message: "Перевірку сертифіката вимкнено"
+    confidence: high
+    match:
+      - {pattern: '\bInsecureSkipVerify\s*:\s*true\b'}
+
+SAST-GO-WEAK-CRYPTO:
+  title: "Go: слабка криптографія — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N"
+  effort: medium
+  cwe: [CWE-327, CWE-338]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  summary: "{{message}} у {{file}}:{{line}}.{{basic_note}}"
+  simple: "math/rand передбачуваний для токенів, md5/sha1 — слабкі для паролів."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Передбачувані токени, швидкий підбір паролів.
+  fix:
+    generic: "crypto/rand для токенів, bcrypt/argon2 для паролів."
+    example: |
+      Було:
+        token := fmt.Sprint(rand.Int63())
+      Стало:
+        b := make([]byte, 32); _, _ = crand.Read(b)
+  rule:
+    language: go
+    engine: lexical
+    message: "math/rand для токена чи md5/sha1 для пароля"
+    confidence: low
+    match:
+      - {pattern: '\brand\.(?:Int|Intn|Int63|Int31|Uint32|Uint64|Read)\s*\(', line_mentions: 'token|secret|passw|otp|nonce|session', file_requires: '"math/rand(?:/v2)?"'}
+      - {pattern: '\b(?:md5|sha1)\.(?:Sum|New)\s*\(', line_mentions: 'passw|pwd'}
+
+# ---------- C# ----------
+
+SAST-CS-SQL:
+  title: "C#: SQL-запит зібрано з рядків — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+  effort: low
+  cwe: [CWE-89]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}{{basic_note}}"
+  simple: "SQL-запит склеюється з даних — це SQL-ін'єкція."
+  technical: "Рядок {{line}}: `{{code}}`. SqlCommand/FromSqlRaw/ExecuteSqlRaw з `+`, `$\"…\"` чи String.Format."
+  impact: SQL-ін'єкція.
+  fix:
+    generic: "Параметри (`@id` + `Parameters.AddWithValue`), у EF Core — `FromSqlInterpolated`."
+    example: |
+      Було:
+        new SqlCommand("SELECT * FROM Users WHERE Id = " + id, conn);
+      Стало:
+        var cmd = new SqlCommand("SELECT * FROM Users WHERE Id = @id", conn);
+        cmd.Parameters.AddWithValue("@id", id);
+  rule:
+    language: csharp
+    engine: lexical
+    message: "SQL з конкатенації чи інтерполяції"
+    confidence: medium
+    match:
+      - {pattern: '\bnew\s+(?:Sql|Npgsql|MySql|Sqlite)Command\s*\(|\.(?:FromSqlRaw|ExecuteSqlRaw|ExecuteSqlRawAsync)\s*\(|\.CommandText\s*=(?!=)', view: code, arg: dynamic, sql: true}
+
+SAST-CS-CMD:
+  title: "C#: команда ОС з даних — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+  effort: low
+  cwe: [CWE-78]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}{{basic_note}}"
+  simple: "Process.Start отримує команду з даних — можна запустити свою програму чи аргументи."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Виконання команд на сервері.
+  fix:
+    generic: "ProcessStartInfo з фіксованою програмою і `ArgumentList` замість одного рядка."
+    example: |
+      Було:
+        Process.Start("cmd.exe", "/c ping " + host);
+      Стало:
+        var psi = new ProcessStartInfo("ping"); psi.ArgumentList.Add(host);
+  rule:
+    language: csharp
+    engine: lexical
+    message: "Process.Start з виразу, що не є константою"
+    confidence: low
+    match:
+      - {pattern: '\bProcess\.Start\s*\(', arg: dynamic_or_tainted}
+
+SAST-CS-DESERIALIZE:
+  title: "C#: BinaryFormatter чи TypeNameHandling — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+  effort: high
+  cwe: [CWE-502]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  summary: "{{message}} у {{file}}:{{line}}.{{basic_note}}"
+  simple: "BinaryFormatter і TypeNameHandling дозволяють даним вибирати, які об'єкти створити — шлях до виконання коду."
+  technical: "Рядок {{line}}: `{{code}}`."
+  impact: Виконання коду.
+  fix:
+    generic: "System.Text.Json з конкретним типом; TypeNameHandling.None."
+    example: |
+      Було:
+        new BinaryFormatter().Deserialize(stream);
+      Стало:
+        JsonSerializer.Deserialize<MyDto>(stream);
+  rule:
+    language: csharp
+    engine: lexical
+    message: "Небезпечна десеріалізація"
+    confidence: medium
+    match:
+      - {pattern: '\bnew\s+(?:BinaryFormatter|NetDataContractSerializer|LosFormatter|SoapFormatter)\s*\('}
+      - {pattern: '\bTypeNameHandling\s*=\s*TypeNameHandling\.(?:All|Auto|Objects|Arrays)\b'}
+
+SAST-CS-TLS-VERIFY:
+  title: "C#: перевірку сертифіката вимкнено — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:A/AC:H/PR:N/UI:N/S:U/C:H/I:L/A:N"
+  effort: low
+  cwe: [CWE-295]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  summary: "{{message}} у {{file}}:{{line}}.{{basic_note}}"
+  simple: "Будь-який сертифікат вважається правильним — трафік можна перехопити."
+  technical: "Рядок {{line}}: `{{code}}`. ServerCertificateCustomValidationCallback чи ServerCertificateValidationCallback, що завжди повертає true."
+  impact: Перехоплення трафіку (MITM).
+  fix:
+    generic: "Приберіть callback; власний CA — через X509Chain з явним коренем."
+    example: |
+      Було:
+        handler.ServerCertificateCustomValidationCallback = (m, c, ch, e) => true;
+      Стало:
+        // типова перевірка сертифіката
+  rule:
+    language: csharp
+    engine: lexical
+    message: "Перевірка сертифіката завжди «успішна»"
+    confidence: high
+    match:
+      - {pattern: 'ServerCertificate(?:Custom)?ValidationCallback\s*\+?=\s*(?:\([^)\n]{0,80}\)|\w{1,30})\s*=>\s*true\b'}
+      - {pattern: '\bDangerousAcceptAnyServerCertificateValidator\b'}

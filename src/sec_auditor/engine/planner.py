@@ -89,6 +89,10 @@ class ScanRequest(BaseModel):
     # offline — жодного запиту назовні взагалі (і до deps.dev теж).
     vulns: Literal["auto", "online", "offline", "off"] = "auto"
     git_history: bool = True
+    # Етап 6: аналіз коду (SAST) і конфігурацій інфраструктури (IaC); baseline — файл відомих знахідок.
+    sast: bool = True
+    iac: bool = True
+    baseline: str | None = None
 
 
 @dataclass
@@ -283,8 +287,9 @@ class Planner:
             return self._build_code(request)
         if request.kind is TargetKind.IMAGE:
             raise PlanError(
-                "Перевірка Docker-образів з'явиться в етапі 6. Поки що можу перевірити сайт, "
-                "домен або папку проєкту."
+                "Перевірку самих Docker-образів (шарів і пакетів у них) ще не зроблено. Dockerfile і "
+                "docker-compose у папці проєкту вже перевіряю: «audit code <папка>». Також можу "
+                "перевірити сайт чи домен."
             )
         if request.kind is TargetKind.HOST:
             raise PlanError(
@@ -417,6 +422,9 @@ class Planner:
             freshness_online=consent.granted("depsdev") and request.vulns != "offline",
             history=request.git_history,
             max_commits=MAX_COMMITS[request.intensity.value],
+            sast=request.sast,
+            iac=request.iac,
+            baseline=request.baseline,
         )
         return settings, pending
 
@@ -451,6 +459,9 @@ class Planner:
                     continue
                 if check_cls.id == "code.vulns" and code.vulns == "off":
                     skipped.append((check_cls, code.vulns_reason))
+                    continue
+                if (check_cls.id == "code.sast" and not code.sast) or (check_cls.id == "code.iac" and not code.iac):
+                    skipped.append((check_cls, "вимкнено для цього запуску"))
                     continue
                 selected.append(check_cls)
             if not selected:

@@ -209,4 +209,4 @@ def remove(db_path: Path, ecosystem: Ecosystem) -> None:
         return
     with sqlite3.connect(db_path) as conn:
         for table in ("vulns", "affected", "meta"):
-            conn.execute(f"DELETE FROM {table} WHERE ecosystem = ?", (ecosystem.value,))  # noqa: S608 — назва таблиці з фіксованого списку
+            conn.execute(f"DELETE FROM {table} WHERE ecosystem = ?", (ecosystem.value,))  # noqa: S608 — назва таблиці з фіксованого списку; sec-auditor: ignore[SAST-PY-SQL] table — лише з фіксованого списку таблиць, значення йдуть параметрами

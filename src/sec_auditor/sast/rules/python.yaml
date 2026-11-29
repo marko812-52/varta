@@ -1,0 +1,833 @@
+# Правила SAST для Python (рушій python-ast: синтаксичне дерево, код не виконується).
+#
+# Кожен запис — водночас шаблон знахідки каталогу й правило (блок `rule:`); формат описано в
+# `sast/rules.py`. CVSS навмисно обережний (AC:H): статичний аналіз бачить шаблон, а не те, чи
+# його справді можна використати. «Підтверджено» буває лише тоді, коли видно потік даних.
+# Плейсхолдери: {{file}} {{line}} {{code}} {{message}} {{flow_note}} {{detail_note}} {{basic_note}}.
+# Якорів YAML (&/*) тут немає навмисно: безпечний завантажувач правил їх не приймає.
+
+SAST-PY-SQL:
+  title: "SQL-запит зібрано з рядків — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+  effort: low
+  cwe: [CWE-89]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    Запит до бази даних складається «склеюванням» тексту. Якщо в цей текст потрапить те, що ввів
+    користувач, він зможе дописати до запиту свої команди: прочитати чужі дані чи змінити їх.
+  technical: >
+    Рядок {{line}}: `{{code}}`. Текст SQL будується конкатенацією, `%`, f-рядком чи `.format()` і
+    передається в `execute()`/`raw()`/`text()` без параметрів. Потрібні параметризовані запити.
+  impact: Читання, зміна чи видалення даних у базі (SQL-ін'єкція).
+  fix:
+    generic: >
+      Передавайте значення окремо від тексту запиту — параметрами драйвера чи ORM. Ніколи не
+      вставляйте дані в SQL форматуванням рядків, навіть «перевірені».
+    example: |
+      Було:
+        cur.execute("SELECT * FROM users WHERE name = '" + name + "'")
+        cur.execute(f"DELETE FROM orders WHERE id = {order_id}")
+      Стало:
+        cur.execute("SELECT * FROM users WHERE name = %s", (name,))
+        cur.execute("DELETE FROM orders WHERE id = %s", (order_id,))
+        # SQLAlchemy: session.execute(text("... WHERE id = :id"), {"id": order_id})
+  references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/Query_Parameterization_Cheat_Sheet.html
+  rule:
+    language: python
+    engine: python-ast
+    message: "SQL-запит зібрано з рядків і виконано без параметрів"
+    confidence: medium
+    match:
+      - {kind: call, names: ["*.execute", "*.executemany", "*.executescript", "*.raw", "*.extra", "sqlalchemy.text", "*.mogrify"], arg: 0, arg_is: dynamic, sql: true}
+      - {kind: call, names: ["*.execute", "*.executemany", "*.raw", "sqlalchemy.text"], arg: 0, arg_is: tainted}
+
+SAST-PY-CMD:
+  title: "Команда ОС з даних, що змінюються — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+  effort: low
+  cwe: [CWE-78]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    Програма запускає команду операційної системи через оболонку, а текст команди складається з
+    даних. Хто впише в ці дані `; rm -rf ~` чи `&& curl …`, той виконає на сервері свою команду.
+  technical: >
+    Рядок {{line}}: `{{code}}`. `os.system`/`os.popen` або `subprocess.*` з `shell=True` отримують
+    рядок, що не є константою. Оболонка розбирає `;`, `|`, `$()`, `` ` ``.
+  impact: Виконання довільних команд на сервері.
+  fix:
+    generic: >
+      Не використовуйте оболонку: передавайте команду списком аргументів (`shell=False`, типово),
+      а не рядком. Якщо оболонка справді потрібна — `shlex.quote()` для кожного значення.
+    example: |
+      Було:
+        os.system("ping -c 1 " + host)
+        subprocess.run(f"convert {name} out.png", shell=True)
+      Стало:
+        subprocess.run(["ping", "-c", "1", host], check=True)
+        subprocess.run(["convert", name, "out.png"], check=True)
+  references:
+    - https://cheatsheetseries.owasp.org/cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.html
+  rule:
+    language: python
+    engine: python-ast
+    message: "Команда ОС через оболонку з рядка, що не є константою"
+    confidence: high
+    match:
+      - {kind: call, names: ["os.system", "os.popen", "os.popen2", "os.popen3", "commands.getoutput", "commands.getstatusoutput", "subprocess.getoutput", "subprocess.getstatusoutput"], arg: 0, arg_is: nonliteral}
+      - {kind: call, names: ["subprocess.*", "asyncio.create_subprocess_shell"], kwargs: {shell: true}, arg: 0, arg_is: nonliteral}
+      - {kind: call, names: ["asyncio.create_subprocess_shell"], arg: 0, arg_is: nonliteral}
+
+SAST-PY-SHELL-TRUE:
+  title: "Запуск команди через оболонку (shell=True) — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-78]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: >
+    Команда запускається через оболонку. Зараз її текст сталий, тож небезпеки немає, але щойно в
+    рядок додадуть змінну — з'явиться ін'єкція команд. Безпечніше одразу передавати список.
+  technical: "Рядок {{line}}: `{{code}}`. `shell=True` зі сталим рядком — шаблон, що легко стає вразливим."
+  impact: Поки немає; ризик з'являється при першій зміні рядка команди.
+  fix:
+    generic: "Передайте команду списком аргументів і приберіть shell=True."
+    example: |
+      Було:
+        subprocess.run("ls -la /var/log", shell=True)
+      Стало:
+        subprocess.run(["ls", "-la", "/var/log"], check=True)
+  rule:
+    language: python
+    engine: python-ast
+    message: "subprocess з shell=True (рядок команди поки сталий)"
+    confidence: high
+    match:
+      - {kind: call, names: ["subprocess.*"], kwargs: {shell: true}, arg: 0, arg_is: literal}
+
+SAST-PY-EVAL:
+  title: "eval/exec з даних, що змінюються — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+  effort: medium
+  cwe: [CWE-95]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    `eval`/`exec` виконують текст як програму. Якщо текст хоч частково приходить ззовні, будь-хто
+    може змусити сервер виконати свій код.
+  technical: "Рядок {{line}}: `{{code}}`. Аргумент `eval`/`exec`/`compile` — не константа."
+  impact: Виконання довільного коду Python на сервері.
+  fix:
+    generic: >
+      Приберіть eval/exec. Для чисел і простих структур — `ast.literal_eval()` чи `json.loads()`;
+      для вибору дії — словник «назва → функція».
+    example: |
+      Було:
+        result = eval(request.args["expr"])
+      Стало:
+        import ast
+        result = ast.literal_eval(request.args["expr"])   # лише літерали: числа, рядки, списки
+  rule:
+    language: python
+    engine: python-ast
+    message: "eval/exec/compile отримує рядок, що не є константою"
+    confidence: high
+    match:
+      - {kind: call, names: ["eval", "exec", "compile", "builtins.eval", "builtins.exec"], arg: 0, arg_is: nonliteral}
+
+SAST-PY-SSTI:
+  title: "Шаблон Jinja2 з даних користувача — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+  effort: low
+  cwe: [CWE-1336]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    Текст шаблону сторінки складається з даних. Шаблонізатор виконує вирази у `{{ … }}`,
+    тож користувач може вписати вираз, що читає налаштування сервера чи запускає команди.
+  technical: "Рядок {{line}}: `{{code}}`. `render_template_string()`/`Template()` отримують рядок, що не є константою (SSTI)."
+  impact: Читання конфігурації й секретів, часто — виконання коду на сервері.
+  fix:
+    generic: >
+      Тримайте шаблон сталим (файл чи константа), а дані передавайте змінними контексту —
+      шаблонізатор їх екранує.
+    example: |
+      Було:
+        return render_template_string("<h1>Привіт, " + name + "</h1>")
+      Стало:
+        return render_template_string("<h1>Привіт, {{ name }}</h1>", name=name)
+  rule:
+    language: python
+    engine: python-ast
+    message: "render_template_string/Template з рядка, що не є константою"
+    confidence: high
+    match:
+      - {kind: call, names: ["flask.render_template_string", "*.render_template_string", "jinja2.Template", "*.from_string", "mako.template.Template"], arg: 0, arg_is: dynamic_or_tainted}
+
+SAST-PY-DESERIALIZE:
+  title: "Небезпечна десеріалізація (pickle/marshal) — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+  effort: medium
+  cwe: [CWE-502]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    `pickle` і подібні формати під час читання можуть створювати будь-які об'єкти й запускати код.
+    Читати так можна лише власні дані, які ніхто сторонній не міг підмінити.
+  technical: "Рядок {{line}}: `{{code}}`. pickle/cPickle/dill/marshal/shelve/jsonpickle виконують код під час розпакування."
+  impact: Виконання коду, якщо дані може підмінити зловмисник (cookie, файл, кеш, мережа).
+  fix:
+    generic: >
+      Для даних ззовні використовуйте JSON (`json.loads`) чи схему (pydantic). Якщо pickle
+      неминучий — підписуйте дані HMAC і перевіряйте підпис до розпакування.
+    example: |
+      Було:
+        data = pickle.loads(request.cookies["cart"])
+      Стало:
+        data = json.loads(request.cookies["cart"])
+  rule:
+    language: python
+    engine: python-ast
+    message: "Розпакування pickle/marshal-подібного формату"
+    confidence: medium
+    match:
+      - {kind: call, names: ["pickle.load", "pickle.loads", "pickle.Unpickler", "cPickle.load", "cPickle.loads", "_pickle.loads", "dill.load", "dill.loads", "marshal.load", "marshal.loads", "shelve.open", "jsonpickle.decode", "pandas.read_pickle", "joblib.load", "numpy.load"], arg: 0, arg_is: nonliteral}
+
+SAST-PY-YAML-LOAD:
+  title: "yaml.load без безпечного завантажувача — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"
+  effort: low
+  cwe: [CWE-502]
+  owasp: ["A08:2021 Software and Data Integrity Failures"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    `yaml.load` без `SafeLoader` уміє створювати об'єкти Python з тегів `!!python/…` — тобто
+    запускати код із файлу YAML.
+  technical: "Рядок {{line}}: `{{code}}`. Завантажувач не `SafeLoader`/`CSafeLoader` (чи `yaml.unsafe_load`)."
+  impact: Виконання коду, якщо YAML надходить ззовні.
+  fix:
+    generic: "Використовуйте `yaml.safe_load()` або `yaml.load(…, Loader=yaml.SafeLoader)`."
+    example: |
+      Було:
+        config = yaml.load(stream)
+        config = yaml.load(stream, Loader=yaml.Loader)
+      Стало:
+        config = yaml.safe_load(stream)
+  rule:
+    language: python
+    engine: python-ast
+    message: "yaml.load без SafeLoader"
+    confidence: high
+    match:
+      - {kind: call, names: ["yaml.load", "yaml.load_all"], kwarg_unsafe: {Loader: ["yaml.SafeLoader", "yaml.CSafeLoader", "SafeLoader", "CSafeLoader", "yaml.BaseLoader", "BaseLoader"]}, pos: 1}
+      - {kind: call, names: ["yaml.unsafe_load", "yaml.unsafe_load_all"]}
+
+SAST-PY-PATH-TRAVERSAL:
+  title: "Шлях до файлу з даних користувача — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+  effort: low
+  cwe: [CWE-22]
+  owasp: ["A01:2021 Broken Access Control"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    Назва файлу приходить від користувача і відкривається як є. Вписавши `../../etc/passwd` чи
+    `..\..\config.py`, можна прочитати файли поза дозволеною текою.
+  technical: "Рядок {{line}}: `{{code}}`. Шлях, що залежить від запиту, без перевірки потрапляє в open()/send_file()."
+  impact: Читання (або перезапис) довільних файлів на сервері.
+  fix:
+    generic: >
+      Не беріть шлях із запиту напряму: шукайте файл за ідентифікатором у базі, або
+      `werkzeug.utils.secure_filename()` і перевірка, що `resolve()` лишається всередині теки.
+    example: |
+      Було:
+        return send_file(os.path.join(UPLOADS, request.args["name"]))
+      Стало:
+        path = (UPLOADS / secure_filename(request.args["name"])).resolve()
+        if UPLOADS.resolve() not in path.parents:
+            abort(404)
+        return send_file(path)
+  rule:
+    language: python
+    engine: python-ast
+    message: "Шлях до файлу залежить від запиту"
+    confidence: medium
+    taint: true
+    match:
+      - {kind: call, names: ["open", "builtins.open", "io.open", "flask.send_file", "*.send_file", "os.remove", "os.unlink", "shutil.rmtree", "pathlib.Path", "os.path.join", "*.read_text", "*.write_text", "codecs.open", "aiofiles.open", "django.http.FileResponse", "fastapi.responses.FileResponse", "starlette.responses.FileResponse"], arg: 0, arg_is: tainted}
+      - {kind: call, names: ["os.path.join"], arg: 1, arg_is: tainted}
+
+SAST-PY-SSRF:
+  title: "Запит на адресу з даних користувача (SSRF) — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:N"
+  effort: medium
+  cwe: [CWE-918]
+  owasp: ["A10:2021 Server-Side Request Forgery"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    Сервер сам іде на адресу, яку вказав користувач. Так можна змусити його звернутися до
+    внутрішніх сервісів (адмінки, бази, метаданих хмари 169.254.169.254), недоступних ззовні.
+  technical: "Рядок {{line}}: `{{code}}`. URL HTTP-запиту залежить від даних запиту без білого списку."
+  impact: Доступ до внутрішньої мережі й метаданих хмари від імені сервера.
+  fix:
+    generic: >
+      Дозволяйте лише адреси з білого списку (схема https, конкретні хости), перевіряйте IP після
+      розв'язання імені (не приватні, не 169.254.x.x) і не йдіть за редиректами.
+    example: |
+      Було:
+        r = requests.get(request.args["url"])
+      Стало:
+        url = urlsplit(request.args["url"])
+        if url.scheme != "https" or url.hostname not in ALLOWED_HOSTS:
+            abort(400)
+        r = requests.get(url.geturl(), allow_redirects=False, timeout=5)
+  rule:
+    language: python
+    engine: python-ast
+    message: "Адреса HTTP-запиту залежить від запиту користувача"
+    confidence: medium
+    taint: true
+    match:
+      - {kind: call, names: ["requests.*", "httpx.*", "urllib.request.urlopen", "urllib.request.Request", "urllib.urlopen", "urllib2.urlopen", "aiohttp.*", "*.session.get", "*.session.post"], arg: 0, arg_is: tainted}
+      - {kind: call, names: ["requests.request", "*.request"], arg: 1, arg_is: tainted}
+
+SAST-PY-OPEN-REDIRECT:
+  title: "Перенаправлення на адресу з запиту — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:L/A:N"
+  effort: low
+  cwe: [CWE-601]
+  owasp: ["A01:2021 Broken Access Control"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    Сайт перенаправляє туди, куди вказано в посиланні (`?next=`). Зловмисник розсилає посилання на
+    ваш сайт, яке веде на його фішингову сторінку — і людина довіряє, бо бачить ваш домен.
+  technical: "Рядок {{line}}: `{{code}}`. Адреса redirect() береться з даних запиту без перевірки."
+  impact: Фішинг від імені вашого домену, крадіжка токенів у OAuth-сценаріях.
+  fix:
+    generic: >
+      Дозволяйте лише відносні шляхи свого сайту чи адреси з білого списку; у Django —
+      `url_has_allowed_host_and_scheme()`.
+    example: |
+      Було:
+        return redirect(request.args.get("next"))
+      Стало:
+        target = request.args.get("next", "/")
+        if not target.startswith("/") or target.startswith("//"):
+            target = "/"
+        return redirect(target)
+  rule:
+    language: python
+    engine: python-ast
+    message: "redirect() на адресу з запиту"
+    confidence: medium
+    taint: true
+    match:
+      - {kind: call, names: ["flask.redirect", "*.redirect", "django.shortcuts.redirect", "django.http.HttpResponseRedirect", "*.HttpResponseRedirect", "*.RedirectResponse"], arg: 0, arg_is: tainted}
+
+SAST-PY-NOSQL:
+  title: "Запит до MongoDB з даних користувача — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+  effort: low
+  cwe: [CWE-943]
+  owasp: ["A03:2021 Injection"]
+  summary: "{{message}} у {{file}}:{{line}}.{{flow_note}}"
+  simple: >
+    Фільтр запиту до бази береться з того, що надіслав користувач. Замість рядка він може надіслати
+    оператор (`{"$ne": null}`, `$where`) — і отримати чужі записи чи обійти вхід.
+  technical: "Рядок {{line}}: `{{code}}`. Фільтр find/update/delete містить дані запиту без приведення типів."
+  impact: Обхід автентифікації, читання чи зміна чужих документів.
+  fix:
+    generic: >
+      Будуйте фільтр самі з перевірених полів і приводьте типи (`str(...)`); забороніть ключі,
+      що починаються з `$`; не використовуйте `$where`.
+    example: |
+      Було:
+        users.find_one(request.json)
+      Стало:
+        users.find_one({"login": str(request.json["login"])})
+  rule:
+    language: python
+    engine: python-ast
+    message: "Фільтр MongoDB з даних запиту"
+    confidence: medium
+    taint: true
+    match:
+      - {kind: call, names: ["*.find", "*.find_one", "*.find_one_and_update", "*.find_one_and_delete", "*.update_one", "*.update_many", "*.delete_one", "*.delete_many", "*.count_documents", "*.aggregate"], arg: 0, arg_is: tainted}
+
+SAST-PY-XXE:
+  title: "Розбір XML з увімкненими зовнішніми сутностями — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N"
+  effort: low
+  cwe: [CWE-611]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: >
+    Розбирач XML налаштовано так, що він підставляє «зовнішні сутності» — файли й адреси, на які
+    посилається сам документ. Підкинутий XML може прочитати файл сервера чи піти в його мережу.
+  technical: "Рядок {{line}}: `{{code}}`. lxml `resolve_entities=True`/`no_network=False` чи SAX `feature_external_ges`."
+  impact: Читання файлів сервера, SSRF, відмова в обслуговуванні.
+  fix:
+    generic: "Використовуйте `defusedxml`, або lxml з `resolve_entities=False, no_network=True`."
+    example: |
+      Було:
+        parser = etree.XMLParser(resolve_entities=True)
+      Стало:
+        import defusedxml.ElementTree as ET
+        tree = ET.fromstring(data)
+  rule:
+    language: python
+    engine: python-ast
+    message: "XML-розбирач з увімкненими зовнішніми сутностями"
+    confidence: high
+    match:
+      - {kind: call, names: ["lxml.etree.XMLParser", "*.XMLParser"], kwargs: {resolve_entities: true}}
+      - {kind: call, names: ["lxml.etree.XMLParser", "*.XMLParser"], kwargs: {no_network: false}}
+      - {kind: call, names: ["*.setFeature"], any_arg: ["xml.sax.handler.feature_external_ges", "*.feature_external_ges", "feature_external_ges"], kwargs: {}}
+
+SAST-PY-WEAK-HASH:
+  title: "Пароль хешується MD5/SHA-1 — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N"
+  effort: medium
+  cwe: [CWE-916, CWE-327]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: >
+    MD5 і SHA-1 рахуються мільярди разів на секунду, тож викрадені хеші паролів підбираються
+    швидко. Для паролів потрібні повільні алгоритми з сіллю.
+  technical: "Рядок {{line}}: `{{code}}`. hashlib.md5/sha1 від значення з назвою на кшталт password."
+  impact: Швидкий підбір паролів після витоку бази.
+  fix:
+    generic: "Використовуйте argon2 (argon2-cffi), bcrypt чи `hashlib.scrypt`/PBKDF2 з великою кількістю ітерацій."
+    example: |
+      Було:
+        stored = hashlib.md5(password.encode()).hexdigest()
+      Стало:
+        from argon2 import PasswordHasher
+        stored = PasswordHasher().hash(password)
+  rule:
+    language: python
+    engine: python-ast
+    message: "MD5/SHA-1 для пароля"
+    confidence: medium
+    match:
+      - {kind: call, names: ["hashlib.md5", "hashlib.sha1", "Crypto.Hash.MD5.new", "Crypto.Hash.SHA.new"], arg: 0, arg_mentions: "passw|pwd"}
+      - {kind: call, names: ["hashlib.new"], arg: 0, arg_regex: "^(md5|sha1)$", context: "passw|pwd"}
+
+SAST-PY-ECB:
+  title: "Шифрування в режимі ECB — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N"
+  effort: medium
+  cwe: [CWE-327]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: >
+    У режимі ECB однакові шматки тексту дають однакові шматки шифру — з шифрованих даних видно
+    структуру, а блоки можна переставляти.
+  technical: "Рядок {{line}}: `{{code}}`. AES/DES у режимі ECB."
+  impact: Витік структури даних, підміна блоків.
+  fix:
+    generic: "Використовуйте автентифіковане шифрування: AES-GCM (`cryptography` AESGCM) чи ChaCha20-Poly1305."
+    example: |
+      Було:
+        cipher = AES.new(key, AES.MODE_ECB)
+      Стало:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        nonce = os.urandom(12)
+        ct = AESGCM(key).encrypt(nonce, data, None)
+  rule:
+    language: python
+    engine: python-ast
+    message: "Блоковий шифр у режимі ECB"
+    confidence: high
+    match:
+      - {kind: call, names: ["*.new"], any_arg: ["*.MODE_ECB"]}
+      - {kind: call, names: ["cryptography.hazmat.primitives.ciphers.modes.ECB", "*.modes.ECB", "modes.ECB"]}
+
+SAST-PY-STATIC-IV:
+  title: "Сталий вектор ініціалізації (IV) у коді — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N"
+  effort: low
+  cwe: [CWE-329, CWE-1204]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: >
+    Вектор ініціалізації має бути новим випадковим для кожного шифрування. Сталий IV робить шифр
+    передбачуваним: однакові повідомлення мають однаковий початок шифру.
+  technical: "Рядок {{line}}: `{{code}}`. IV/nonce задано рядком-константою."
+  impact: Послаблення шифрування, витік інформації про відкритий текст.
+  fix:
+    generic: "Генеруйте IV/nonce для кожного повідомлення: `os.urandom(16)` (CBC) чи `os.urandom(12)` (GCM) і зберігайте поруч із шифром."
+    example: |
+      Було:
+        cipher = AES.new(key, AES.MODE_CBC, b"0000000000000000")
+      Стало:
+        iv = os.urandom(16)
+        cipher = AES.new(key, AES.MODE_CBC, iv)   # iv зберігаємо разом із шифртекстом
+  rule:
+    language: python
+    engine: python-ast
+    message: "IV/nonce — константа в коді"
+    confidence: high
+    match:
+      - {kind: call, names: ["*.new"], any_arg: ["*.MODE_CBC", "*.MODE_CFB", "*.MODE_OFB", "*.MODE_CTR", "*.MODE_GCM"], arg: 2, arg_is: literal}
+      - {kind: call, names: ["*.new"], arg_kw: iv, arg_is: literal}
+      - {kind: call, names: ["*.new"], arg_kw: nonce, arg_is: literal}
+      - {kind: call, names: ["*.modes.CBC", "modes.CBC", "*.modes.GCM", "modes.GCM", "*.modes.CTR", "modes.CTR"], arg: 0, arg_is: literal}
+
+SAST-PY-INSECURE-RANDOM:
+  title: "Модуль random для токена чи пароля — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:N"
+  effort: low
+  cwe: [CWE-338]
+  owasp: ["A02:2021 Cryptographic Failures"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: >
+    Модуль `random` передбачуваний: за кількома значеннями можна вгадати наступні. Токени,
+    паролі й коди підтвердження з нього можна підробити.
+  technical: "Рядок {{line}}: `{{code}}`. random.* у присвоєнні чи функції з назвою token/secret/password/otp/nonce."
+  impact: Підробка токенів скидання пароля, сесій, одноразових кодів.
+  fix:
+    generic: "Використовуйте модуль `secrets`: `secrets.token_urlsafe()`, `secrets.choice()`, `secrets.randbelow()`."
+    example: |
+      Було:
+        token = "".join(random.choice(ALPHABET) for _ in range(20))
+      Стало:
+        token = secrets.token_urlsafe(32)
+  rule:
+    language: python
+    engine: python-ast
+    message: "random.* (не криптостійкий) для секретного значення"
+    confidence: medium
+    match:
+      - {kind: call, names: ["random.random", "random.randint", "random.randrange", "random.choice", "random.choices", "random.getrandbits", "random.sample", "random.uniform", "numpy.random.*"], context: "token|secret|passw|pwd|otp|nonce|salt|session|reset|verif|api_?key|auth"}
+
+SAST-PY-TLS-VERIFY:
+  title: "Перевірку сертифіката TLS вимкнено — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:A/AC:H/PR:N/UI:N/S:U/C:H/I:L/A:N"
+  effort: low
+  cwe: [CWE-295]
+  owasp: ["A02:2021 Cryptographic Failures", "A07:2021 Identification and Authentication Failures"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: >
+    Програма приймає будь-який сертифікат, навіть підроблений. Будь-хто в тій самій мережі (кафе,
+    офісний Wi-Fi, провайдер) може читати й змінювати обмін даними, зокрема паролі й токени.
+  technical: "Рядок {{line}}: `{{code}}`. `verify=False`, `ssl._create_unverified_context()` чи `CERT_NONE`."
+  impact: Перехоплення й підміна трафіку (MITM).
+  fix:
+    generic: >
+      Приберіть verify=False. Для власного центру сертифікації вкажіть шлях до нього:
+      `verify="/path/ca.pem"` (requests) чи `ssl.create_default_context(cafile=...)`.
+    example: |
+      Було:
+        requests.get(url, verify=False)
+      Стало:
+        requests.get(url, timeout=10)                    # перевірка увімкнена типово
+        requests.get(url, verify="/etc/ssl/company-ca.pem")
+  rule:
+    language: python
+    engine: python-ast
+    message: "Перевірку сертифіката TLS вимкнено"
+    confidence: high
+    match:
+      - {kind: call, names: ["requests.*", "httpx.*", "*.get", "*.post", "*.put", "*.patch", "*.delete", "*.head", "*.request", "*.Client", "*.AsyncClient", "*.urlopen"], kwargs: {verify: false}}
+      - {kind: call, names: ["ssl._create_unverified_context", "ssl._create_stdlib_context"]}
+      - {kind: assign, names: ["*.verify_mode"], value: {names: ["ssl.CERT_NONE", "CERT_NONE"]}}
+      - {kind: assign, names: ["*.check_hostname"], value: {equals: false}}
+      - {kind: assign, names: ["*.verify"], value: {equals: false}}
+
+SAST-PY-DEBUG:
+  title: "Режим налагодження увімкнено в коді — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:L/A:N"
+  effort: low
+  cwe: [CWE-489, CWE-215]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: >
+    З налагодженням сервер показує відвідувачам сторінки помилок із кодом, змінними й
+    налаштуваннями, а у Flask/Werkzeug — ще й консоль, що виконує код Python.
+  technical: "Рядок {{line}}: `{{code}}`. `app.run(debug=True)`, `app.debug = True` чи `DEBUG = True` (Django)."
+  impact: Розкриття коду й секретів; у Werkzeug — виконання коду через консоль налагодження.
+  fix:
+    generic: "Вмикайте налагодження лише локально, через змінну оточення, і ніколи — на сервері."
+    example: |
+      Було:
+        app.run(host="0.0.0.0", debug=True)
+        DEBUG = True
+      Стало:
+        app.run(debug=os.environ.get("FLASK_DEBUG") == "1")
+        DEBUG = os.environ.get("DJANGO_DEBUG") == "1"
+  rule:
+    language: python
+    engine: python-ast
+    message: "Налагодження увімкнено прямо в коді"
+    confidence: medium
+    match:
+      - {kind: call, names: ["*.run", "*.run_simple"], kwargs: {debug: true}}
+      - {kind: call, names: ["werkzeug.serving.run_simple", "*.run_simple"], kwargs: {use_debugger: true}}
+      - {kind: assign, names: ["*.debug", "*.config.DEBUG"], value: {equals: true}}
+      - {kind: assign, names: ["DEBUG"], value: {equals: true}, file: '(settings|config|conf)[^/]*\.py$'}
+
+SAST-PY-CORS-ANY:
+  title: "CORS дозволяє будь-яке джерело — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-942]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: >
+    Сервер дозволяє читати свої відповіді з будь-якого сайту. Для публічного API без входу це
+    нормально; для API з cookie чи токеном — ризик, особливо разом із credentials.
+  technical: "Рядок {{line}}: `{{code}}`. `origins='*'`, `CORS_ALLOW_ALL_ORIGINS = True` чи заголовок `Access-Control-Allow-Origin: *`."
+  impact: Чужі сайти читають дані API від імені користувача (якщо API залежить від його cookie чи мережі).
+  fix:
+    generic: "Перелічіть дозволені джерела явно; не поєднуйте `*` з credentials."
+    example: |
+      Було:
+        CORS(app, origins="*")
+        CORS_ALLOW_ALL_ORIGINS = True
+      Стало:
+        CORS(app, origins=["https://app.example.com"])
+        CORS_ALLOWED_ORIGINS = ["https://app.example.com"]
+  rule:
+    language: python
+    engine: python-ast
+    message: "CORS відкрито для всіх джерел"
+    confidence: medium
+    match:
+      - {kind: call, names: ["flask_cors.CORS", "*.CORS", "flask_cors.cross_origin"], kwargs: {origins: "*"}}
+      - {kind: call, names: ["*.add_middleware"], kwarg_contains: {allow_origins: "*"}}
+      - {kind: assign, names: ["CORS_ALLOW_ALL_ORIGINS", "CORS_ORIGIN_ALLOW_ALL"], value: {equals: true}}
+      - {kind: assign, names: ["*.headers.Access-Control-Allow-Origin", "*.Access-Control-Allow-Origin"], value: {equals: "*"}}
+
+SAST-PY-JWT-NOVERIFY:
+  title: "JWT без перевірки підпису — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:N"
+  effort: low
+  cwe: [CWE-347]
+  owasp: ["A07:2021 Identification and Authentication Failures", "A02:2021 Cryptographic Failures"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: >
+    Токен входу читається без перевірки підпису (або дозволено алгоритм `none`). Будь-хто може
+    сам написати токен «я адміністратор», і сервер йому повірить.
+  technical: "Рядок {{line}}: `{{code}}`. `verify_signature: False`, `verify=False` чи `none` серед алгоритмів."
+  impact: Підробка токенів, вхід під будь-яким користувачем.
+  fix:
+    generic: "Завжди перевіряйте підпис і явно задавайте список алгоритмів без `none`."
+    example: |
+      Було:
+        claims = jwt.decode(token, options={"verify_signature": False})
+      Стало:
+        claims = jwt.decode(token, PUBLIC_KEY, algorithms=["RS256"], audience="my-api")
+  rule:
+    language: python
+    engine: python-ast
+    message: "JWT декодується без перевірки підпису"
+    confidence: high
+    match:
+      - {kind: call, names: ["jwt.decode", "*.jwt.decode", "jose.jwt.decode"], kwarg_dict: {options: {verify_signature: false}}}
+      - {kind: call, names: ["jwt.decode", "*.jwt.decode"], kwargs: {verify: false}}
+      - {kind: call, names: ["jwt.decode", "*.jwt.decode", "jose.jwt.decode"], kwarg_contains: {algorithms: "none"}}
+      - {kind: call, names: ["jwt.encode", "*.jwt.encode"], kwargs: {algorithm: "none"}}
+      - {kind: call, names: ["jose.jwt.get_unverified_claims", "jwt.get_unverified_claims"]}
+
+SAST-PY-HARDCODED-KEY:
+  title: "Секретний ключ фреймворку записано в коді — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:H/A:N"
+  effort: low
+  cwe: [CWE-798, CWE-321]
+  owasp: ["A07:2021 Identification and Authentication Failures", "A02:2021 Cryptographic Failures"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: >
+    `SECRET_KEY` підписує сесії, cookies і токени скидання пароля. Якщо ключ лежить у коді, кожен,
+    хто бачив код (колега, GitHub, підрядник), може підробити сесію будь-якого користувача.
+  technical: "Рядок {{line}}: `{{code}}` (значення приховано). Ключ — рядок-константа, а не змінна оточення."
+  impact: Підробка сесій і підписаних даних.
+  fix:
+    generic: >
+      Згенеруйте новий ключ (`python -c "import secrets; print(secrets.token_urlsafe(50))"`), зберігайте
+      його в змінній оточення чи менеджері секретів і вважайте старий скомпрометованим.
+    example: |
+      Було:
+        SECRET_KEY = "…ключ у коді…"
+        app.secret_key = "…"
+      Стало:
+        SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
+        app.secret_key = os.environ["FLASK_SECRET_KEY"]
+  rule:
+    language: python
+    engine: python-ast
+    message: "Ключ підпису сесій/токенів — константа в коді"
+    confidence: high
+    match:
+      - {kind: assign, names: ["SECRET_KEY", "*.secret_key", "*.config.SECRET_KEY", "JWT_SECRET_KEY", "*.config.JWT_SECRET_KEY", "JWT_SECRET", "SESSION_SECRET"], value: {literal_string: true, min_len: 1}}
+      - {kind: call, names: ["jwt.encode", "*.jwt.encode"], arg: 1, arg_is: literal}
+
+SAST-PY-COOKIE-FLAGS:
+  title: "Cookie без Secure/HttpOnly/SameSite — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-614, CWE-1004, CWE-1275]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "{{message}}{{detail_note}} у {{file}}:{{line}}."
+  simple: >
+    Без `Secure` cookie може піти незашифрованим HTTP, без `HttpOnly` — її прочитає JavaScript (і
+    XSS), без `SameSite` — її надішле чужий сайт (CSRF). Для сесійних cookie потрібні всі три.
+  technical: "Рядок {{line}}: `{{code}}`. Бракує (чи вимкнено): {{detail}}."
+  impact: Крадіжка сесії через XSS чи незашифрований канал, CSRF.
+  fix:
+    generic: "Ставте `secure=True, httponly=True, samesite=\"Lax\"` (чи `Strict`); у Django/Flask — відповідні налаштування."
+    example: |
+      Було:
+        resp.set_cookie("session", sid)
+        SESSION_COOKIE_SECURE = False
+      Стало:
+        resp.set_cookie("session", sid, secure=True, httponly=True, samesite="Lax")
+        SESSION_COOKIE_SECURE = True
+  rule:
+    language: python
+    engine: python-ast
+    message: "Cookie встановлюється без захисних прапорців"
+    confidence: medium
+    match:
+      - {kind: call, names: ["*.set_cookie"], kwargs_missing: [secure, httponly, samesite]}
+      - {kind: assign, names: ["SESSION_COOKIE_SECURE", "CSRF_COOKIE_SECURE", "SESSION_COOKIE_HTTPONLY", "*.config.SESSION_COOKIE_SECURE", "*.config.SESSION_COOKIE_HTTPONLY", "REMEMBER_COOKIE_SECURE"], value: {equals: false}}
+
+SAST-PY-CSRF-DISABLED:
+  title: "Захист від CSRF вимкнено — {{file}}:{{line}}"
+  category: code
+  cvss: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:L/A:N"
+  effort: low
+  cwe: [CWE-352]
+  owasp: ["A01:2021 Broken Access Control"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: >
+    Без захисту від CSRF чужий сайт може непомітно надіслати форму від імені користувача, який
+    увійшов у ваш сайт: змінити пароль, пошту, зробити замовлення.
+  technical: "Рядок {{line}}: `{{code}}`. `@csrf_exempt`, `WTF_CSRF_ENABLED = False` чи `csrf.exempt`."
+  impact: Дії від імені користувача без його відома.
+  fix:
+    generic: "Поверніть перевірку CSRF; для API з токеном у заголовку — переконайтеся, що cookie-автентифікації там немає."
+    example: |
+      Було:
+        @csrf_exempt
+        def change_email(request): ...
+      Стало:
+        def change_email(request): ...   # форма містить {% csrf_token %}
+  rule:
+    language: python
+    engine: python-ast
+    message: "CSRF-захист вимкнено"
+    confidence: medium
+    match:
+      - {kind: decorator, names: ["django.views.decorators.csrf.csrf_exempt", "csrf_exempt", "*.exempt"]}
+      - {kind: assign, names: ["WTF_CSRF_ENABLED", "*.config.WTF_CSRF_ENABLED", "WTF_CSRF_CHECK_DEFAULT"], value: {equals: false}}
+
+SAST-PY-DJANGO-HOSTS:
+  title: "ALLOWED_HOSTS дозволяє будь-який домен — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-20]
+  owasp: ["A05:2021 Security Misconfiguration"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: >
+    Django приймає запити з будь-яким заголовком Host. Тоді посилання в листах (скидання пароля)
+    можна змусити вести на чужий домен, а кеш — отруїти.
+  technical: "Рядок {{line}}: `{{code}}`. `'*'` в ALLOWED_HOSTS вимикає перевірку Host."
+  impact: Отруєння посилань скидання пароля й кешу (Host header injection).
+  fix:
+    generic: "Перелічіть свої домени явно."
+    example: |
+      Було:
+        ALLOWED_HOSTS = ["*"]
+      Стало:
+        ALLOWED_HOSTS = ["example.com", "www.example.com"]
+  rule:
+    language: python
+    engine: python-ast
+    message: "ALLOWED_HOSTS містить «*»"
+    confidence: high
+    match:
+      - {kind: assign, names: ["ALLOWED_HOSTS"], value: {contains: "*"}}
+
+SAST-PY-TEMPFILE:
+  title: "Небезпечне створення тимчасового файлу — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-377]
+  owasp: ["A01:2021 Broken Access Control"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: >
+    `tempfile.mktemp()` лише придумує назву, а файл створюється пізніше. Між цими моментами інший
+    процес може створити файл з такою назвою (чи посилання) і підмінити дані.
+  technical: "Рядок {{line}}: `{{code}}`. Гонка між вибором назви і створенням файлу (TOCTOU)."
+  impact: Підміна чи читання тимчасових даних іншим користувачем системи.
+  fix:
+    generic: "Використовуйте `tempfile.NamedTemporaryFile()`, `mkstemp()` чи `TemporaryDirectory()` — вони створюють файл атомарно."
+    example: |
+      Було:
+        path = tempfile.mktemp()
+        open(path, "w").write(data)
+      Стало:
+        with tempfile.NamedTemporaryFile("w", delete=False) as fh:
+            fh.write(data)
+  rule:
+    language: python
+    engine: python-ast
+    message: "tempfile.mktemp()/os.tempnam() — гонка при створенні файлу"
+    confidence: high
+    match:
+      - {kind: call, names: ["tempfile.mktemp", "os.tempnam", "os.tmpnam"]}
+
+SAST-PY-ASSERT-SECURITY:
+  title: "Перевірка доступу через assert — {{file}}:{{line}}"
+  category: code
+  severity: low
+  effort: low
+  cwe: [CWE-617, CWE-703]
+  owasp: ["A01:2021 Broken Access Control"]
+  summary: "{{message}} у {{file}}:{{line}}."
+  simple: >
+    `assert` зникає, якщо Python запущено з `-O` (так роблять деякі сервери й збірки). Тоді
+    перевірка «чи це адміністратор» просто не виконується.
+  technical: "Рядок {{line}}: `{{code}}`. Умова assert стосується прав, входу чи токена."
+  impact: Обхід перевірки доступу в оптимізованому запуску.
+  fix:
+    generic: "Замініть assert на явну перевірку з винятком чи відповіддю 403."
+    example: |
+      Було:
+        assert user.is_admin
+      Стало:
+        if not user.is_admin:
+            raise PermissionDenied
+  rule:
+    language: python
+    engine: python-ast
+    message: "assert використано для перевірки безпеки"
+    confidence: medium
+    match:
+      - {kind: assert, mentions: "is_admin|is_superuser|is_staff|is_authenticated|has_perm|permission|authoriz|logged_in|role|csrf|token|\\bauth"}

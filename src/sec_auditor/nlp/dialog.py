@@ -91,14 +91,14 @@ class Turn(BaseModel):
 _T: dict[str, tuple[str, str]] = {
     "intro": (
         "Я — відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери. Зараз уже вмію "
-        "перевіряти сайти, пошту й домени, а також залежності й секрети в папці вашого проєкту, і "
+        "перевіряти сайти, пошту й домени, а також залежності, секрети, код (SAST) і конфігурації (IaC) у папці вашого проєкту, і "
         "пояснюю знахідки простими словами. Нічого не ламаю: на сайтах дивлюся лише те, що бачить "
         "звичайний відвідувач (активні перевірки — тільки за записаним дозволом власника), а код "
         "лише читаю.\n\n"
         "Напишіть, наприклад: «перевір мій сайт example.com», «перевір пошту example.com швидко» "
         "або «перевір папку D:\\work\\shop».",
         "I am an open security auditor for websites, code, domains, mail and computers. Right now I "
-        "can check websites, mail and domains, plus dependencies and secrets in your project folder, "
+        "can check websites, mail and domains, plus dependencies, secrets, code (SAST) and infrastructure configs (IaC) in your project folder, "
         "and explain findings in plain words. I never break anything: on websites I only look at "
         "what any visitor sees (active checks require the owner's written permission), and code is "
         "read-only.\n\n"
@@ -176,10 +176,12 @@ _T: dict[str, tuple[str, str]] = {
         "project folder.",
     ),
     "image_later": (
-        "Перевірка Docker-образів з'явиться в етапі 6. Поки що можу перевірити сайт, пошту й домен "
-        "або папку проєкту.",
-        "Docker image checks arrive in stage 6. For now I can check a website, a mail domain or a "
-        "project folder.",
+        "Перевірку самих Docker-образів (шарів і пакетів у них) ще не зроблено. Dockerfile і "
+        "docker-compose у папці проєкту вже перевіряю — напишіть «перевір папку …». Також можу "
+        "перевірити сайт, пошту й домен.",
+        "Scanning Docker images themselves (layers and packages) is not done yet. Dockerfile and "
+        "docker-compose in a project folder are already checked — write \"check folder …\". I can "
+        "also check a website, a mail domain or a domain.",
     ),
     "need_report": (
         "Спершу потрібна перевірка — тоді зможу пояснити знахідки. Напишіть, що перевірити.",

@@ -117,7 +117,7 @@ def _tls_context() -> ssl.SSLContext:
     # Сертифікат лише читаємо й аналізуємо окремо (строк, ім'я, самопідписаний) —
     # тому без перевірки ланцюжка: інакше зламаний сертифікат ми б просто не побачили.
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    ctx.check_hostname = False
+    ctx.check_hostname = False  # sec-auditor: ignore[SAST-PY-TLS-VERIFY] сертифікат MX читаємо для аналізу, листів і паролів не надсилаємо
     ctx.verify_mode = ssl.CERT_NONE
     return ctx
 

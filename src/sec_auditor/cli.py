@@ -4,7 +4,7 @@
     uv run audit scan example.com     → скан з терміналу (для скриптів і CI)
     uv run audit chat                 → розмовний режим у терміналі
     uv run audit scan example.com --dry-run   → показати всі заплановані запити без відправки
-    uv run audit code D:/work/shop            → залежності й секрети в папці проєкту (лише читання)
+    uv run audit code D:/work/shop            → залежності, секрети, SAST та IaC у папці проєкту (лише читання)
     uv run audit deps status                  → згоди на OSV.dev/deps.dev і офлайн-знімок бази
 
 Коди виходу стабільні (для CI): 0 — гаразд; 1 — є знахідки ≥ --fail-on; 2 — помилка запиту;
@@ -252,8 +252,22 @@ def code(
     show_info: Annotated[
         bool, typer.Option("--show-info", help="Показати й примітки (Info)")
     ] = False,
+    sast: Annotated[
+        bool, typer.Option("--sast/--no-sast", help="Аналіз коду: ін'єкції, слабка криптографія тощо")
+    ] = True,
+    iac: Annotated[
+        bool, typer.Option("--iac/--no-iac", help="Dockerfile, compose, Kubernetes, Terraform, Actions, nginx")
+    ] = True,
+    baseline: Annotated[
+        Path | None,
+        typer.Option("--baseline", help="Файл відомих знахідок (типово — .sec-auditor-baseline.json у папці)"),
+    ] = None,
+    write_baseline: Annotated[
+        Path | None,
+        typer.Option("--write-baseline", help="Записати знайдене SAST/IaC як baseline у цей файл (поза папкою)"),
+    ] = None,
 ) -> None:
-    """Залежності, відомі вразливості й секрети в папці проєкту — лише читання."""
+    """Залежності, вразливості, секрети, аналіз коду й IaC у папці проєкту — лише читання."""
     if sum([online, offline, no_vulns]) > 1:
         console.print("[red]Оберіть щось одне: --online, --offline або --no-vulns.[/]")
         raise typer.Exit(EXIT_USAGE)
@@ -269,6 +283,10 @@ def code(
         fail_on=fail_on,
         show_info=show_info,
         dry_run=dry_run,
+        sast=sast,
+        iac=iac,
+        baseline=baseline,
+        write_baseline=write_baseline,
     )
 
 
@@ -367,6 +385,10 @@ def _run_code(
     fail_on: Severity | None = None,
     show_info: bool = False,
     dry_run: bool = False,
+    sast: bool = True,
+    iac: bool = True,
+    baseline: Path | None = None,
+    write_baseline: Path | None = None,
 ) -> None:
     from rich.markup import escape
 
@@ -390,6 +412,15 @@ def _run_code(
     if sbom is not None and any(is_inside(sbom.expanduser().resolve(), r.resolve()) for r in roots):
         console.print("[red]--sbom вказує всередину папки, яку перевіряю: перевірка — лише читання, тож туди нічого не пишу.[/]")
         raise typer.Exit(EXIT_USAGE)
+    if write_baseline is not None and any(is_inside(write_baseline.expanduser().resolve(), r.resolve()) for r in roots):
+        console.print(
+            "[red]--write-baseline вказує всередину папки, яку перевіряю: туди нічого не пишу. "
+            "Запишіть файл деінде, а в проєкт скопіюйте самі (як .sec-auditor-baseline.json).[/]"
+        )
+        raise typer.Exit(EXIT_USAGE)
+    if baseline is not None and not baseline.is_file():
+        console.print(f"[red]Файл baseline не знайдено: {escape(str(baseline))}[/]")
+        raise typer.Exit(EXIT_USAGE)
     for note in moved:
         console.print(f"[gold3]Пишу поза папкою проєкту —[/] {escape(note)}")
     request = ScanRequest(
@@ -398,6 +429,9 @@ def _run_code(
         intensity=intensity,
         vulns=vulns,  # перевірено вище: auto|online|offline|off
         git_history=history,
+        sast=sast,
+        iac=iac,
+        baseline=str(baseline.expanduser().resolve()) if baseline is not None else None,
     )
     planner = Planner(settings)
     try:
@@ -427,6 +461,21 @@ def _run_code(
         sbom.parent.mkdir(parents=True, exist_ok=True)
         sbom.write_bytes(source.read_bytes())
         console.print(f"SBOM (CycloneDX 1.6): {sbom}")
+    if write_baseline is not None:
+        from sec_auditor.sast import baseline as baseline_mod
+
+        ids = sorted(
+            {
+                str(f.params["stable_id"])
+                for result in report.checks
+                if result.check_id in ("code.sast", "code.iac")
+                for f in result.findings
+                if f.params.get("stable_id")
+            }
+        )
+        write_baseline.parent.mkdir(parents=True, exist_ok=True)
+        write_baseline.write_text(baseline_mod.dump(ids), encoding="utf-8")
+        console.print(f"Baseline ({len(ids)} знахідок SAST/IaC, без коду й секретів): {write_baseline}")
     raise typer.Exit(_exit_code(report, fail_on))
 
 

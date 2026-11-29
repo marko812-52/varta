@@ -64,3 +64,48 @@ def load_all(text: str) -> list[Any]:
     finally:
         loader.dispose()
     return documents
+
+
+# --- з номерами рядків (етап 6: Kubernetes, compose, GitHub Actions) ----------------------------
+
+
+class LineMap(dict[Any, Any]):
+    """Словник YAML, що пам'ятає, на якому рядку почався він сам і кожен його ключ."""
+
+    line: int = 0
+    key_lines: dict[Any, int]
+
+    def line_of(self, key: Any) -> int:
+        return getattr(self, "key_lines", {}).get(key, self.line)
+
+
+class _LineLoader(_StrictLoader):
+    def construct_line_map(self, node: yaml.MappingNode) -> Any:
+        data = LineMap()
+        data.line = node.start_mark.line + 1
+        data.key_lines = {}
+        yield data
+        data.update(self.construct_mapping(node))
+        for key_node, _value in node.value:
+            try:
+                key = self.construct_object(key_node)
+                data.key_lines[key] = key_node.start_mark.line + 1
+            except TypeError:  # нехешований ключ — без номера рядка
+                continue
+
+
+_LineLoader.add_constructor("tag:yaml.org,2002:map", _LineLoader.construct_line_map)
+
+
+def load_all_lines(text: str) -> list[Any]:
+    """Як `load_all`, але словники — `LineMap` з номерами рядків (ті самі обмеження)."""
+    loader = _LineLoader(text)
+    documents: list[Any] = []
+    try:
+        while loader.check_data():
+            if len(documents) >= MAX_DOCUMENTS:
+                raise UnsafeYaml(f"у файлі понад {MAX_DOCUMENTS} документів YAML — решту пропущено")
+            documents.append(loader.get_data())
+    finally:
+        loader.dispose()
+    return documents

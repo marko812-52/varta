@@ -206,7 +206,7 @@ def build(report: ScanReport, source: str) -> dict[str, object]:
 def main() -> None:
     if len(sys.argv) != 2:
         sys.exit("Використання: uv run python packaging/site_sample.py <шлях до report.json>")
-    report_json = Path(sys.argv[1])
+    report_json = Path(sys.argv[1])  # sec-auditor: ignore[SAST-PY-PATH-TRAVERSAL] скрипт збирання для розробника, шлях вказує він сам
     report = ScanReport.model_validate_json(report_json.read_text(encoding="utf-8"))
     source = ensure_publishable(report)
 

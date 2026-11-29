@@ -116,11 +116,13 @@ async def test_lab_offline_full_scan(settings: Settings, lab, tmp_path: Path) ->
     test_key = [f for f in by_code(report, "SEC-AWS-KEY") if f.location.startswith("tests/")]
     assert test_key and test_key[0].severity is Severity.LOW
     assert by_code(report, "SEC-STRIPE-TEST")[0].severity is Severity.LOW
-    # Пастки не показані.
-    locations = {f.location for f in report.all_findings()}
+    # Пастки не показані детектором секретів (SAST — окрема тема: див. нижче).
+    locations = {f.location for f in report.all_findings() if f.check_id != "code.sast"}
     for line in (8, 14, 23, 24, 25, 26, 27, 28):  # OLD_TOKEN, DOCS_KEY, os.environ, ${…}, приклад URL, UUID, changeme, ignore
         assert f"shop/settings.py:{line}" not in locations, line
     assert ".env.example" not in " ".join(locations)
+    # Для SAST `SECRET_KEY = "changeme"` — не секрет, а відомий усім ключ Django в коді: це знахідка.
+    assert "shop/settings.py:27" in {f.location for f in by_code(report, "SAST-PY-HARDCODED-KEY")}
     # Оцінка.
     assert report.overall.grade == "F"  # є Critical
     assert report.is_code and report.kinds == ["code"]

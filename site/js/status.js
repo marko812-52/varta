@@ -23,7 +23,7 @@ window.SA_CONFIG = {
 
   // Порядок тут = порядок у блоці «Стан можливостей».
   features: {
-    // --- Доступно (етапи 0–5) ---
+    // --- Доступно (етапи 0–6) ---
     "web-passive":  { status: "available", title: "Пасивні веб-перевірки" },
     "web-active":   { status: "available", title: "Безпечні активні веб-перевірки (з дозволом)" },
     "mail-basic":   { status: "available", title: "SPF, DMARC і висячі CNAME" },
@@ -39,9 +39,10 @@ window.SA_CONFIG = {
                       note: "ще не перевірено на реальному телефоні" }, // прибрати після перевірки
     "code-deps":    { status: "available", title: "Залежності з відомими вразливостями, SBOM" },
     "code-secrets": { status: "available", title: "Секрети в коді та історії git (без показу значень)" },
+    "code-sast":    { status: "available", title: "Аналіз коду (SAST) та інфраструктури як коду",
+                      note: "Python повністю, JS/TS — лексично, PHP/Java/Go/C# — базово" },
 
     // --- Скоро ---
-    "code-sast":    { status: "soon", title: "Аналіз коду (SAST) та інфраструктури як коду" },
     "local-audit":  { status: "soon", title: "Аудит комп'ютера (audit local)" },
     "ci":           { status: "soon", title: "CI і SARIF" },
     "plugins":      { status: "soon", title: "Плагіни перевірок" },
@@ -67,6 +68,6 @@ window.SA_CONFIG = {
 
   // Цифри, які показують лічильники. Лише перевірені факти.
   facts: {
-    tests: 713, // uv run pytest --collect-only -q → «713 tests collected»
+    tests: 759, // uv run pytest --collect-only -q → «759 tests collected»
   },
 };

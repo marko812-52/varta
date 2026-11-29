@@ -1,6 +1,6 @@
 """Список вбудованих перевірок. Імпорт модуля реєструє перевірку (декоратор @register)."""
 
-from sec_auditor.checks.code import deps, files, freshness, secrets, vulns
+from sec_auditor.checks.code import deps, files, freshness, sast, secrets, vulns
 from sec_auditor.checks.dns import axfr, caa, dangling, dnssec, ns
 from sec_auditor.checks.mail import dkim, dmarc, mx, smtp, spf, spoofing, transport
 from sec_auditor.checks.web import (
@@ -42,6 +42,7 @@ __all__ = [
     "ns",
     "redirect",
     "reflection",
+    "sast",
     "secrets",
     "smtp",
     "spf",
