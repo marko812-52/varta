@@ -63,7 +63,7 @@ LabSmtpOption = Annotated[
 
 app = typer.Typer(
     name="varta",
-    help="Varta — відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери. Знаходить і пояснює вразливості, не атакує.",
+    help="Varta — відкритий аудитор безпеки: сайти, код, домен і пошта. Знаходить і пояснює вразливості, не атакує.",
     invoke_without_command=True,
     add_completion=False,
     rich_markup_mode="rich",

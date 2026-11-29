@@ -3,7 +3,7 @@
 [![CI](https://github.com/marko812-52/varta/actions/workflows/ci.yml/badge.svg)](https://github.com/marko812-52/varta/actions/workflows/ci.yml)
 [![Ліцензія: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Varta — відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери.** Знаходить проблеми,
+**Varta — відкритий аудитор безпеки: сайти, код, домен і пошта.** Знаходить проблеми,
 пояснює їх простими словами, ставить оцінку A–F і підказує, що виправити першим. Нічого не ламає.
 
 ![HTML-звіт для google.com (пасивна перевірка)](docs/img/report-google.png)

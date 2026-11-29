@@ -9,21 +9,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Varta — відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери</title>
-  <meta name="description" content="Відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери. Знаходить проблеми, пояснює простими словами, ставить оцінку A–F і нічого не ламає. Працює локально, ліцензія MIT.">
+  <title>Varta — відкритий аудитор безпеки: сайти, код, домен і пошта</title>
+  <meta name="description" content="Відкритий аудитор безпеки: сайти, код, домен і пошта. Знаходить проблеми, пояснює простими словами, ставить оцінку A–F і нічого не ламає. Працює локально, ліцензія MIT.">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#0b0d12">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="uk_UA">
   <meta property="og:site_name" content="Varta">
   <meta property="og:title" content="Varta — відкритий аудитор безпеки">
-  <meta property="og:description" content="Сайти, код, домен, пошта і комп'ютери. Знаходить проблеми, пояснює простими словами, ставить оцінку A–F і нічого не ламає.">
+  <meta property="og:description" content="Сайти, код, домен і пошта. Знаходить проблеми, пояснює простими словами, ставить оцінку A–F і нічого не ламає.">
   <link rel="canonical" href="https://varta-bld.pages.dev/">
   <meta property="og:url" content="https://varta-bld.pages.dev/">
   <meta property="og:image" content="https://varta-bld.pages.dev/img/social-preview.png">
   <meta property="og:image:width" content="1280">
   <meta property="og:image:height" content="640">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Varta — відкритий аудитор безпеки">
+  <meta name="twitter:description" content="Сайти, код, домен і пошта. Знаходить і пояснює вразливості, не атакує. Відкритий код, MIT.">
+  <meta name="twitter:image" content="https://varta-bld.pages.dev/img/social-preview.png">
+  <meta property="og:image:alt" content="Varta — відкритий аудитор безпеки: сайти, код, домен і пошта">
   <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
   <link rel="stylesheet" href="css/style.css">
@@ -98,7 +102,7 @@
           <p class="eyebrow intro">Відкритий код · MIT · працює лише на вашому комп'ютері</p>
           <h1 class="display intro intro-solid" id="hero-title" data-delay="1">
             Відкритий аудитор безпеки
-            <span class="display-sub">сайти, код, домен, пошта і&nbsp;комп'ютери</span>
+            <span class="display-sub">сайти, код, домен і&nbsp;пошта</span>
           </h1>
           <p class="lead intro intro-solid" data-delay="2">
             Знаходить проблеми, пояснює їх простими словами, ставить оцінку A–F і підказує, що
@@ -106,8 +110,8 @@
             бачить звичайний відвідувач.
           </p>
           <div class="cta-row intro" data-delay="3">
-            <a class="btn btn-primary btn-lg" href="#download">
-              Завантажити
+            <a class="btn btn-primary btn-lg" href="https://github.com/marko812-52/varta/releases/latest">
+              Завантажити для Windows
               <svg class="i" aria-hidden="true" focusable="false"><use href="#i-arrow-down"/></svg>
             </a>
             <a class="btn btn-ghost btn-lg" href="#report">
@@ -134,7 +138,7 @@
             </button>
           </div>
           <ol class="feed-list" data-feed>
-            <li class="fl fl-cmd"><span class="fl-text">audit scan http://127.0.0.1:8088 -i deep</span></li>
+            <li class="fl fl-cmd"><span class="fl-text">varta scan http://127.0.0.1:8088 -i deep</span></li>
             <li class="fl fl-info"><span class="fl-key">план</span><span class="fl-text">безпечний активний · глибоко · до 300 запитів, не більше 5 на секунду</span></li>
             <li class="fl fl-info"><span class="fl-key">підстава</span><span class="fl-text">цей комп'ютер — дозвіл не потрібен</span></li>
             <li class="fl fl-find"><span class="fl-key">web.https</span><span class="fl-text">Сайт не працює через HTTPS</span><span class="fl-meta"><span class="sev" data-sev="medium">Medium 6.8</span><span class="ev">Підтверджено</span></span></li>
@@ -153,7 +157,7 @@
       <div class="container">
         <ul class="facts reveal" aria-label="Факти про Varta">
           <li class="fact">
-            <span class="fact-num"><span class="counter" data-counter data-fact="tests">493</span></span>
+            <span class="fact-num"><span class="counter" data-counter data-fact="tests">836</span></span>
             <span class="fact-text">автотестів, зокрема на те, що етичні правила неможливо обійти</span>
           </li>
           <li class="fact">
@@ -244,7 +248,7 @@
           <article class="card check-card reveal" data-delay="3">
             <svg class="card-icon" aria-hidden="true" focusable="false"><use href="#i-laptop"/></svg>
             <h3 class="h3">Комп'ютер</h3>
-            <p class="card-text">Повний аудит вашого Windows чи Linux. Чужі комп'ютери — лише з
+            <p class="card-text">Заплановано: повний аудит вашого Windows чи Linux. Чужі комп'ютери — лише з
               письмовим дозволом власника.</p>
             <ul class="feature-list">
               <li data-feature="local-audit">
@@ -584,10 +588,10 @@
           </div>
           <div class="tabpanel" role="tabpanel" id="panel-cli" aria-labelledby="tab-cli" hidden>
             <pre class="code" tabindex="0" aria-label="Команди терміналу"><code><span class="c"># пасивна перевірка; код виходу 1, якщо є знахідки High або вище</span>
-audit scan example.com --passive --fail-on high
+varta scan example.com --passive --fail-on high
 
 <span class="c"># усі заплановані запити й підстава — нічого не надсилається</span>
-audit scan example.com -i deep --dry-run
+varta scan example.com -i deep --dry-run
 
 <span class="c"># коди виходу</span>
 <span class="c"># 0 гаразд · 1 є знахідки ≥ --fail-on · 2 помилка в запиті</span>
@@ -602,7 +606,7 @@ audit scan example.com -i deep --dry-run
       <div class="container">
         <header class="section-head reveal">
           <p class="kicker"><span>06</span> Чесно</p>
-          <h2 class="h2" id="limits-title">Чого програма не робить.</h2>
+          <h2 class="h2" id="limits-title">Чого Varta не робить.</h2>
           <p class="section-lead">Краще знати межі інструмента до того, як покладатися на його звіт.</p>
         </header>
         <div class="limits-grid">
@@ -668,7 +672,7 @@ audit scan example.com -i deep --dry-run
                 <svg class="i" aria-hidden="true" focusable="false"><use href="#i-copy"/></svg>
               </button>
             </div>
-            <a class="btn btn-primary btn-block" data-release-link="exe" href="https://github.com/marko812-52/varta/releases/latest/download/varta-windows-x64.exe">Завантажити .exe</a>
+            <a class="btn btn-primary btn-block" data-release-link="exe" href="https://github.com/marko812-52/varta/releases/latest/download/varta-windows-x64.exe">Завантажити для Windows (.exe)</a>
             <a class="btn btn-ghost btn-block" data-release-link="sha256" href="https://github.com/marko812-52/varta/releases/latest/download/varta-windows-x64.exe.sha256">Файл .sha256</a>
             <a class="btn btn-ghost btn-block" data-release-link="page" href="https://github.com/marko812-52/varta/releases/latest">Усі файли релізу на GitHub</a>
           </article>
@@ -794,7 +798,7 @@ docker run --rm -p 127.0.0.1:8765:8765 -v varta-data:/data varta</code></pre>
           <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="bm-shield" d="M16 2.5 5 6.8v8c0 6.9 4.6 12.5 11 14.2 6.4-1.7 11-7.3 11-14.2v-8L16 2.5Z"/><path class="bm-tick" d="m11 16.3 3.4 3.4 6.8-7"/></svg>
           <span>Varta</span>
         </a>
-        <p class="muted">Відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери.</p>
+        <p class="muted">Відкритий аудитор безпеки: сайти, код, домен і пошта.</p>
       </div>
       <nav aria-label="Посилання у футері">
         <ul class="footer-links">
@@ -802,10 +806,11 @@ docker run --rm -p 127.0.0.1:8765:8765 -v varta-data:/data varta</code></pre>
           <li><a href="#safety">Безпека</a></li>
           <li><a href="report/lab.html">Повний зразок звіту</a></li>
           <li><a href="#download">Завантаження</a></li>
+          <li><a href="https://github.com/marko812-52/varta">GitHub</a></li>
         </ul>
       </nav>
       <div class="footer-legal">
-        <p>Ліцензія MIT · © 2026 Marko Vorok</p>
+        <p><a href="https://github.com/marko812-52/varta/blob/main/LICENSE">Ліцензія MIT</a> · © 2026 Marko Vorok</p>
         <p class="muted">Ця сторінка — без трекерів, cookies, форм і сторонніх ресурсів.</p>
         <p class="muted">Мова: українська. English — пізніше.</p>
       </div>
