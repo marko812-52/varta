@@ -2894,3 +2894,17 @@ strong {
     animation: none;
   }
 }
+
+/* Швидкий старт для Windows у розділі завантажень */
+.quickstart {
+  margin-block: 0 1.5rem;
+}
+.quickstart ol {
+  margin: 0.75rem 0 0;
+  padding-inline-start: 1.4rem;
+  display: grid;
+  gap: 0.6rem;
+}
+.quickstart code {
+  overflow-wrap: anywhere;
+}

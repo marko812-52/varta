@@ -17,7 +17,18 @@
 * **Одна програма на сайт, домен, пошту й код.** Залежності, секрети, SAST і IaC — в одному звіті.
 * **Працює локально.** Без хмари, акаунтів і ключів; у мережу — лише те, на що ви погодились.
 
-## Швидкий старт за 60 секунд
+## Швидкий старт для Windows
+
+1. Завантажте [`varta-windows-x64.exe`](https://github.com/marko812-52/varta/releases/latest/download/varta-windows-x64.exe) і `varta-windows-x64.exe.sha256` з [останнього релізу](https://github.com/marko812-52/varta/releases/latest).
+2. Перевірте контрольну суму: `(Get-FileHash .\varta-windows-x64.exe).Hash` має збігатися з файлом `.sha256`.
+3. Запустіть подвійним клацанням — інтерфейс відкриється в окремому вікні програми.
+4. Якщо Windows показує попередження SmartScreen: «Докладніше» → «Виконати однаково». Попередження
+   з'являється, бо програма ще не має цифрового підпису коду, а не через знайдену загрозу.
+
+Інші способи: `pipx install git+https://github.com/marko812-52/varta` · Docker:
+`git clone https://github.com/marko812-52/varta && cd varta && docker build -t varta .`
+
+## Швидкий старт за 60 секунд (з вихідного коду)
 
 Потрібні [uv](https://docs.astral.sh/uv/getting-started/installation/) і git (Python uv поставить сам).
 

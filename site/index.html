@@ -654,12 +654,23 @@ varta scan example.com -i deep --dry-run
           <h2 class="h2" id="download-title">Три способи встановити.</h2>
         </header>
 
-        <p class="section-lead reveal">Поточна версія — <a href="https://github.com/marko812-52/varta/releases/latest">Varta 0.1.0 на GitHub Releases</a>.</p>
+        <p class="section-lead reveal">Поточна версія — <a href="https://github.com/marko812-52/varta/releases/latest">Varta 0.1.1 на GitHub Releases</a>.</p>
+
+        <div class="card quickstart reveal" id="quickstart">
+          <h3 class="h3">Швидкий старт для Windows</h3>
+          <ol>
+            <li><a href="https://github.com/marko812-52/varta/releases/latest/download/varta-windows-x64.exe">Завантажте <code>varta-windows-x64.exe</code></a> і файл <code>.sha256</code> поруч.</li>
+            <li>Перевірте контрольну суму: <code>(Get-FileHash .\varta-windows-x64.exe).Hash</code> має збігатися з <code>.sha256</code>.</li>
+            <li>Запустіть подвійним клацанням — інтерфейс відкриється в окремому вікні.</li>
+            <li>Якщо Windows показує попередження SmartScreen: «Докладніше» → «Виконати однаково». Попередження є,
+              бо програма ще не має цифрового підпису коду, а не через знайдену загрозу.</li>
+          </ol>
+        </div>
 
         <div class="dl-grid">
           <article class="card dl reveal">
             <h3 class="h3" data-feature="app-exe">Windows <span class="badge" data-status="available">Доступно</span></h3>
-            <p>Подвійне клацання — і інтерфейс відкривається в браузері, без терміналу. Іконка в треї:
+            <p>Подвійне клацання — і інтерфейс відкривається в окремому вікні програми, без терміналу. Іконка в треї:
               «Відкрити», «Зупинити всі скани», «Вийти».</p>
             <div class="callout">
               <p><strong>Чому Windows попередить.</strong> Файл не підписаний: підпис коду платний.
