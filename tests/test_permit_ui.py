@@ -10,13 +10,13 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
-from sec_auditor.cli import app
-from sec_auditor.engine.planner import Planner
-from sec_auditor.models import Mode
-from sec_auditor.nlp.dialog import Conversation
-from sec_auditor.permits.store import PermitStore
 from tests.conftest import ScanHarness
 from tests.test_ui import client  # noqa: F401 — фікстура клієнта UI
+from varta.cli import app
+from varta.engine.planner import Planner
+from varta.models import Mode
+from varta.nlp.dialog import Conversation
+from varta.permits.store import PermitStore
 
 REPLY_TEXT = "From: owner@example.com\n\nДозволяю перевірку example.com"
 

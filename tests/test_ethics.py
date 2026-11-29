@@ -9,10 +9,11 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from sec_auditor.checks.base import Check, register
-from sec_auditor.config import Settings
-from sec_auditor.core.auditlog import AuditLog
-from sec_auditor.core.errors import (
+from tests.conftest import FakeResolver, FakeTls, Site
+from varta.checks.base import Check, register
+from varta.config import Settings
+from varta.core.auditlog import AuditLog
+from varta.core.errors import (
     BudgetExceeded,
     CircuitOpen,
     ForbiddenAction,
@@ -21,12 +22,12 @@ from sec_auditor.core.errors import (
     StopRequested,
     TimeWindowClosed,
 )
-from sec_auditor.core.guard import CircuitBreaker, HostRateLimiter, RequestBudget, StopToken
-from sec_auditor.core.permissions import PassiveOnlyPolicy
-from sec_auditor.core.scope import Scope
-from sec_auditor.engine.planner import Planner, ScanRequest
-from sec_auditor.knowledge.catalog import builtin_catalog
-from sec_auditor.models import (
+from varta.core.guard import CircuitBreaker, HostRateLimiter, RequestBudget, StopToken
+from varta.core.permissions import PassiveOnlyPolicy
+from varta.core.scope import Scope
+from varta.engine.planner import Planner, ScanRequest
+from varta.knowledge.catalog import builtin_catalog
+from varta.models import (
     Category,
     Confidence,
     Evidence,
@@ -35,12 +36,11 @@ from sec_auditor.models import (
     Mode,
     Severity,
 )
-from sec_auditor.net.base import NetworkGuard, RequestReason
-from sec_auditor.net.dns import GuardedDns
-from sec_auditor.net.http import GuardedHttpClient
-from sec_auditor.net.tls import GuardedTls
-from sec_auditor.targets import TargetKind, parse_web_target
-from tests.conftest import FakeResolver, FakeTls, Site
+from varta.net.base import NetworkGuard, RequestReason
+from varta.net.dns import GuardedDns
+from varta.net.http import GuardedHttpClient
+from varta.net.tls import GuardedTls
+from varta.targets import TargetKind, parse_web_target
 
 PASSIVE = RequestReason("test", "тест")
 ACTIVE = RequestReason("test", "активна спроба", mode=Mode.SAFE_ACTIVE)
@@ -163,7 +163,7 @@ async def test_honest_user_agent_is_sent(tmp_path: Path) -> None:
     await client.fetch("https://example.com/", PASSIVE)
     assert site.requests[0].headers["user-agent"] == "test"
     await client.aclose()
-    assert "sec-auditor" in Settings().user_agent
+    assert "varta" in Settings().user_agent
 
 
 async def test_429_pauses_host(tmp_path: Path) -> None:
@@ -224,8 +224,8 @@ def test_audit_stop_reaches_scans_with_another_reports_dir(tmp_path: Path) -> No
     # хоча `audit stop` обіцяє «зупинити всі запущені скани». Тепер є спільний файл у профілі.
     from typer.testing import CliRunner
 
-    from sec_auditor.cli import app
-    from sec_auditor.config import Settings
+    from varta.cli import app
+    from varta.config import Settings
 
     scan_settings = Settings(reports_dir=tmp_path / "custom-out")
     token = StopToken(
@@ -317,9 +317,9 @@ def test_proven_requires_poc() -> None:
 
 
 async def test_passive_check_cannot_claim_proven(harness) -> None:  # type: ignore[no-untyped-def]
-    from sec_auditor.checks.web.headers import SecurityHeadersCheck
-    from sec_auditor.engine.context import CheckContext, ScanContext
-    from sec_auditor.engine.events import EventLog
+    from varta.checks.web.headers import SecurityHeadersCheck
+    from varta.engine.context import CheckContext, ScanContext
+    from varta.engine.events import EventLog
 
     guard = make_guard(harness.settings.reports_dir.parent)
     target = parse_web_target("example.com")
@@ -386,14 +386,14 @@ def test_audit_log_tampering_is_detected(tmp_path: Path) -> None:
 # (2) знайдені ключі ніколи не перевіряються на реальних сервісах; (3) значення секретів не
 # зберігаються ніде.
 
-CODE_SRC = Path(__file__).resolve().parents[1] / "src" / "sec_auditor"
+CODE_SRC = Path(__file__).resolve().parents[1] / "src" / "varta"
 
 
 def _code_scan(settings: Settings, root: Path, transport: object) -> object:
     import asyncio
 
-    from sec_auditor.engine.runner import Scanner
-    from sec_auditor.targets import TargetKind
+    from varta.engine.runner import Scanner
+    from varta.targets import TargetKind
 
     plan = Planner(settings).build(
         ScanRequest(targets=[str(root)], kind=TargetKind.CODE, vulns="online")
@@ -405,8 +405,8 @@ def test_code_network_only_osv_and_depsdev_and_only_with_consent(
     settings: Settings, tmp_path: Path
 ) -> None:
     from lab.code_project import generate
-    from sec_auditor.code.consent import ConsentStore
     from tests.osv_stub import ExternalStub
+    from varta.code.consent import ConsentStore
 
     root = tmp_path / "project"
     generate(root, with_git=False)
@@ -432,8 +432,8 @@ def test_code_network_only_osv_and_depsdev_and_only_with_consent(
 def test_found_keys_are_never_verified_on_real_services(settings: Settings, tmp_path: Path) -> None:
     """Жодної «перевірки ключа»: ні адрес сервісів у коді, ні запитів зі значенням ключа."""
     from lab.code_project import generate
-    from sec_auditor.code.consent import ConsentStore
     from tests.osv_stub import ExternalStub
+    from varta.code.consent import ConsentStore
 
     # (hooks.slack.com тут немає: він є в самому шаблоні детектора вебхуків Slack.)
     services = ("api.github.com", "sts.amazonaws.com", "api.stripe.com", "slack.com/api",
@@ -459,7 +459,7 @@ def test_secret_values_are_never_stored(settings: Settings, tmp_path: Path) -> N
     import dataclasses
 
     from lab.code_project import generate
-    from sec_auditor.code.secrets import Hit
+    from varta.code.secrets import Hit
 
     assert not {"value", "secret", "raw", "match", "text"} & {
         f.name for f in dataclasses.fields(Hit)

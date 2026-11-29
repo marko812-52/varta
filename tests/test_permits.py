@@ -10,24 +10,24 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from sec_auditor.core.permissions import PermissionBasis
-from sec_auditor.models import Intensity
-from sec_auditor.permits.evidence import EvidenceRejected, assess, own_words, parse_evidence
-from sec_auditor.permits.letter import (
+from varta.core.permissions import PermissionBasis
+from varta.models import Intensity
+from varta.permits.evidence import EvidenceRejected, assess, own_words, parse_evidence
+from varta.permits.letter import (
     CONSENT_PHRASE_EN,
     CONSENT_PHRASE_UK,
     LetterRequest,
     render_letter,
 )
-from sec_auditor.permits.model import (
+from varta.permits.model import (
     Grantor,
     PermitDraft,
     PermitStatus,
     parse_exclusions,
     parse_targets,
 )
-from sec_auditor.permits.policy import StandardPolicy
-from sec_auditor.permits.store import PermitNotFound, PermitStore
+from varta.permits.policy import StandardPolicy
+from varta.permits.store import PermitNotFound, PermitStore
 
 TODAY = date(2026, 11, 28)
 OWNER_REPLY = (

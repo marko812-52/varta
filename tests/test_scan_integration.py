@@ -6,13 +6,13 @@ import json
 
 import pytest
 
-from sec_auditor.checks.base import load_checks
-from sec_auditor.checks.web.cookies import CookiesCheck
-from sec_auditor.core.auditlog import AuditLog
-from sec_auditor.core.guard import StopToken
-from sec_auditor.models import CheckStatus, Mode, ScanReport, Severity
-from sec_auditor.targets import TargetKind
 from tests.conftest import FakeResolver, FakeTls, ScanHarness, Site, codes, make_cert
+from varta.checks.base import load_checks
+from varta.checks.web.cookies import CookiesCheck
+from varta.core.auditlog import AuditLog
+from varta.core.guard import StopToken
+from varta.models import CheckStatus, Mode, ScanReport, Severity
+from varta.targets import TargetKind
 
 # Активні перевірки на «стандартній» інтенсивності й без дозволу не запускаються.
 # (Лише ті, що стосуються вебсайтів: SMTP і AXFR — для цілі «пошта і домен».)
@@ -200,7 +200,7 @@ async def test_cookie_values_never_stored(harness: ScanHarness) -> None:
 
 
 async def test_mail_only_scan_does_not_touch_website(harness: ScanHarness) -> None:
-    from sec_auditor.targets import TargetKind
+    from varta.targets import TargetKind
 
     report = await harness.run("example.com", kind=TargetKind.MAIL_DOMAIN)
     assert harness.site.requests == [] and harness.tls.calls == []
@@ -236,7 +236,7 @@ async def test_https_timeouts_only_are_a_limit_not_a_finding(
     # перевірено», а не «Сайт не працює через HTTPS». Відмова з'єднання — як і раніше знахідка.
     import httpx
 
-    from sec_auditor.checks.web import https as https_check
+    from varta.checks.web import https as https_check
 
     monkeypatch.setattr(https_check, "RETRY_DELAY_S", 0)
 

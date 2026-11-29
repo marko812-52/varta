@@ -1,4 +1,4 @@
-/* Згенеровано packaging/site_sample.py зі справжнього звіту sec-auditor. Не редагуйте вручну:
+/* Згенеровано packaging/site_sample.py зі справжнього звіту varta. Не редагуйте вручну:
  * перегенеруйте скриптом після нового скану стенду lab/. */
 window.SA_SAMPLE = {
   "source": "lab",

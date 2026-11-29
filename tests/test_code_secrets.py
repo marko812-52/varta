@@ -18,10 +18,10 @@ from pathlib import Path
 import pytest
 
 from lab.code_project import generate, github_token
-from sec_auditor.code import git
-from sec_auditor.code.files import ProjectTree
-from sec_auditor.code.secret_scan import group_hits, scan_files, scan_history, sensitive_label
-from sec_auditor.code.secrets import (
+from varta.code import git
+from varta.code.files import ProjectTree
+from varta.code.secret_scan import group_hits, scan_files, scan_history, sensitive_label
+from varta.code.secrets import (
     Fingerprinter,
     Hit,
     ScanStats,
@@ -225,7 +225,7 @@ def test_github_legacy_hash_name_leaves_trace() -> None:
         ("url = postgres://user:password@localhost/db", "placeholder"),
         ('api_key = "your_api_key_here"', "placeholder"),
         ('token = "${SERVICE_TOKEN}"', "placeholder"),
-        ('API_KEY = "' + rnd(40) + '"  # sec-auditor: ignore', "suppressed"),
+        ('API_KEY = "' + rnd(40) + '"  # varta: ignore', "suppressed"),
         ('password_hash = "' + rnd(40) + '"', "not_secret_name"),
         # Приклади коду в YAML/Markdown (власні правила SAST): вираз чи «…», а не значення.
         ("const token = Math.random().toString(36).slice(2);", "placeholder"),
@@ -265,7 +265,7 @@ def test_skip_trace_keeps_only_a_few_places_and_never_values() -> None:
         'request_id = "3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c"',
         'password = "aaaaaaaaaaaaaaaaaaaa"',
         "secret = self.settings.secret_value",
-        'LEGACY = "' + rnd(40) + '"  # sec-auditor: ignore',
+        'LEGACY = "' + rnd(40) + '"  # varta: ignore',
         'token = "' + rnd(40) + '"  # pragma: allowlist secret',
     ],
 )
@@ -275,7 +275,7 @@ def test_traps_are_not_reported(line: str) -> None:
 
 def test_suppressed_lines_are_counted() -> None:
     stats = ScanStats()
-    scan('API_KEY = "' + rnd(40) + '"  # sec-auditor: ignore\n', "app.py", stats)
+    scan('API_KEY = "' + rnd(40) + '"  # varta: ignore\n', "app.py", stats)
     assert stats.suppressed == 1
 
 
@@ -370,7 +370,7 @@ def test_history_finds_removed_secret(lab_project) -> None:  # type: ignore[no-u
 
 @needs_git
 def test_history_respects_stop(lab_project) -> None:  # type: ignore[no-untyped-def]
-    from sec_auditor.core.errors import StopRequested
+    from varta.core.errors import StopRequested
 
     root, _ = lab_project
 
@@ -401,9 +401,9 @@ def test_git_is_read_only(lab_project) -> None:  # type: ignore[no-untyped-def]
 
 
 def test_our_own_mask_marker_is_a_placeholder() -> None:
-    # Регресія з реального прогону: папка зі звітами sec-auditor містить рядки на кшталт
+    # Регресія з реального прогону: папка зі звітами varta містить рядки на кшталт
     # «POSTGRES_PASSWORD: ‹приховано›» — це наш маркер маскування, а не пароль.
-    from sec_auditor.code.redact import MASK
+    from varta.code.redact import MASK
 
     stats = ScanStats()
     hits = scan(f"POSTGRES_PASSWORD: {MASK}\nDB_PASSWORD = '{MASK}'\n", "report.html", stats)

@@ -3,12 +3,12 @@
 > ⚠️ **Сайт навмисно вразливий.** `python -m lab` слухає лише `127.0.0.1`. Не відкривайте його в
 > мережу й не розміщуйте в інтернеті.
 
-Стенд потрібен, щоб перевіряти безпечний активний режим sec-auditor на чомусь справжньому, а не на
+Стенд потрібен, щоб перевіряти безпечний активний режим Varta на чомусь справжньому, а не на
 чужих сайтах. Це цей комп'ютер, тому окремий дозвіл не потрібен.
 
 ```powershell
 uv run python -m lab                                  # http://127.0.0.1:8088/ + DNS і SMTP стенду
-uv run audit scan http://127.0.0.1:8088 -i deep       # у другому терміналі
+uv run varta scan http://127.0.0.1:8088 -i deep       # у другому терміналі
 ```
 
 Разом із сайтом запускаються навчальні DNS-сервери (`127.0.0.1:15353` і копія для підтвердження на
@@ -97,7 +97,7 @@ uv run audit scan http://127.0.0.1:8088 -i deep       # у другому тер
 
 ```powershell
 uv run python -m lab
-uv run audit scan lab.localhost --mail -i deep --dns 127.0.0.1:15353 --confirm-dns 127.0.0.1:15354 --lab-smtp-port 2525
+uv run varta scan lab.localhost --mail -i deep --dns 127.0.0.1:15353 --confirm-dns 127.0.0.1:15354 --lab-smtp-port 2525
 ```
 
 `--dns` спрямовує всі DNS-запити скану на стенд, `--confirm-dns` — друге незалежне джерело для
@@ -149,8 +149,8 @@ GitHub push protection і сканери секретів не блокують 
 
 ```powershell
 uv run python -m lab.code_project                         # створити (або перестворити) проєкт з історією git
-uv run audit code lab/code-project --offline              # без мережі: вразливості — лише з офлайн-знімка
-uv run audit code lab/code-project --online               # з OSV.dev — спершу покаже, що буде надіслано, і спитає згоду
+uv run varta code lab/code-project --offline              # без мережі: вразливості — лише з офлайн-знімка
+uv run varta code lab/code-project --online               # з OSV.dev — спершу покаже, що буде надіслано, і спитає згоду
 ```
 
 Без офлайн-знімка (`audit deps update-db`) і без згоди на OSV.dev перевірка вразливостей чесно
@@ -200,7 +200,7 @@ uv run audit code lab/code-project --online               # з OSV.dev — сп�
 | `EXAMPLE_URL = "postgres://user:password@localhost/db"` | шаблонний пароль із документації |
 | `REQUEST_ID = "3f2b…"` | UUID |
 | `SECRET_KEY = "changeme"` | заглушка |
-| `LEGACY_KEY = "…"  # sec-auditor: ignore` | позначка в рядку; у звіті лише кількість пропущених рядків, щоб людина перевірила їх сама |
+| `LEGACY_KEY = "…"  # varta: ignore` | позначка в рядку; у звіті лише кількість пропущених рядків, щоб людина перевірила їх сама |
 | `.env.example` | шаблон для інших розробників |
 
 Додатково `tests/test_code_output.py` будує під час тесту приклад JWT з jwt.io, хеші
@@ -226,7 +226,7 @@ uv run audit code lab/code-project --online               # з OSV.dev — сп�
 ```powershell
 uv run python -m lab.sast_project            # створити lab/sast-project/ (у .gitignore)
 uv run python -m lab.sast_project --score    # влучання, пропуски й хибні спрацювання
-uv run audit code lab/sast-project --no-vulns --no-history
+uv run varta code lab/sast-project --no-vulns --no-history
 ```
 
 Стенд — **пари файлів**: `vulnerable/<правило>-<файл>/…` з однією навмисною вадою і

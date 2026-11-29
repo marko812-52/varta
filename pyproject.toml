@@ -1,14 +1,14 @@
 [project]
-name = "sec-auditor"
+name = "varta"
 version = "0.1.0"
-description = "Відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери. Знаходить і пояснює вразливості, не атакує."
+description = "Varta — відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери. Знаходить і пояснює вразливості, не атакує."
 readme = "README.md"
 license = "MIT"
 authors = [
-    { name = "Marko Vorok", email = "vorokmarko@gmail.com" }
+    { name = "Marko Vorok", email = "341591853+marko812-52@users.noreply.github.com" }
 ]
 requires-python = ">=3.12"
-keywords = ["security", "audit", "vulnerability-assessment", "tls", "headers", "dmarc"]
+keywords = ["security", "scanner", "sast", "appsec", "cybersecurity", "audit", "vulnerability-assessment", "tls", "headers", "dmarc"]
 dependencies = [
     "certifi>=2026.11.20",
     "cryptography>=50.0.2",
@@ -23,13 +23,20 @@ dependencies = [
     "uvicorn>=0.54.0",
 ]
 
+[project.urls]
+Homepage = "https://varta.pages.dev/"
+Repository = "https://github.com/marko812-52/varta"
+Issues = "https://github.com/marko812-52/varta/issues"
+
 [project.scripts]
-# `uv run audit` — головна команда (без аргументів відкриває веб-інтерфейс)
-audit = "sec_auditor.cli:main"
+# `uv run varta` — головна команда (без аргументів відкриває веб-інтерфейс);
+# `audit` — старий псевдонім, щоб не ламати документацію й тести.
+varta = "varta.cli:main"
+audit = "varta.cli:main"
 
 [project.gui-scripts]
 # Застосунок без консолі: інтерфейс у браузері + іконка в треї (потрібен extra `desktop`).
-sec-auditor = "sec_auditor.desktop:main"
+varta-app = "varta.desktop:main"
 
 [project.optional-dependencies]
 desktop = [
@@ -38,7 +45,7 @@ desktop = [
 ]
 
 # Сторонні пакети можуть додавати свої перевірки через цю групу entry points:
-# [project.entry-points."sec_auditor.checks"]
+# [project.entry-points."varta.checks"]
 # my_check = "my_package.checks:MyCheck"
 
 [build-system]
@@ -94,5 +101,5 @@ plugins = ["pydantic.mypy"]
 exclude = ["lab/"]
 
 [tool.coverage.run]
-source = ["sec_auditor"]
+source = ["varta"]
 branch = true

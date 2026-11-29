@@ -1,7 +1,7 @@
 # У контекст збірки потрапляє лише код. Звіти й дозволи (персональні дані) — ніколи.
 reports/
 permits/
-.sec-auditor/
+.varta/
 .git/
 .github/
 .claude/

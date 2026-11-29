@@ -22,13 +22,13 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import NameOID
 
-from sec_auditor.config import Settings
-from sec_auditor.core.guard import StopToken
-from sec_auditor.engine.events import EventLog
-from sec_auditor.engine.planner import Planner, ScanPlan, ScanRequest
-from sec_auditor.engine.runner import Scanner
-from sec_auditor.models import ScanReport
-from sec_auditor.net.tls import TlsResult, TrustStore
+from varta.config import Settings
+from varta.core.guard import StopToken
+from varta.engine.events import EventLog
+from varta.engine.planner import Planner, ScanPlan, ScanRequest
+from varta.engine.runner import Scanner
+from varta.models import ScanReport
+from varta.net.tls import TlsResult, TrustStore
 
 # --- загальне -------------------------------------------------------------------------
 
@@ -36,13 +36,13 @@ from sec_auditor.net.tls import TlsResult, TrustStore
 @pytest.fixture(autouse=True)
 def _no_retry_delay(monkeypatch: pytest.MonkeyPatch) -> None:
     """Повторна спроба HTTPS у тестах — без 2-секундної паузи."""
-    monkeypatch.setattr("sec_auditor.checks.web.https.RETRY_DELAY_S", 0)
+    monkeypatch.setattr("varta.checks.web.https.RETRY_DELAY_S", 0)
 
     async def no_wait(_seconds: float) -> None:
         await asyncio.sleep(0)
 
     # Повтори запиту до OSV/deps.dev — теж без справжніх пауз (кількість повторів не змінюємо).
-    monkeypatch.setattr("sec_auditor.code.online._sleep", no_wait)
+    monkeypatch.setattr("varta.code.online._sleep", no_wait)
 
 
 @pytest.fixture(autouse=True)
@@ -50,7 +50,7 @@ def _isolated_profile(
     tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Жоден тест не пише в справжній профіль користувача (ключ відбитків, згоди, звіти)."""
-    monkeypatch.setenv("SEC_AUDITOR_HOME", str(tmp_path_factory.mktemp("profile")))
+    monkeypatch.setenv("VARTA_HOME", str(tmp_path_factory.mktemp("profile")))
 
 
 @pytest.fixture
@@ -96,7 +96,7 @@ class _Proxy:
 
 @pytest.fixture
 def virtual_time(monkeypatch: pytest.MonkeyPatch) -> VirtualClock:
-    from sec_auditor.core import guard
+    from varta.core import guard
 
     clock = VirtualClock()
     monkeypatch.setattr(guard, "time", _Proxy(time, monotonic=clock.monotonic))

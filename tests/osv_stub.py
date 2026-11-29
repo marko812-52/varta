@@ -19,8 +19,8 @@ from urllib.parse import unquote
 
 import httpx
 
-from sec_auditor.code.inventory import Dependency, Ecosystem
-from sec_auditor.code.osv import affects
+from varta.code.inventory import Dependency, Ecosystem
+from varta.code.osv import affects
 
 CRITICAL = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H"  # 10.0
 HIGH = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N"  # 7.5
@@ -130,7 +130,7 @@ def make_archive(path: Path, ecosystem: str, records: list[dict[str, Any]] | Non
 
 def build_snapshot(db_path: Path, tmp: Path, ecosystems: list[str] | None = None) -> Path:
     """Офлайн-знімок (sqlite) з синтетичних записів — тим самим кодом, що й `update-db`."""
-    from sec_auditor.code.osv_db import build_index, parse_ecosystem
+    from varta.code.osv_db import build_index, parse_ecosystem
 
     for eco in ecosystems or ["PyPI", "npm", "Go", "Maven"]:
         archive = make_archive(tmp / f"{eco}-all.zip", eco)

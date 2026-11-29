@@ -12,11 +12,11 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from sec_auditor import desktop, paths
-from sec_auditor.cli import app as cli_app
-from sec_auditor.config import Settings
-from sec_auditor.ui import server as ui_server
-from sec_auditor.ui.server import UiOptions, UiServer
+from varta import desktop, paths
+from varta.cli import app as cli_app
+from varta.config import Settings
+from varta.ui import server as ui_server
+from varta.ui.server import UiOptions, UiServer
 
 # --- теки даних -----------------------------------------------------------------------
 
@@ -40,9 +40,9 @@ def test_env_home_wins(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
         (
             "win32",
             {"LOCALAPPDATA": "C:/Users/u/AppData/Local"},
-            "C:/Users/u/AppData/Local/sec-auditor",
+            "C:/Users/u/AppData/Local/varta",
         ),
-        ("linux", {"XDG_DATA_HOME": "/home/u/.data"}, "/home/u/.data/sec-auditor"),
+        ("linux", {"XDG_DATA_HOME": "/home/u/.data"}, "/home/u/.data/varta"),
     ],
 )
 def test_user_data_dir_per_platform(
@@ -56,8 +56,8 @@ def test_user_data_dir_per_platform(
 
 def test_desktop_app_uses_user_data_dir(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(paths.HOME_ENV, raising=False)
-    monkeypatch.setattr(paths, "user_data_dir", lambda: Path("/data/sec-auditor"))
-    assert paths.default_dir("reports", desktop=True) == Path("/data/sec-auditor/reports")
+    monkeypatch.setattr(paths, "user_data_dir", lambda: Path("/data/varta"))
+    assert paths.default_dir("reports", desktop=True) == Path("/data/varta/reports")
 
 
 # --- один екземпляр і файл стану ---------------------------------------------------------
@@ -152,7 +152,7 @@ def test_console_fallback_stops_on_quit(settings: Settings, tmp_path: Path) -> N
 
 def test_icon_is_drawn_without_binary_files(tmp_path: Path) -> None:
     pytest.importorskip("PIL")
-    from sec_auditor.icon import draw_icon, save_icons
+    from varta.icon import draw_icon, save_icons
 
     image = draw_icon(64)
     assert image.size == (64, 64) and image.mode == "RGBA"

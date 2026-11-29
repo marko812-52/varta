@@ -445,7 +445,7 @@
       ["Запитів", `${SAMPLE.requests} з ${SAMPLE.budget}`],
       ["Тривалість", `${fmt.format(SAMPLE.duration_s)} с`],
       ["Знахідок", `${SAMPLE.total}: ${evidence}`],
-      ["Звіт", `sec-auditor ${SAMPLE.version}, ${SAMPLE.date}`],
+      ["Звіт", `varta ${SAMPLE.version}, ${SAMPLE.date}`],
     ];
     const dl = q("meta");
     meta.forEach(([k, v]) => dl.append(el("dt", null, k), el("dd", null, v)));

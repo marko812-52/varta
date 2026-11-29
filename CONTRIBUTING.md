@@ -20,7 +20,7 @@ uv run mypy src tests
 
 ## Нова перевірка
 
-1. Створіть клас-нащадок `Check` у `src/sec_auditor/checks/...` і позначте його декоратором
+1. Створіть клас-нащадок `Check` у `src/varta/checks/...` і позначте його декоратором
    `@register`.
 2. Заповніть атрибути:
    * `id`, `name`, `category`, `severity`, `mode`, `target_kinds`;
@@ -31,14 +31,14 @@ uv run mypy src tests
 3. Опишіть `planned_requests()` — це те, що бачить користувач у dry-run.
 4. Робіть запити **лише** через `ctx.http_get`, `ctx.dns`, `ctx.tls`. Повідомляйте результати через
    `ctx.add(code, ...)`, `ctx.ok(...)` і `ctx.limit(...)`.
-5. Додайте шаблони знахідок у `src/sec_auditor/knowledge/findings/*.yaml`. Кожен шаблон має:
+5. Додайте шаблони знахідок у `src/varta/knowledge/findings/*.yaml`. Кожен шаблон має:
    * тексти `summary`, `simple`, `technical`, `impact`;
    * `fix.generic` (обов'язково) і, за можливості, `nginx` / `apache` / `iis`;
    * CVSS-вектор (або `severity`, якщо CVSS незастосовний);
    * CWE, OWASP, ASVS.
 6. Напишіть тести: чисті функції аналізу окремо, плюс сценарій у `ScanHarness`.
 
-Плагіни можна підключати через entry points `sec_auditor.checks`. Етичні обмеження застосовуються
+Плагіни можна підключати через entry points `varta.checks`. Етичні обмеження застосовуються
 до плагінів так само.
 
 ## Правила

@@ -31,7 +31,7 @@ import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
-from sec_auditor.code.secrets import base62
+from varta.code.secrets import base62
 
 DEFAULT_DIR = Path(__file__).resolve().parent / "code-project"
 _ALNUM = string.ascii_letters + string.digits
@@ -96,7 +96,7 @@ def make_synthetic() -> Synthetic:
 # --- залежності -------------------------------------------------------------------------------
 
 REQUIREMENTS = """\
-# Навмисно старі версії (лабораторний проєкт sec-auditor)
+# Навмисно старі версії (лабораторний проєкт varta)
 --extra-index-url http://pypi.lab.invalid/simple
 Django==3.2.0
 requests==2.19.0
@@ -226,7 +226,7 @@ TOKEN_TEMPLATE = "${{SERVICE_TOKEN}}"
 EXAMPLE_URL = "postgres://user:password@localhost/db"
 REQUEST_ID = "3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c"
 SECRET_KEY = "changeme"
-LEGACY_KEY = "{_rand(_ALNUM, 40)}"  # sec-auditor: ignore
+LEGACY_KEY = "{_rand(_ALNUM, 40)}"  # varta: ignore
 '''
 
 
@@ -289,7 +289,7 @@ def generate(root: Path = DEFAULT_DIR, *, with_git: bool = True, force: bool = T
     _write(
         root,
         "README.md",
-        "# Лабораторний проєкт sec-auditor\n\nНавмисно вразливий. Не використовуйте як шаблон.\n",
+        "# Лабораторний проєкт varta\n\nНавмисно вразливий. Не використовуйте як шаблон.\n",
     )
     _write(root, ".gitignore", GITIGNORE)
     use_git = with_git and shutil.which("git") is not None

@@ -1,0 +1,56 @@
+"""Список вбудованих перевірок. Імпорт модуля реєструє перевірку (декоратор @register)."""
+
+from varta.checks.code import deps, files, freshness, sast, secrets, vulns
+from varta.checks.dns import axfr, caa, dangling, dnssec, ns
+from varta.checks.mail import dkim, dmarc, mx, smtp, spf, spoofing, transport
+from varta.checks.web import (
+    content,
+    cookies,
+    cors,
+    exposure,
+    fingerprint,
+    headers,
+    https,
+    methods,
+    redirect,
+    reflection,
+    sqli,
+    takeover,
+    tls,
+    tokens,
+)
+
+__all__ = [
+    "axfr",
+    "caa",
+    "content",
+    "cookies",
+    "cors",
+    "dangling",
+    "deps",
+    "dkim",
+    "dmarc",
+    "dnssec",
+    "exposure",
+    "files",
+    "fingerprint",
+    "freshness",
+    "headers",
+    "https",
+    "methods",
+    "mx",
+    "ns",
+    "redirect",
+    "reflection",
+    "sast",
+    "secrets",
+    "smtp",
+    "spf",
+    "spoofing",
+    "sqli",
+    "takeover",
+    "tls",
+    "tokens",
+    "transport",
+    "vulns",
+]

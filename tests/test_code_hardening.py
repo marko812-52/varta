@@ -37,22 +37,22 @@ import pytest
 from typer.testing import CliRunner
 
 from lab.code_project import Synthetic, generate, github_token
-from sec_auditor.checks.base import Check
-from sec_auditor.cli import app
-from sec_auditor.code import git as gitmod
-from sec_auditor.code.consent import ConsentStore
-from sec_auditor.code.online import MAX_RESPONSE_BYTES, ExternalClient, ExternalRefused
-from sec_auditor.code.osv import OnlineOsv, check_query
-from sec_auditor.code.outputs import clashes, relocated
-from sec_auditor.code.redact import MASK, mask_secrets
-from sec_auditor.code.secrets import Fingerprinter
-from sec_auditor.config import Settings
-from sec_auditor.engine.planner import PlanError, Planner, ScanRequest
-from sec_auditor.engine.runner import Scanner
-from sec_auditor.models import CheckStatus, ScanReport
-from sec_auditor.nlp.dialog import Conversation
-from sec_auditor.targets import TargetKind
 from tests.osv_stub import ExternalStub, build_snapshot
+from varta.checks.base import Check
+from varta.cli import app
+from varta.code import git as gitmod
+from varta.code.consent import ConsentStore
+from varta.code.online import MAX_RESPONSE_BYTES, ExternalClient, ExternalRefused
+from varta.code.osv import OnlineOsv, check_query
+from varta.code.outputs import clashes, relocated
+from varta.code.redact import MASK, mask_secrets
+from varta.code.secrets import Fingerprinter
+from varta.config import Settings
+from varta.engine.planner import PlanError, Planner, ScanRequest
+from varta.engine.runner import Scanner
+from varta.models import CheckStatus, ScanReport
+from varta.nlp.dialog import Conversation
+from varta.targets import TargetKind
 
 GIT = shutil.which("git")
 needs_git = pytest.mark.skipif(GIT is None, reason="git не встановлено")
@@ -423,7 +423,7 @@ def test_secret_values_never_leave_the_scanner(
         app,
         ["code", str(root), "--offline", "-o", str(settings.reports_dir), "--data", str(settings.data_dir),
          "--sbom", str(work / "bom.cdx.json"), "--show-info"],
-        env={"SEC_AUDITOR_HOME": str(work / "profile"), "COLUMNS": "200"},
+        env={"VARTA_HOME": str(work / "profile"), "COLUMNS": "200"},
     )  # fmt: skip
     assert result.exit_code in (0, 1), result.output
     assert (work / "bom.cdx.json").is_file(), "CLI мав справді просканувати папку"
@@ -487,7 +487,7 @@ async def test_exception_messages_are_masked(
     async def boom(self: Check, ctx: Any) -> None:
         raise ValueError(f"invalid literal for int() with base 10: '{token}' password='{rnd()}'")
 
-    from sec_auditor.checks.code.deps import DependencyHygieneCheck
+    from varta.checks.code.deps import DependencyHygieneCheck
 
     monkeypatch.setattr(DependencyHygieneCheck, "run", boom)
     caplog.set_level(logging.DEBUG)
@@ -520,14 +520,12 @@ def test_fingerprint_key_lives_in_profile(tmp_path: Path, monkeypatch: pytest.Mo
     project = tmp_path / "project"
     project.mkdir()
     monkeypatch.chdir(project)
-    monkeypatch.setenv("SEC_AUDITOR_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("VARTA_HOME", str(tmp_path / "home"))
     settings = Settings()
     assert settings.key_dir == tmp_path / "home"
-    monkeypatch.delenv("SEC_AUDITOR_HOME")
-    monkeypatch.setattr(
-        "sec_auditor.paths.user_data_dir", lambda: tmp_path / "AppData" / "sec-auditor"
-    )
-    assert Settings().key_dir == tmp_path / "AppData" / "sec-auditor"  # ніколи не поточна тека
+    monkeypatch.delenv("VARTA_HOME")
+    monkeypatch.setattr("varta.paths.user_data_dir", lambda: tmp_path / "AppData" / "varta")
+    assert Settings().key_dir == tmp_path / "AppData" / "varta"  # ніколи не поточна тека
     first = Fingerprinter.for_dir(tmp_path / "a")
     second = Fingerprinter.for_dir(tmp_path / "b")
     assert first("x") != second("x"), "ключ випадковий для кожного встановлення"
@@ -571,10 +569,10 @@ def test_cli_from_project_folder_writes_outside(
     before = tree_digest(project)
     home = tmp_path / "home"
     monkeypatch.chdir(project)
-    monkeypatch.setattr("sec_auditor.cli.REPORTS_DIR", Path("reports"))
-    monkeypatch.setattr("sec_auditor.cli.DATA_DIR", Path("data"))
+    monkeypatch.setattr("varta.cli.REPORTS_DIR", Path("reports"))
+    monkeypatch.setattr("varta.cli.DATA_DIR", Path("data"))
     result = cli.invoke(
-        app, ["code", ".", "--no-vulns"], env={"SEC_AUDITOR_HOME": str(home), "COLUMNS": "200"}
+        app, ["code", ".", "--no-vulns"], env={"VARTA_HOME": str(home), "COLUMNS": "200"}
     )
     assert result.exit_code in (0, 1), result.output
     assert "поза папкою проєкту" in result.output
@@ -781,7 +779,7 @@ def test_no_request_without_consent_from_any_entry_point(
     project = _code_project(tmp_path)
     stub = ExternalStub()
     # CLI: --online, на питання про згоду — «ні».
-    import sec_auditor.engine.runner as runner_mod
+    import varta.engine.runner as runner_mod
 
     original = runner_mod.Scanner.__init__
 

@@ -1,11 +1,11 @@
-# sec-auditor
+# Varta
 
 **Відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери.** Знаходить проблеми, пояснює
 їх простими словами, ставить оцінку A–F і підказує, що виправити першим. Нічого не ламає.
 Зараз уже вміє перевіряти сайти, пошту, домени й папки проєктів (залежності, вразливості пакетів,
 секрети, аналіз коду й IaC); аудит самого комп'ютера (`audit local`) — наступний етап (див. план).
 
-**Сторінка проєкту:** <https://sec-auditor.pages.dev/> — опис, живий зразок звіту стенду `lab/` і
+**Сторінка проєкту:** <https://varta.pages.dev/> — опис, живий зразок звіту стенду `lab/` і
 чесні статуси можливостей.
 
 > ⚠️ **Етика.** Інструмент лише знаходить і звітує — не експлуатує. Без записаного дозволу власника
@@ -20,11 +20,11 @@
 Потрібні [uv](https://docs.astral.sh/uv/getting-started/installation/) і git (Python uv поставить сам).
 
 ```powershell
-git clone <адреса цього репозиторію> sec-auditor
-cd sec-auditor
+git clone <адреса цього репозиторію> varta
+cd varta
 uv sync                                        # залежності точно за uv.lock
-uv run audit scan example.com --passive        # пасивний скан: лише те, що бачить звичайний відвідувач
-uv run audit                                   # або веб-інтерфейс на 127.0.0.1
+uv run varta scan example.com --passive        # пасивний скан: лише те, що бачить звичайний відвідувач
+uv run varta                                   # або веб-інтерфейс на 127.0.0.1
 ```
 
 Хочете побачити активні перевірки, нікого не чіпаючи? Запустіть навчальний вразливий сайт на своєму
@@ -32,7 +32,7 @@ uv run audit                                   # або веб-інтерфей�
 
 ```powershell
 uv run python -m lab                           # http://127.0.0.1:8088/ — лише цей комп'ютер
-uv run audit scan http://127.0.0.1:8088 -i deep
+uv run varta scan http://127.0.0.1:8088 -i deep
 ```
 
 Звіти (HTML, JSON, аудит-лог) — у `reports/`; ця тека в `.gitignore`.
@@ -53,7 +53,7 @@ uv run audit scan http://127.0.0.1:8088 -i deep
 | Залежності проєкту | requirements.txt, Pipfile.lock, poetry.lock, uv.lock, package.json / package-lock.json, yarn.lock, pnpm-lock.yaml, go.mod / go.sum, Cargo.lock, pom.xml, Gemfile.lock, composer.lock; також маніфести `pyproject.toml`, `Pipfile`, `Cargo.toml`, `Gemfile`, `composer.json` і налаштування реєстрів `.npmrc`, `.yarnrc.yml`. Знаходить: немає lock-файлу, версії без закріплення, немає хешів цілісності, git- і URL-залежності без закріпленого коміту, HTTP-реєстри й вимкнений TLS, кілька індексів («dependency confusion»), скрипти встановлення npm, застарілі й давно не оновлювані пакети |
 | Вразливості пакетів | база **OSV.dev** — онлайн лише зі згоди (надсилаються тільки назви й версії пакетів) або з **офлайн-знімка** (`audit deps update-db`); одна знахідка на пакет, версія з виправленням і команда оновлення для свого менеджера пакетів, CVSS з бази; шкідливі пакети (`MAL-…`) — Critical |
 | Секрети | 19 відомих форматів (GitHub, GitLab, AWS, Google, Slack, Stripe, npm, PyPI, Telegram, JWT, приватні ключі, паролі в адресах…) і ентропійний пошук; у файлах та **в історії git**; файли `.env` і ключі в репозиторії, `.env` без `.gitignore`. Значення ніде не зберігаються — лише тип, файл, рядок і відбиток; токени GitHub (`ghp_`/`gho_`/`ghu_`/`ghs_`/`ghr_`, `github_pat_`, старі 40-hex) — контрольна сума **офлайн**; відкинуті збіги лишають слід у звіті |
-| Аналіз коду (SAST) | Python — повністю, через синтаксичне дерево (`ast`) і простий потік даних «параметр запиту → небезпечний виклик» у межах функції; JavaScript/TypeScript — власний лексичний розбір (без повного дерева, впевненість нижча); PHP, Java, Go, C# — **базово**. Шукає: SQL- і NoSQL-ін'єкції, команди ОС і `shell=True`, `eval`/`exec`/`Function`, `render_template_string` (SSTI), `pickle`/`yaml.load`/`marshal`, path traversal, SSRF, open redirect, `innerHTML`/`dangerouslySetInnerHTML`/`document.write`, XXE, слабку криптографію (MD5/SHA-1 для паролів, ECB, сталий IV, `random` для токенів), `verify=False`, `debug=True`, CORS `*`, JWT без перевірки підпису, ключі фреймворків у коді, cookies без Secure/HttpOnly/SameSite, вимкнений CSRF, Django `DEBUG`/`ALLOWED_HOSTS=*`, `mktemp`, `assert` для перевірки прав. 95 правил у YAML (CWE, OWASP Top 10, поради «було → стало»), ігнор `# sec-auditor: ignore[ID] причина` (лише з причиною), baseline |
+| Аналіз коду (SAST) | Python — повністю, через синтаксичне дерево (`ast`) і простий потік даних «параметр запиту → небезпечний виклик» у межах функції; JavaScript/TypeScript — власний лексичний розбір (без повного дерева, впевненість нижча); PHP, Java, Go, C# — **базово**. Шукає: SQL- і NoSQL-ін'єкції, команди ОС і `shell=True`, `eval`/`exec`/`Function`, `render_template_string` (SSTI), `pickle`/`yaml.load`/`marshal`, path traversal, SSRF, open redirect, `innerHTML`/`dangerouslySetInnerHTML`/`document.write`, XXE, слабку криптографію (MD5/SHA-1 для паролів, ECB, сталий IV, `random` для токенів), `verify=False`, `debug=True`, CORS `*`, JWT без перевірки підпису, ключі фреймворків у коді, cookies без Secure/HttpOnly/SameSite, вимкнений CSRF, Django `DEBUG`/`ALLOWED_HOSTS=*`, `mktemp`, `assert` для перевірки прав. 95 правил у YAML (CWE, OWASP Top 10, поради «було → стало»), ігнор `# varta: ignore[ID] причина` (лише з причиною), baseline |
 | Інфраструктура як код (IaC) | **Dockerfile** (root, `latest`, `ADD` з URL, `curl \| sh`, секрети в `ENV`/`ARG`, `EXPOSE 22`, без `HEALTHCHECK`), **docker-compose** (privileged, `network_mode: host`, `docker.sock`, БД на 0.0.0.0, секрети в environment), **Kubernetes** (privileged, root, `allowPrivilegeEscalation`, hostPath/hostNetwork, без limits, `latest`, зайві capabilities), **Terraform** (22/3389 з 0.0.0.0/0, публічні сховища, диски без шифрування, IAM `*`), **GitHub Actions** (`pull_request_target` з кодом PR, ін'єкція `${{ github.event.* }}`, дії без SHA, `write-all`), **nginx/Apache** (версія, перелік файлів, старий TLS, HSTS). YAML — без якорів, HCL — без обчислення виразів |
 | SBOM | CycloneDX 1.6 JSON (purl, хеші, прямі/транзитивні, знайдені вразливості) — для Dependency-Track, Grype, Trivy |
 | Безпечний активний режим | відбитий XSS (маркер, потім інертний тег `<sa-…>`); SQL-ін'єкції (лише лапки, максимум «Підтверджено»); open redirect і CORS (домен `.invalid`, за редиректом не йдемо); відкриті `.git`, `.env`, архіви й діагностика (лише HEAD, вміст не завантажується); перелік файлів у теках; сторінки помилок з налагодженням; HTTP-методи (лише OPTIONS) |
@@ -82,16 +82,16 @@ uv run audit scan http://127.0.0.1:8088 -i deep
 
 Сканер працює лише на вашому комп'ютері — у хмару нічого не надсилається.
 
-**Windows: застосунок.** Завантажте `sec-auditor-windows-x64.exe` з релізів і запустіть. Файл
+**Windows: застосунок.** Завантажте `varta-windows-x64.exe` з релізів і запустіть. Файл
 **не підписаний** (підпис коду платний), тож Windows SmartScreen попередить: «Докладніше» →
 «Виконати все одно». Перед запуском звірте SHA-256 з файлом `.sha256` поруч:
 
 ```powershell
-Get-FileHash .\sec-auditor-windows-x64.exe -Algorithm SHA256
+Get-FileHash .\varta-windows-x64.exe -Algorithm SHA256
 ```
 
-Звіти, дозволи й журнал програми лежать у `%LOCALAPPDATA%\sec-auditor` (macOS —
-`~/Library/Application Support/sec-auditor`, Linux — `~/.local/share/sec-auditor`). Закрити
+Звіти, дозволи й журнал програми лежать у `%LOCALAPPDATA%\varta` (macOS —
+`~/Library/Application Support/varta`, Linux — `~/.local/share/varta`). Закрити
 програму — «Вийти» в іконці в треї або «Налаштування» → «Закрити програму». Повторний запуск не
 створює другу копію, а відкриває вкладку з уже запущеною. Для macOS (Apple Silicon) і Linux у
 релізі є такі самі збірки.
@@ -99,26 +99,26 @@ Get-FileHash .\sec-auditor-windows-x64.exe -Algorithm SHA256
 **pipx** (будь-яка ОС з Python 3.12+):
 
 ```powershell
-pipx install ".\sec_auditor-0.1.0-py3-none-any.whl[desktop]"   # wheel з релізу
-audit                 # інтерфейс з терміналу, як `uv run audit`
-sec-auditor           # те саме без терміналу, з іконкою в треї
+pipx install ".\varta-0.1.0-py3-none-any.whl[desktop]"   # wheel з релізу
+audit                 # інтерфейс з терміналу, як `uv run varta`
+Varta           # те саме без терміналу, з іконкою в треї
 ```
 
-`[desktop]` додає іконку в треї (Pillow, pystray). Без нього `sec-auditor` працює в консольному
+`[desktop]` додає іконку в треї (Pillow, pystray). Без нього `varta` працює в консольному
 режимі.
 
 **Docker:**
 
 ```powershell
-docker build -t sec-auditor .
-docker run --rm -p 127.0.0.1:8765:8765 -v sec-auditor-data:/data sec-auditor
+docker build -t varta .
+docker run --rm -p 127.0.0.1:8765:8765 -v varta-data:/data varta
 ```
 
 Відкрийте посилання з токеном, яке контейнер надрукує в журнал. Порт публікуйте **лише** на
 `127.0.0.1`: без цього Docker відкриє інтерфейс усій мережі. Усередині контейнера `localhost` — це
 сам контейнер; ваш комп'ютер для нього — `host.docker.internal` (приватна адреса, тож перевірка
 лише після «це моя мережа»). Доступ з телефона в контейнері вимкнено. Після першого релізу образ
-буде й у GitHub Container Registry (`ghcr.io/<власник>/sec-auditor`).
+буде й у GitHub Container Registry (`ghcr.io/<власник>/varta`).
 
 ### Телефон у домашній мережі
 
@@ -139,30 +139,30 @@ docker run --rm -p 127.0.0.1:8765:8765 -v sec-auditor-data:/data sec-auditor
 
 ```powershell
 uv sync
-uv run audit                          # веб-інтерфейс на 127.0.0.1 (відкриється браузер)
-uv run audit scan example.com         # скан з терміналу
-uv run audit scan example.com --dry-run   # показати всі заплановані запити, нічого не надсилаючи
-uv run audit chat                     # розмова в терміналі
-uv run audit stop                     # зупинити всі скани (stop-файл)
+uv run varta                          # веб-інтерфейс на 127.0.0.1 (відкриється браузер)
+uv run varta scan example.com         # скан з терміналу
+uv run varta scan example.com --dry-run   # показати всі заплановані запити, нічого не надсилаючи
+uv run varta chat                     # розмова в терміналі
+uv run varta stop                     # зупинити всі скани (stop-файл)
 ```
 
 Перевірка папки проєкту (лише читання: нічого не встановлюється й не запускається):
 
 ```powershell
-uv run audit code D:\work\shop                     # офлайн-знімок OSV, якщо є; інакше без вразливостей
-uv run audit code D:\work\shop --online            # OSV.dev: спершу покаже, що буде надіслано, і спитає згоду
-uv run audit code D:\work\shop --offline --sbom bom.cdx.json --fail-on high
-uv run audit deps consent osv                       # дати або відкликати (--revoke) згоду окремо
-uv run audit deps update-db -e PyPI -e npm          # завантажити офлайн-знімок бази OSV (покаже розмір і спитає)
-uv run audit deps status                            # згоди й стан знімка
+uv run varta code D:\work\shop                     # офлайн-знімок OSV, якщо є; інакше без вразливостей
+uv run varta code D:\work\shop --online            # OSV.dev: спершу покаже, що буде надіслано, і спитає згоду
+uv run varta code D:\work\shop --offline --sbom bom.cdx.json --fail-on high
+uv run varta deps consent osv                       # дати або відкликати (--revoke) згоду окремо
+uv run varta deps update-db -e PyPI -e npm          # завантажити офлайн-знімок бази OSV (покаже розмір і спитає)
+uv run varta deps status                            # згоди й стан знімка
 uv run python -m lab.code_project                   # навчальний проєкт із синтетичними секретами
-uv run audit code D:\work\shop --no-iac --write-baseline D:\tmp\baseline.json   # лише SAST; відомі знахідки — у baseline
-uv run audit code D:\work\shop --baseline D:\tmp\baseline.json                 # показати лише нові
+uv run varta code D:\work\shop --no-iac --write-baseline D:\tmp\baseline.json   # лише SAST; відомі знахідки — у baseline
+uv run varta code D:\work\shop --baseline D:\tmp\baseline.json                 # показати лише нові
 uv run python -m lab.sast_project --score           # стенд SAST/IaC: пари «вразливе / безпечне», точність
 ```
 
 Параметри `code`: `--no-history` (не читати історію git), `--no-vulns`, `--no-sast`, `--no-iac`,
-`--baseline ФАЙЛ` (типово — `.sec-auditor-baseline.json` у папці, якщо він там є; лише читання),
+`--baseline ФАЙЛ` (типово — `.varta-baseline.json` у папці, якщо він там є; лише читання),
 `--write-baseline ФАЙЛ` (тільки поза папкою: всередину проєкту нічого не пишемо), `-i quick|standard|deep|max`
 (скільки комітів історії і запитів до баз), `--dry-run`. У розмові: «перевір папку
 "D:\My Projects\shop"» (шлях з пробілами — у лапках), «перевір папку … офлайн». З телефона
@@ -172,15 +172,15 @@ uv run python -m lab.sast_project --score           # стенд SAST/IaC: па�
 
 ```powershell
 uv run python -m lab                              # навчальний стенд на http://127.0.0.1:8088/
-uv run audit scan http://127.0.0.1:8088 -i deep   # цей комп'ютер — дозвіл не потрібен
-uv run audit scan lab.localhost --mail -i deep --dns 127.0.0.1:15353 --confirm-dns 127.0.0.1:15354 --lab-smtp-port 2525
+uv run varta scan http://127.0.0.1:8088 -i deep   # цей комп'ютер — дозвіл не потрібен
+uv run varta scan lab.localhost --mail -i deep --dns 127.0.0.1:15353 --confirm-dns 127.0.0.1:15354 --lab-smtp-port 2525
 
-uv run audit permit letter example.com --name "Ваше ім'я" --contact you@example.org -o letter.txt
-uv run audit permit add example.com --grantor-name "Ім'я власника" --grantor-email owner@example.com `
+uv run varta permit letter example.com --name "Ваше ім'я" --contact you@example.org -o letter.txt
+uv run varta permit add example.com --grantor-name "Ім'я власника" --grantor-email owner@example.com `
     --emergency "+380..." --by "Ваше ім'я" --evidence reply.eml --exclude /admin --attest
-uv run audit permit list
-uv run audit scan example.com -i deep --dry-run   # план покаже підставу: хто дозволив і межі
-uv run audit permit revoke p-20261128-1a2b3c --reason "роботи завершено"
+uv run varta permit list
+uv run varta scan example.com -i deep --dry-run   # план покаже підставу: хто дозволив і межі
+uv run varta permit revoke p-20261128-1a2b3c --reason "роботи завершено"
 ```
 
 Те саме є в інтерфейсі на екрані «Дозволи». Фраза «мені дозволили» в розмові відкриває майстер, але
@@ -208,7 +208,7 @@ example.com», «чи можна підробити лист від example.com�
 | Стенд SAST/IaC (`lab/sast-project`) | 97 вразливих прикладів, 110 безпечних пасток | **97/97**; хибне — **1** свідоме (`trap-py-int-id`, див. METHODOLOGY); ~2 с |
 | Стенд коду (`lab/code-project`) | залежності, секрети, `.env`, ключі | усе з ключа відповідей (перевіряє тест), ~1 с |
 | Пасивно, публічні сайти | 69 сайтів: WordPress, Drupal, Joomla, Shopify, Wix, Ghost, TYPO3; Cloudflare, Fastly, Akamai, Vercel, Netlify; UA, PL, DE, FR, UK, US, JP, BR, IN, CN; університети; badssl.com | **0** падінь і зависань; медіана 2,3 с і 21 запит на сайт (макс. 38 с і 30); badssl.com: самопідписаний, чужий хост, недовірений корінь і прострочений сертифікат знайдено |
-| `audit code` на 10 власних проєктах | Python (FastAPI, Telegram-бот, навчальні), C/C++, сам sec-auditor | **0** падінь; 0,7–16 с на проєкт |
+| `audit code` на 10 власних проєктах | Python (FastAPI, Telegram-бот, навчальні), C/C++, сам Varta | **0** падінь; 0,7–16 с на проєкт |
 
 Знайдено й виправлено під час прогонів (кожне — з регресійним тестом): `audit stop` не зупиняв скан
 з `-o` іншою текою; хибні SQL-ін'єкції на безпечному `psycopg.sql.SQL(...).format(...)`; обхід заходив
@@ -260,7 +260,7 @@ TLS-рукостискання після таймауту не повторюв
 * **Зовнішні бази для коду** (OSV.dev, deps.dev) — окремий клієнт із білим списком адрес, згодою,
   бюджетом і записом кожного запиту в аудит-лог (тіло — лише SHA-256). Без згоди він не надішле
   нічого; з `--offline` не створюється взагалі.
-* **Знахідки описані в YAML-каталозі** (`src/sec_auditor/knowledge/findings/`): тексти трьох рівнів
+* **Знахідки описані в YAML-каталозі** (`src/varta/knowledge/findings/`): тексти трьох рівнів
   (коротко / просто / технічно), CVSS-вектор, CWE, OWASP Top 10 2021, ASVS 4.0.3, ATT&CK, інструкції
   для nginx / Apache / IIS / Cloudflare.
 
@@ -271,7 +271,7 @@ TLS-рукостискання після таймауту не повторюв
 ```powershell
 uv sync --extra desktop
 uv run pytest            # 836 тестів, без інтернету (MockTransport, ASGI-стенд lab/, DNS/SMTP стенду на 127.0.0.1, фейкові DNS/TLS, заглушка OSV, стенд SAST/IaC)
-uv run pytest --cov=sec_auditor
+uv run pytest --cov=varta
 uv run ruff check src tests lab
 uv run mypy src tests
 ```
@@ -280,11 +280,11 @@ uv run mypy src tests
 
 ```powershell
 uv build                                                  # wheel і sdist для pipx
-uv run pyinstaller packaging/sec-auditor.spec --noconfirm  # dist/sec-auditor.exe (на macOS — .app)
-docker build -t sec-auditor .
+uv run pyinstaller packaging/varta.spec --noconfirm  # dist/varta.exe (на macOS — .app)
+docker build -t varta .
 ```
 
-Іконка малюється кодом (`src/sec_auditor/icon.py`), тому в репозиторії немає двійкових `.ico`.
+Іконка малюється кодом (`src/varta/icon.py`), тому в репозиторії немає двійкових `.ico`.
 `.github/workflows/ci.yml` запускає лінт, типи й тести на Windows, macOS і Linux.
 `.github/workflows/release.yml` за тегом `v*` збирає застосунки для трьох ОС, wheel/sdist і
 Docker-образ і створює **чернетку** релізу з SHA-256 до кожного файлу.
@@ -350,7 +350,7 @@ Docker-образ і створює **чернетку** релізу з SHA-256
 
 Пізніше й лише на ваше рішення: LLM-пояснення, голос, застосунок для Android.
 
-sec-auditor не має власного рушія виявлення шкідливого ПЗ і не називається антивірусом: на етапі 9
+Varta не має власного рушія виявлення шкідливого ПЗ і не називається антивірусом: на етапі 9
 він лише запускає готові рушії й пояснює їхній результат. У текстах проєкту немає порівнянь на
 кшталт «краще за …» — лише твердження, які можна перевірити (див. [ETHICS.md](ETHICS.md)).
 
@@ -380,8 +380,8 @@ sec-auditor не має власного рушія виявлення шкід�
   вирішите. Збірки для macOS і Linux локально на Windows не перевірено, лише в CI.
 * **Підпис коду** платний, тому застосунки непідписані, і SmartScreen/Gatekeeper попередять під час
   першого запуску. Поруч із кожним файлом релізу лежить `.sha256`.
-* **Сторінка проєкту** опублікована на Cloudflare Pages: <https://sec-auditor.pages.dev/> (проєкт
-  Pages `sec-auditor`, без підключення до Git). Статична: опис, зразок звіту, статуси можливостей;
+* **Сторінка проєкту** опублікована на Cloudflare Pages: <https://varta.pages.dev/> (проєкт
+  Pages `varta`, без підключення до Git). Статична: опис, зразок звіту, статуси можливостей;
   без сканера, трекерів і форм збору даних. Скриншоти й зразок — лише з `lab/` або пасивної
   перевірки google.com. Заголовки безпеки (суворий CSP, `nosniff`, `X-Frame-Options: DENY`,
   `Referrer-Policy: no-referrer`) задає `site/_headers`; повний зразок звіту має власний CSP із
@@ -390,7 +390,7 @@ sec-auditor не має власного рушія виявлення шкід�
   login`, без API-токенів):
 
   ```powershell
-  npx wrangler@4 pages deploy site --project-name sec-auditor --branch main
+  npx wrangler@4 pages deploy site --project-name varta --branch main
   ```
 
 ## Ліцензія

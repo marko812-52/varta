@@ -19,32 +19,6 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 import pytest
 
-from sec_auditor.checks.web.content import cache_directives, shared_cacheable
-from sec_auditor.checks.web.exposure import ExposedFilesCheck, _service_folder
-from sec_auditor.checks.web.fingerprint import (
-    Tech,
-    end_of_life,
-    known_issues,
-    parse_version,
-    techs_from_page,
-)
-from sec_auditor.checks.web.page import parse_page
-from sec_auditor.checks.web.redirect import is_redirect_param
-from sec_auditor.checks.web.reflection import Candidate
-from sec_auditor.checks.web.sqli import db_error
-from sec_auditor.checks.web.tokens import decode_jwt
-from sec_auditor.core.errors import ForbiddenAction
-from sec_auditor.models import (
-    CheckStatus,
-    Confidence,
-    EvidenceLevel,
-    Finding,
-    Intensity,
-    Mode,
-    ScanReport,
-)
-from sec_auditor.net.base import RequestReason
-from sec_auditor.net.http import HttpResponseData
 from tests.conftest import (
     GOOD_HEADERS,
     FakeResolver,
@@ -56,6 +30,32 @@ from tests.conftest import (
     good_dns,
 )
 from tests.test_active import audit_records, guarded_client, write_permit
+from varta.checks.web.content import cache_directives, shared_cacheable
+from varta.checks.web.exposure import ExposedFilesCheck, _service_folder
+from varta.checks.web.fingerprint import (
+    Tech,
+    end_of_life,
+    known_issues,
+    parse_version,
+    techs_from_page,
+)
+from varta.checks.web.page import parse_page
+from varta.checks.web.redirect import is_redirect_param
+from varta.checks.web.reflection import Candidate
+from varta.checks.web.sqli import db_error
+from varta.checks.web.tokens import decode_jwt
+from varta.core.errors import ForbiddenAction
+from varta.models import (
+    CheckStatus,
+    Confidence,
+    EvidenceLevel,
+    Finding,
+    Intensity,
+    Mode,
+    ScanReport,
+)
+from varta.net.base import RequestReason
+from varta.net.http import HttpResponseData
 
 PASSIVE = RequestReason("test", "пасивний запит")
 
@@ -561,8 +561,8 @@ async def test_first_tls_timeout_is_retried_once(
 ) -> None:
     # Регресія з реального прогону: expired.badssl.com один раз не відповів вчасно, і прострочений
     # сертифікат лишився «не перевіреним». Тепер — одна повторна спроба після короткої паузи.
-    from sec_auditor.checks.web import tls as tls_check
-    from sec_auditor.net.tls import TlsResult
+    from varta.checks.web import tls as tls_check
+    from varta.net.tls import TlsResult
 
     monkeypatch.setattr(tls_check, "RETRY_PAUSE_S", 0.0)
     inner = harness.tls

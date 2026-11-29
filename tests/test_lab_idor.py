@@ -13,12 +13,12 @@ from pathlib import Path
 import httpx
 
 from lab.app import SESSION_COOKIE, create_app
-from sec_auditor.config import Settings
-from sec_auditor.engine.planner import Planner, ScanRequest
-from sec_auditor.engine.runner import Scanner
-from sec_auditor.models import Intensity
 from tests.conftest import FakeResolver, FakeTls, VirtualClock
 from tests.test_active import _HttpOnly, audit_records
+from varta.config import Settings
+from varta.engine.planner import Planner, ScanRequest
+from varta.engine.runner import Scanner
+from varta.models import Intensity
 
 
 def _client(app: object, session: str | None = None) -> httpx.AsyncClient:

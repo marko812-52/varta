@@ -11,15 +11,16 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from sec_auditor.checks.base import load_checks
-from sec_auditor.cli import app
-from sec_auditor.engine.planner import PlanError, Planner, ScanRequest
-from sec_auditor.knowledge.catalog import builtin_catalog, render
-from sec_auditor.knowledge.explainer import TemplateExplainer, plural_index
-from sec_auditor.models import ScanReport
-from sec_auditor.report.html import _assets, render_html, report_csp
-from sec_auditor.report.json_out import json_schema
-from sec_auditor.targets import (
+from tests.conftest import ScanHarness
+from varta.checks.base import load_checks
+from varta.cli import app
+from varta.engine.planner import PlanError, Planner, ScanRequest
+from varta.knowledge.catalog import builtin_catalog, render
+from varta.knowledge.explainer import TemplateExplainer, plural_index
+from varta.models import ScanReport
+from varta.report.html import _assets, render_html, report_csp
+from varta.report.json_out import json_schema
+from varta.targets import (
     HostClass,
     TargetKind,
     classify_host,
@@ -27,7 +28,6 @@ from sec_auditor.targets import (
     organizational_domain,
     parse_web_target,
 )
-from tests.conftest import ScanHarness
 
 # --- каталог ----------------------------------------------------------------------------
 
@@ -230,7 +230,7 @@ def test_cli_schema_and_stop(tmp_path) -> None:  # type: ignore[no-untyped-def]
 def test_cli_scan_and_exit_codes(
     harness: ScanHarness, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import sec_auditor.termui as termui
+    import varta.termui as termui
 
     monkeypatch.setattr(
         termui, "Scanner", lambda settings, events: harness.scanner(settings, events)
@@ -240,7 +240,7 @@ def test_cli_scan_and_exit_codes(
         app, ["scan", "example.com", "--out", str(out), "--permits", str(tmp_path / "p")]
     )
     assert result.exit_code == 0, result.output
-    assert "sec-auditor" in result.output and "google" not in result.output
+    assert "varta" in result.output and "google" not in result.output
     assert any((out).iterdir())
     harness.site.routes["http://example.com/"] = (
         200,
@@ -266,7 +266,7 @@ def test_cli_scan_and_exit_codes(
 def test_terminal_chat_flow(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: ScanHarness
 ) -> None:
-    import sec_auditor.termui as termui
+    import varta.termui as termui
 
     monkeypatch.setattr(
         termui, "Scanner", lambda settings, events: harness.scanner(settings, events)

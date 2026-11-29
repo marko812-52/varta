@@ -53,7 +53,7 @@ def main() -> None:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
-    parser = argparse.ArgumentParser(description="Навчальний вразливий стенд для sec-auditor")
+    parser = argparse.ArgumentParser(description="Навчальний вразливий стенд для varta")
     parser.add_argument("--port", type=int, default=8088, help="порт сайту")
     parser.add_argument("--dns-port", type=int, default=15353)
     parser.add_argument("--dns-confirm-port", type=int, default=15354)

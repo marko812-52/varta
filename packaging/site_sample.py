@@ -1,4 +1,4 @@
-"""Готує «живий зразок звіту» для сторінки проєкту (site/) зі справжнього звіту sec-auditor.
+"""Готує «живий зразок звіту» для сторінки проєкту (site/) зі справжнього звіту varta.
 
 Запуск (з кореня репозиторію):
 
@@ -27,9 +27,9 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from sec_auditor.knowledge.explainer import TemplateExplainer
-from sec_auditor.models import CheckResult, CheckStatus, Finding, ScanReport, Severity
-from sec_auditor.scoring.grade import PENALTY, PENALTY_LIMIT, compute_grade
+from varta.knowledge.explainer import TemplateExplainer
+from varta.models import CheckResult, CheckStatus, Finding, ScanReport, Severity
+from varta.scoring.grade import PENALTY, PENALTY_LIMIT, compute_grade
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
@@ -206,13 +206,15 @@ def build(report: ScanReport, source: str) -> dict[str, object]:
 def main() -> None:
     if len(sys.argv) != 2:
         sys.exit("Використання: uv run python packaging/site_sample.py <шлях до report.json>")
-    report_json = Path(sys.argv[1])  # sec-auditor: ignore[SAST-PY-PATH-TRAVERSAL] скрипт збирання для розробника, шлях вказує він сам
+    report_json = Path(
+        sys.argv[1]
+    )  # varta: ignore[SAST-PY-PATH-TRAVERSAL] скрипт збирання для розробника, шлях вказує він сам
     report = ScanReport.model_validate_json(report_json.read_text(encoding="utf-8"))
     source = ensure_publishable(report)
 
     data = build(report, source)
     js = (
-        "/* Згенеровано packaging/site_sample.py зі справжнього звіту sec-auditor. Не редагуйте вручну:\n"
+        "/* Згенеровано packaging/site_sample.py зі справжнього звіту varta. Не редагуйте вручну:\n"
         " * перегенеруйте скриптом після нового скану стенду lab/. */\n"
         "window.SA_SAMPLE = " + json.dumps(data, ensure_ascii=False, indent=2) + ";\n"
     )

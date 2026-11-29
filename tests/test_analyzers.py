@@ -7,13 +7,13 @@ import datetime as dt
 import httpx
 import pytest
 
-from sec_auditor.checks.mail.dmarc import is_dmarc, parse_dmarc
-from sec_auditor.checks.mail.spf import is_spf, parse_spf
-from sec_auditor.checks.web.cookies import parse_set_cookie, session_likelihood
-from sec_auditor.checks.web.headers import analyze_headers, human_age, parse_csp
-from sec_auditor.checks.web.tls import analyze_certificate, hostname_matches
-from sec_auditor.models import Confidence
 from tests.conftest import GOOD_HEADERS, make_cert, weak_rsa_key
+from varta.checks.mail.dmarc import is_dmarc, parse_dmarc
+from varta.checks.mail.spf import is_spf, parse_spf
+from varta.checks.web.cookies import parse_set_cookie, session_likelihood
+from varta.checks.web.headers import analyze_headers, human_age, parse_csp
+from varta.checks.web.tls import analyze_certificate, hostname_matches
+from varta.models import Confidence
 
 NOW = dt.datetime.now(dt.UTC)
 

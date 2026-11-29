@@ -1,4 +1,4 @@
-"""Навчальний стенд: НАВМИСНО вразливий сайт для перевірки sec-auditor.
+"""Навчальний стенд: НАВМИСНО вразливий сайт для перевірки varta.
 
 ⚠️ Не запускайте його на публічній адресі. `python -m lab` слухає лише 127.0.0.1.
 
@@ -78,7 +78,7 @@ _DEBUG_404 = """<!doctype html><html><head><meta charset="utf-8">
 
 _HOME = """<!doctype html>
 <html lang="uk">
-<head><meta charset="utf-8"><title>Лабораторія sec-auditor</title>
+<head><meta charset="utf-8"><title>Лабораторія varta</title>
 <script src="/static/jquery-1.12.4.min.js"></script>
 <script src="https://cdn.example.invalid/analytics.js"></script>
 </head>
@@ -118,7 +118,7 @@ def _page(title: str, body: str) -> HTMLResponse:
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="sec-auditor lab", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="varta lab", docs_url=None, redoc_url=None, openapi_url=None)
     hits: Counter[str] = Counter()
     app.state.hits = hits
     # База товарів у пам'яті: лише для демонстрації SQL-ін'єкції на стенді.
@@ -143,9 +143,9 @@ def create_app() -> FastAPI:
     async def home() -> HTMLResponse:
         response = HTMLResponse(_HOME)
         # Сесійна cookie без HttpOnly і SameSite — пасивна знахідка (на HTTPS-сайтах).
-        # sec-auditor: ignore[SAST-PY-COOKIE-FLAGS] навмисна вразливість стенду (ключ відповідей)
+        # varta: ignore[SAST-PY-COOKIE-FLAGS] навмисна вразливість стенду (ключ відповідей)
         response.set_cookie("session", "lab-demo-session", httponly=False, samesite=None)
-        # sec-auditor: ignore[SAST-PY-COOKIE-FLAGS] навмисна вразливість стенду (ключ відповідей)
+        # varta: ignore[SAST-PY-COOKIE-FLAGS] навмисна вразливість стенду (ключ відповідей)
         response.set_cookie("lab_token", LAB_JWT, httponly=True)
         # ВРАЗЛИВО: сторінку з сесійною cookie дозволено зберігати спільним кешам.
         response.headers["Cache-Control"] = "public, max-age=600"
@@ -181,7 +181,7 @@ def create_app() -> FastAPI:
     @app.get("/go")
     async def go(url: str = "/") -> RedirectResponse:
         # ВРАЗЛИВО: перенаправляє куди завгодно → open redirect «Доведено».
-        # sec-auditor: ignore[SAST-PY-OPEN-REDIRECT] навмисна вразливість стенду (ключ відповідей)
+        # varta: ignore[SAST-PY-OPEN-REDIRECT] навмисна вразливість стенду (ключ відповідей)
         return RedirectResponse(url, status_code=302)
 
     @app.get("/product", response_class=HTMLResponse)
@@ -189,7 +189,7 @@ def create_app() -> FastAPI:
         # ВРАЗЛИВО: значення склеюється з SQL → помилка бази на лапку («Підтверджено»).
         # Безпечно для стенду: база в пам'яті, sqlite3 виконує лише ОДНУ інструкцію за раз.
         try:
-            row = db.execute(f"SELECT name FROM products WHERE id = '{id}'").fetchone()  # noqa: S608 sec-auditor: ignore[SAST-PY-SQL] навмисна вразливість стенду
+            row = db.execute(f"SELECT name FROM products WHERE id = '{id}'").fetchone()  # noqa: S608 varta: ignore[SAST-PY-SQL] навмисна вразливість стенду
         except sqlite3.Error as exc:
             text = html.escape(f"sqlite3.OperationalError: {exc}")
             page = _page("Помилка", f"<pre>{text}</pre>")
@@ -239,7 +239,7 @@ def create_app() -> FastAPI:
         # «/\evil.com» як «//evil.com» (знайдено dogfooding-ом — пастка була не зовсім безпечною).
         relative = url.startswith("/") and not url.startswith("//") and "\\" not in url
         target = url if relative else "/"
-        # sec-auditor: ignore[SAST-PY-OPEN-REDIRECT] перевірено вище: лише відносний шлях без «\»
+        # varta: ignore[SAST-PY-OPEN-REDIRECT] перевірено вище: лише відносний шлях без «\»
         return RedirectResponse(target, status_code=302)
 
     @app.get("/safe-product", response_class=HTMLResponse)

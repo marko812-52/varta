@@ -15,27 +15,6 @@ import httpx
 import pytest
 
 from lab.app import create_app
-from sec_auditor.checks.web.reflection import (
-    ReflectedXssCheck,
-    collect_candidates,
-    looks_destructive,
-    reflection_context,
-)
-from sec_auditor.config import Settings
-from sec_auditor.core.auditlog import AuditLog
-from sec_auditor.core.errors import ForbiddenAction, PermissionRequired
-from sec_auditor.core.guard import CircuitBreaker, HostRateLimiter, RequestBudget, StopToken
-from sec_auditor.core.scope import Scope
-from sec_auditor.engine.planner import PlanError, Planner, ScanRequest
-from sec_auditor.engine.runner import Scanner
-from sec_auditor.models import CheckStatus, EvidenceLevel, Intensity, Mode, ScanReport
-from sec_auditor.net.base import NetworkGuard, RequestReason
-from sec_auditor.net.http import GuardedHttpClient
-from sec_auditor.permits.model import Grantor, PermitDraft
-from sec_auditor.permits.policy import StandardPolicy
-from sec_auditor.permits.store import PermitStore
-from sec_auditor.report.html import render_html
-from sec_auditor.targets import parse_web_target
 from tests.conftest import (
     GOOD_HEADERS,
     FakeResolver,
@@ -44,6 +23,27 @@ from tests.conftest import (
     Site,
     VirtualClock,
 )
+from varta.checks.web.reflection import (
+    ReflectedXssCheck,
+    collect_candidates,
+    looks_destructive,
+    reflection_context,
+)
+from varta.config import Settings
+from varta.core.auditlog import AuditLog
+from varta.core.errors import ForbiddenAction, PermissionRequired
+from varta.core.guard import CircuitBreaker, HostRateLimiter, RequestBudget, StopToken
+from varta.core.scope import Scope
+from varta.engine.planner import PlanError, Planner, ScanRequest
+from varta.engine.runner import Scanner
+from varta.models import CheckStatus, EvidenceLevel, Intensity, Mode, ScanReport
+from varta.net.base import NetworkGuard, RequestReason
+from varta.net.http import GuardedHttpClient
+from varta.permits.model import Grantor, PermitDraft
+from varta.permits.policy import StandardPolicy
+from varta.permits.store import PermitStore
+from varta.report.html import render_html
+from varta.targets import parse_web_target
 
 ACTIVE = RequestReason("test", "активна спроба", mode=Mode.SAFE_ACTIVE)
 REPLY = "From: owner@example.com\n\nДозволяю перевірку example.com".encode()
@@ -219,8 +219,8 @@ def test_private_network_waits_for_confirmation(settings: Settings) -> None:
 
 
 def test_markers_are_only_for_active_checks(harness: ScanHarness) -> None:
-    from sec_auditor.checks.web.headers import SecurityHeadersCheck
-    from sec_auditor.engine.context import CheckContext
+    from varta.checks.web.headers import SecurityHeadersCheck
+    from varta.engine.context import CheckContext
 
     active = CheckContext(object(), ReflectedXssCheck())  # type: ignore[arg-type]
     first, second = active.marker(), active.marker()

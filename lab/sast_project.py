@@ -516,9 +516,9 @@ def _noop() -> None:
 
 def score(root: Path = DEFAULT_DIR) -> dict[str, object]:
     """Прогнати SAST/IaC напряму (без звіту) і порахувати влучання та хибні спрацювання."""
-    from sec_auditor.code.files import ProjectTree
-    from sec_auditor.sast.rules import builtin_rules
-    from sec_auditor.sast.scan import scan_infrastructure, scan_sources
+    from varta.code.files import ProjectTree
+    from varta.sast.rules import builtin_rules
+    from varta.sast.scan import scan_infrastructure, scan_sources
 
     expected = json.loads((root / "expected.json").read_text(encoding="utf-8"))
     tree = ProjectTree(root)

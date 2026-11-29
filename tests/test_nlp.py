@@ -4,14 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from sec_auditor.config import Settings
-from sec_auditor.engine.planner import Planner
-from sec_auditor.knowledge.explainer import ExplainLevel
-from sec_auditor.models import Intensity, Mode, ScanReport
-from sec_auditor.nlp.dialog import Conversation
-from sec_auditor.nlp.parser import Intent, RuleBasedParser
-from sec_auditor.targets import TargetKind
 from tests.conftest import FakeResolver, FakeTls, ScanHarness, Site, make_cert
+from varta.config import Settings
+from varta.engine.planner import Planner
+from varta.knowledge.explainer import ExplainLevel
+from varta.models import Intensity, Mode, ScanReport
+from varta.nlp.dialog import Conversation
+from varta.nlp.parser import Intent, RuleBasedParser
+from varta.targets import TargetKind
 
 parser = RuleBasedParser()
 
@@ -165,7 +165,7 @@ def test_not_yet_available_targets(conv: Conversation) -> None:
 
 def test_code_folder_in_chat(conv: Conversation, tmp_path) -> None:  # type: ignore[no-untyped-def]
     # Етап 5: папку проєкту вже можна перевірити. Неіснуюча — зрозуміла помилка, без плану.
-    reply = conv.handle("перевір мій проєкт C:\\no-such-folder-sec-auditor")
+    reply = conv.handle("перевір мій проєкт C:\\no-such-folder-varta")
     assert reply.plan is None and "не існує" in reply.text
     assert "Яку папку" in conv.handle_action("start:code").text
     project = tmp_path / "my shop"

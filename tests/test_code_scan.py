@@ -18,16 +18,16 @@ import pytest
 from typer.testing import CliRunner
 
 from lab.code_project import Synthetic, generate
-from sec_auditor.cli import app
-from sec_auditor.code.consent import ConsentStore
-from sec_auditor.config import Settings
-from sec_auditor.engine.planner import PlanError, Planner, ScanPlan, ScanRequest
-from sec_auditor.engine.runner import Scanner
-from sec_auditor.models import CheckStatus, Confidence, EvidenceLevel, Finding, ScanReport, Severity
-from sec_auditor.nlp.dialog import Conversation
-from sec_auditor.targets import TargetKind
 from tests.conftest import codes
 from tests.osv_stub import ExternalStub, build_snapshot, make_archive
+from varta.cli import app
+from varta.code.consent import ConsentStore
+from varta.config import Settings
+from varta.engine.planner import PlanError, Planner, ScanPlan, ScanRequest
+from varta.engine.runner import Scanner
+from varta.models import CheckStatus, Confidence, EvidenceLevel, Finding, ScanReport, Severity
+from varta.nlp.dialog import Conversation
+from varta.targets import TargetKind
 
 needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="git не встановлено")
 
@@ -252,8 +252,8 @@ async def test_malicious_package(settings: Settings, tmp_path: Path) -> None:
     )
     (project / "package-lock.json").write_text(json.dumps(lock), encoding="utf-8")
     db = settings.osv_db
-    from sec_auditor.code.inventory import Ecosystem
-    from sec_auditor.code.osv_db import build_index
+    from varta.code.inventory import Ecosystem
+    from varta.code.osv_db import build_index
 
     build_index(db, Ecosystem.NPM, make_archive(tmp_path / "npm.zip", "npm"), source="test")
     report = await run(settings, project, vulns="offline")
@@ -364,7 +364,7 @@ def test_cli_deps_consent_status_and_db(tmp_path: Path, monkeypatch: pytest.Monk
     assert result.exit_code == 0 and not ConsentStore(data).granted("osv")
 
     # update-db: без мережі — архів підкладає заглушка; без --yes у не-терміналі не завантажує.
-    from sec_auditor.code import osv_db
+    from varta.code import osv_db
 
     async def fake_size(eco, **_):  # type: ignore[no-untyped-def]
         return 1234

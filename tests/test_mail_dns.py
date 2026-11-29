@@ -29,32 +29,34 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
 
 from lab.dns_server import AXFR_SECRET, ZONE, LabDns, LabDnsServer, lab_records
 from lab.smtp_server import LabSmtpServer
-from sec_auditor.checks.dns.caa import caa_problems, parse_caa
-from sec_auditor.checks.dns.dnssec import dnskey_algorithms, ds_parts
-from sec_auditor.checks.dns.ns import same_network
-from sec_auditor.checks.mail.common import (
+from tests.conftest import FakeResolver, FakeTls, ScanHarness, Site, VirtualClock, make_cert
+from tests.test_active import audit_records, write_permit
+from varta.checks.dns.caa import caa_problems, parse_caa
+from varta.checks.dns.dnssec import dnskey_algorithms, ds_parts
+from varta.checks.dns.ns import same_network
+from varta.checks.mail.common import (
     NOT_PERMITTED_NOTE,
     THIRD_PARTY_NOTE,
     has_mail_domain,
     parse_mx,
 )
-from sec_auditor.checks.mail.dkim import key_info
-from sec_auditor.checks.mail.dmarc import dmarc_syntax_problems, parse_dmarc, report_domains
-from sec_auditor.checks.mail.spf import spf_syntax_problems
-from sec_auditor.checks.mail.spoofing import spoofing_verdict
-from sec_auditor.checks.mail.transport import mx_matches, parse_sts_policy
-from sec_auditor.config import Settings
-from sec_auditor.core.auditlog import AuditLog
-from sec_auditor.core.errors import ForbiddenAction, OutOfScope, PermissionRequired, RequestRefused
-from sec_auditor.core.guard import CircuitBreaker, HostRateLimiter, RequestBudget, StopToken
-from sec_auditor.core.scope import Scope
-from sec_auditor.engine.planner import Planner, ScanRequest
-from sec_auditor.engine.runner import Scanner
-from sec_auditor.models import CheckResult, EvidenceLevel, Intensity, Mode, ScanReport
-from sec_auditor.net.addr import address_fits, service_port
-from sec_auditor.net.axfr import AxfrResult, GuardedAxfr
-from sec_auditor.net.base import NetworkGuard, RequestReason
-from sec_auditor.net.dns import (
+from varta.checks.mail.dkim import key_info
+from varta.checks.mail.dmarc import dmarc_syntax_problems, parse_dmarc, report_domains
+from varta.checks.mail.spf import spf_syntax_problems
+from varta.checks.mail.spoofing import spoofing_verdict
+from varta.checks.mail.transport import mx_matches, parse_sts_policy
+from varta.config import Settings
+from varta.core.auditlog import AuditLog
+from varta.core.errors import ForbiddenAction, OutOfScope, PermissionRequired, RequestRefused
+from varta.core.guard import CircuitBreaker, HostRateLimiter, RequestBudget, StopToken
+from varta.core.scope import Scope
+from varta.engine.planner import Planner, ScanRequest
+from varta.engine.runner import Scanner
+from varta.models import CheckResult, EvidenceLevel, Intensity, Mode, ScanReport
+from varta.net.addr import address_fits, service_port
+from varta.net.axfr import AxfrResult, GuardedAxfr
+from varta.net.base import NetworkGuard, RequestReason
+from varta.net.dns import (
     DirectResult,
     DnsReferences,
     GuardedDns,
@@ -62,13 +64,11 @@ from sec_auditor.net.dns import (
     parse_server,
     record_target,
 )
-from sec_auditor.net.smtp import GuardedSmtp, SmtpConversation, SmtpResult
-from sec_auditor.nlp.parser import Intent, RuleBasedParser
-from sec_auditor.permits.policy import StandardPolicy
-from sec_auditor.permits.store import PermitStore
-from sec_auditor.targets import TargetKind, parse_web_target
-from tests.conftest import FakeResolver, FakeTls, ScanHarness, Site, VirtualClock, make_cert
-from tests.test_active import audit_records, write_permit
+from varta.net.smtp import GuardedSmtp, SmtpConversation, SmtpResult
+from varta.nlp.parser import Intent, RuleBasedParser
+from varta.permits.policy import StandardPolicy
+from varta.permits.store import PermitStore
+from varta.targets import TargetKind, parse_web_target
 
 ACTIVE = RequestReason("test", "активна перевірка", mode=Mode.SAFE_ACTIVE)
 PASSIVE = RequestReason("test", "пасивна перевірка")
@@ -270,9 +270,9 @@ def test_smtp_client_cannot_send_forbidden_commands(command: str) -> None:
         with pytest.raises(BlockingIOError):
             server.recv(100)  # жоден байт не пішов у мережу
         assert talk.sent == []
-        talk.send("EHLO sec-auditor.invalid")  # дозволене — проходить
+        talk.send("EHLO varta.invalid")  # дозволене — проходить
         server.setblocking(True)
-        assert server.recv(100) == b"EHLO sec-auditor.invalid\r\n"
+        assert server.recv(100) == b"EHLO varta.invalid\r\n"
     finally:
         ours.close()
         server.close()

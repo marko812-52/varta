@@ -8,8 +8,8 @@ from typing import Any
 import httpx
 import pytest
 
-from sec_auditor.ui.server import UI_CSP, create_app
 from tests.conftest import ScanHarness
+from varta.ui.server import UI_CSP, create_app
 
 TOKEN = "test-token-123"
 BASE = "http://127.0.0.1:8765"
@@ -132,7 +132,7 @@ async def test_stop_button(client: httpx.AsyncClient, harness: ScanHarness) -> N
 
 
 async def test_consents_api(client: httpx.AsyncClient, harness: ScanHarness) -> None:
-    from sec_auditor.code.consent import ConsentStore
+    from varta.code.consent import ConsentStore
 
     data = (await client.get("/api/consents")).json()
     assert set(data) == {"osv", "depsdev"}
@@ -147,9 +147,9 @@ async def test_consents_api(client: httpx.AsyncClient, harness: ScanHarness) -> 
 
 
 async def test_sbom_download(client: httpx.AsyncClient, harness: ScanHarness, tmp_path) -> None:  # type: ignore[no-untyped-def]
-    from sec_auditor.engine.planner import Planner, ScanRequest
-    from sec_auditor.engine.runner import Scanner
-    from sec_auditor.targets import TargetKind
+    from varta.engine.planner import Planner, ScanRequest
+    from varta.engine.runner import Scanner
+    from varta.targets import TargetKind
 
     project = tmp_path / "proj"
     project.mkdir()

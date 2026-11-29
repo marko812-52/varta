@@ -25,24 +25,24 @@ from pathlib import Path
 
 import pytest
 
-from sec_auditor.code import files as files_mod
-from sec_auditor.code import safe_yaml
-from sec_auditor.code.deps import BY_NAME, build_inventory
-from sec_auditor.code.files import MAX_DEPTH, ProjectTree, fs_path
-from sec_auditor.code.hygiene import analyze
-from sec_auditor.code.inventory import Dependency, Ecosystem, normalize_name, safe_spec
-from sec_auditor.code.redact import mask_secrets
-from sec_auditor.code.sbom import build_sbom
-from sec_auditor.code.secrets import Fingerprinter, scan_text
-from sec_auditor.code.versions import VersionError, compare
-from sec_auditor.config import Settings
-from sec_auditor.core.errors import StopRequested
-from sec_auditor.core.guard import StopToken
-from sec_auditor.engine.planner import Planner, ScanRequest
-from sec_auditor.engine.runner import Scanner
-from sec_auditor.models import CheckStatus
-from sec_auditor.targets import TargetKind, parse_code_target
 from tests.test_code_hardening import rnd
+from varta.code import files as files_mod
+from varta.code import safe_yaml
+from varta.code.deps import BY_NAME, build_inventory
+from varta.code.files import MAX_DEPTH, ProjectTree, fs_path
+from varta.code.hygiene import analyze
+from varta.code.inventory import Dependency, Ecosystem, normalize_name, safe_spec
+from varta.code.redact import mask_secrets
+from varta.code.sbom import build_sbom
+from varta.code.secrets import Fingerprinter, scan_text
+from varta.code.versions import VersionError, compare
+from varta.config import Settings
+from varta.core.errors import StopRequested
+from varta.core.guard import StopToken
+from varta.engine.planner import Planner, ScanRequest
+from varta.engine.runner import Scanner
+from varta.models import CheckStatus
+from varta.targets import TargetKind, parse_code_target
 
 WINDOWS = sys.platform == "win32"
 FP = Fingerprinter(b"limits-test-salt-0123456789")
@@ -669,7 +669,7 @@ def test_non_utf8_tty_like_stream_is_switched_to_utf8(monkeypatch: pytest.Monkey
     # і не записував звіт — NUL «є терміналом» (isatty() == True), а кодування cp1251.
     import io
 
-    from sec_auditor.cli import use_utf8_streams
+    from varta.cli import use_utf8_streams
 
     class TtyLike(io.TextIOWrapper):
         def isatty(self) -> bool:

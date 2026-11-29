@@ -16,9 +16,9 @@ from typing import Any
 import httpx
 import pytest
 
-from sec_auditor.config import Settings
-from sec_auditor.ui import remote as remote_mod
-from sec_auditor.ui.remote import (
+from varta.config import Settings
+from varta.ui import remote as remote_mod
+from varta.ui.remote import (
     DEVICE_TTL_S,
     IDLE_OFF_S,
     MAX_ON_S,
@@ -28,7 +28,7 @@ from sec_auditor.ui.remote import (
     RemoteAccess,
     is_lan_address,
 )
-from sec_auditor.ui.server import (
+from varta.ui.server import (
     UVICORN_SAFE,
     LanGate,
     LanListener,

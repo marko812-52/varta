@@ -16,18 +16,18 @@ from pathlib import Path
 
 import pytest
 
-from sec_auditor.code.consent import WARNING, ConsentStore, consent_text
-from sec_auditor.code.freshness import DepsDevClient, PackageDates, dates_from_package, is_stale
-from sec_auditor.code.inventory import Dependency, Ecosystem
-from sec_auditor.code.online import ExternalClient, ExternalRefused
-from sec_auditor.code.osv import OfflineOsv, OnlineOsv, advisory_for, affects
-from sec_auditor.code.osv_db import SnapshotError, build_index, parse_ecosystem
-from sec_auditor.core.auditlog import AuditLog
-from sec_auditor.core.guard import CircuitBreaker, HostRateLimiter, RequestBudget, StopToken
-from sec_auditor.core.permissions import PassiveOnlyPolicy
-from sec_auditor.models import Severity
-from sec_auditor.net.base import NetworkGuard
 from tests.osv_stub import RECORDS, ExternalStub, build_snapshot, make_archive
+from varta.code.consent import WARNING, ConsentStore, consent_text
+from varta.code.freshness import DepsDevClient, PackageDates, dates_from_package, is_stale
+from varta.code.inventory import Dependency, Ecosystem
+from varta.code.online import ExternalClient, ExternalRefused
+from varta.code.osv import OfflineOsv, OnlineOsv, advisory_for, affects
+from varta.code.osv_db import SnapshotError, build_index, parse_ecosystem
+from varta.core.auditlog import AuditLog
+from varta.core.guard import CircuitBreaker, HostRateLimiter, RequestBudget, StopToken
+from varta.core.permissions import PassiveOnlyPolicy
+from varta.models import Severity
+from varta.net.base import NetworkGuard
 
 PY, NPM, GO, MAVEN = Ecosystem.PYPI, Ecosystem.NPM, Ecosystem.GO, Ecosystem.MAVEN
 
@@ -228,7 +228,7 @@ async def test_external_client_allowlist(tmp_path: Path, consent: ConsentStore) 
 
 
 async def test_online_budget_is_respected(tmp_path: Path, consent: ConsentStore) -> None:
-    from sec_auditor.core.errors import BudgetExceeded
+    from varta.core.errors import BudgetExceeded
 
     stub = ExternalStub()
     source = OnlineOsv(make_guard(tmp_path, budget=1), consent, transport=stub.transport)
@@ -245,7 +245,7 @@ def test_consent_text_and_reconsent(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     store.grant("osv", via="cli")
     assert store.granted("osv")
     # Текст згоди змінився (нова версія програми) — стара згода більше не діє.
-    monkeypatch.setattr("sec_auditor.code.consent.text_sha256", lambda sid: "інший текст")
+    monkeypatch.setattr("varta.code.consent.text_sha256", lambda sid: "інший текст")
     assert not store.granted("osv")
     assert store.status()["osv"]["outdated"]
     monkeypatch.undo()

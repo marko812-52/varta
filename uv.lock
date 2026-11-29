@@ -1342,7 +1342,7 @@ wheels = [
 ]
 
 [[package]]
-name = "sec-auditor"
+name = "varta"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

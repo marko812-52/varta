@@ -39,11 +39,11 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            artifact: sec-auditor-windows-x64.exe
+            artifact: varta-windows-x64.exe
           - os: macos-latest
-            artifact: sec-auditor-macos-arm64.zip
+            artifact: varta-macos-arm64.zip
           - os: ubuntu-22.04 # старіша glibc — працює на більшій кількості дистрибутивів
-            artifact: sec-auditor-linux-x64
+            artifact: varta-linux-x64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -54,17 +54,17 @@ jobs:
           version: "0.13.0"
       - run: uv sync --frozen --extra desktop
       - name: PyInstaller
-        run: uv run pyinstaller packaging/sec-auditor.spec --noconfirm
+        run: uv run pyinstaller packaging/varta.spec --noconfirm
       - name: Назва файлу (Windows)
         if: runner.os == 'Windows'
         shell: bash
-        run: mv dist/sec-auditor.exe "dist/${{ matrix.artifact }}"
+        run: mv dist/varta.exe "dist/${{ matrix.artifact }}"
       - name: Архів .app (macOS)
         if: runner.os == 'macOS'
-        run: ditto -c -k --keepParent dist/sec-auditor.app "dist/${{ matrix.artifact }}"
+        run: ditto -c -k --keepParent dist/varta.app "dist/${{ matrix.artifact }}"
       - name: Назва файлу (Linux)
         if: runner.os == 'Linux'
-        run: mv dist/sec-auditor "dist/${{ matrix.artifact }}"
+        run: mv dist/varta "dist/${{ matrix.artifact }}"
       - name: SHA-256
         shell: bash
         working-directory: dist

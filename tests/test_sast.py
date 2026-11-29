@@ -17,23 +17,23 @@ import pytest
 from typer.testing import CliRunner
 
 from lab.sast_project import TRAPS, all_cases, case_dir, generate, score
-from sec_auditor.cli import app
-from sec_auditor.code.files import ProjectTree
-from sec_auditor.config import Settings
-from sec_auditor.engine.planner import Planner, ScanRequest
-from sec_auditor.engine.runner import Scanner
-from sec_auditor.knowledge.catalog import builtin_catalog
-from sec_auditor.models import CheckStatus, EvidenceLevel, ScanReport
-from sec_auditor.sast import baseline as baseline_mod
-from sec_auditor.sast import hcl
-from sec_auditor.sast.common import Ignores, skip_reason
-from sec_auditor.sast.iac import kind_of, scan_iac
-from sec_auditor.sast.lexical import lex, scan_lexical
-from sec_auditor.sast.python_engine import PythonParseError, scan_python
-from sec_auditor.sast.rules import Rule, RuleError, builtin_rules, load_extra_rules, parse_rules
-from sec_auditor.sast.scan import scan_infrastructure, scan_sources
-from sec_auditor.targets import TargetKind
 from tests.test_code_hardening import tree_digest
+from varta.cli import app
+from varta.code.files import ProjectTree
+from varta.config import Settings
+from varta.engine.planner import Planner, ScanRequest
+from varta.engine.runner import Scanner
+from varta.knowledge.catalog import builtin_catalog
+from varta.models import CheckStatus, EvidenceLevel, ScanReport
+from varta.sast import baseline as baseline_mod
+from varta.sast import hcl
+from varta.sast.common import Ignores, skip_reason
+from varta.sast.iac import kind_of, scan_iac
+from varta.sast.lexical import lex, scan_lexical
+from varta.sast.python_engine import PythonParseError, scan_python
+from varta.sast.rules import Rule, RuleError, builtin_rules, load_extra_rules, parse_rules
+from varta.sast.scan import scan_infrastructure, scan_sources
+from varta.targets import TargetKind
 
 cli = CliRunner()
 # Свідоме хибне спрацювання (див. METHODOLOGY): SQL через f-рядок ловимо завжди, навіть з int().
@@ -235,9 +235,9 @@ async def test_paths_shown_fully_but_secret_in_folder_name_masked(
 def test_ignore_requires_reason(tmp_path: Path) -> None:
     (tmp_path / "a.py").write_text(
         "import os\n"
-        "os.system(cmd)  # sec-auditor: ignore[SAST-PY-CMD] команда з конфігурації адміністратора\n"
+        "os.system(cmd)  # varta: ignore[SAST-PY-CMD] команда з конфігурації адміністратора\n"
         "\n"
-        "os.system(cmd2)  # sec-auditor: ignore[SAST-PY-CMD]\n",
+        "os.system(cmd2)  # varta: ignore[SAST-PY-CMD]\n",
         encoding="utf-8",
     )
     result = scan_sources(ProjectTree(tmp_path), builtin_rules(), stop=_noop)
@@ -247,7 +247,7 @@ def test_ignore_requires_reason(tmp_path: Path) -> None:
 
 
 def test_ignore_next_line_and_wildcard() -> None:
-    ignores = Ignores.parse(["// sec-auditor: ignore[SAST-JS-*] стенд для навчання", "eval(x);"])
+    ignores = Ignores.parse(["// varta: ignore[SAST-JS-*] стенд для навчання", "eval(x);"])
     hits = scan_lexical("x\neval(x);\n", "a.js", "javascript", _rules("javascript"))
     assert hits and all(ignores.covers(h) for h in hits)
 
@@ -495,8 +495,8 @@ def test_expected_json_matches_cases(tmp_path: Path) -> None:
 
 def test_nested_code_param_is_masked_but_stable_id_kept() -> None:
     """Страхувальне маскування: `params.code` — рядок з проєкту, тож маскується; наш відбиток — ні."""
-    from sec_auditor.checks.code import file_evidence
-    from sec_auditor.code.redact import MASK, mask_finding
+    from varta.checks.code import file_evidence
+    from varta.code.redact import MASK, mask_finding
 
     key = secrets.token_urlsafe(30)
     finding = builtin_catalog().build(

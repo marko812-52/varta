@@ -60,10 +60,10 @@ window.SA_CONFIG = {
     published: false,
     version: null,   // напр. "0.1.0"
     page: null,      // сторінка релізу
-    exe: null,       // sec-auditor-windows-x64.exe
-    sha256: null,    // sec-auditor-windows-x64.exe.sha256
-    wheel: null,     // sec_auditor-<версія>-py3-none-any.whl
-    docker: null,    // напр. "ghcr.io/<власник>/sec-auditor"
+    exe: null,       // varta-windows-x64.exe
+    sha256: null,    // varta-windows-x64.exe.sha256
+    wheel: null,     // varta-<версія>-py3-none-any.whl
+    docker: null,    // напр. "ghcr.io/<власник>/varta"
   },
 
   // Цифри, які показують лічильники. Лише перевірені факти.

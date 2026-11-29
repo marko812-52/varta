@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Сторінка проєкту sec-auditor для Cloudflare Pages.
+  Сторінка проєкту Varta для Cloudflare Pages.
   Чистий HTML/CSS/JS: без фреймворків, CDN, трекерів, cookies і форм збору даних.
   Статуси можливостей і стан релізу — лише в js/status.js.
   Дані зразка звіту — js/sample-data.js (генерує packaging/site_sample.py зі звіту стенду lab/).
@@ -9,14 +9,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>sec-auditor — відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери</title>
+  <title>Varta — відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери</title>
   <meta name="description" content="Відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери. Знаходить проблеми, пояснює простими словами, ставить оцінку A–F і нічого не ламає. Працює локально, ліцензія MIT.">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#0b0d12">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="uk_UA">
-  <meta property="og:site_name" content="sec-auditor">
-  <meta property="og:title" content="sec-auditor — відкритий аудитор безпеки">
+  <meta property="og:site_name" content="Varta">
+  <meta property="og:title" content="Varta — відкритий аудитор безпеки">
   <meta property="og:description" content="Сайти, код, домен, пошта і комп'ютери. Знаходить проблеми, пояснює простими словами, ставить оцінку A–F і нічого не ламає.">
   <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
@@ -55,7 +55,7 @@
     <div class="container header-inner">
       <a class="brand" href="#top">
         <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="bm-shield" d="M16 2.5 5 6.8v8c0 6.9 4.6 12.5 11 14.2 6.4-1.7 11-7.3 11-14.2v-8L16 2.5Z"/><path class="bm-tick" d="m11 16.3 3.4 3.4 6.8-7"/></svg>
-        <span>sec-auditor</span>
+        <span>Varta</span>
       </a>
 
       <nav class="nav" aria-label="Розділи сторінки">
@@ -145,7 +145,7 @@
 
       <!-- Лічильники: лише перевірені факти (джерело — в підписі). -->
       <div class="container">
-        <ul class="facts reveal" aria-label="Факти про sec-auditor">
+        <ul class="facts reveal" aria-label="Факти про Varta">
           <li class="fact">
             <span class="fact-num"><span class="counter" data-counter data-fact="tests">493</span></span>
             <span class="fact-text">автотестів, зокрема на те, що етичні правила неможливо обійти</span>
@@ -431,7 +431,7 @@
         <header class="section-head reveal">
           <p class="kicker"><span>04</span> Живий зразок звіту</p>
           <h2 class="h2" id="report-title">Справжній звіт. Навмисно вразливий сайт.</h2>
-          <p class="section-lead">Це звіт sec-auditor для навчального стенду <code>lab/</code> —
+          <p class="section-lead">Це звіт Varta для навчального стенду <code>lab/</code> —
             сайту з вразливостями, що працює лише на 127.0.0.1 у вашому комп'ютері. Жодних чужих
             сайтів.</p>
         </header>
@@ -662,7 +662,7 @@ audit scan example.com -i deep --dry-run
                 Перед запуском звірте SHA-256 з файлом <code>.sha256</code> поруч:</p>
             </div>
             <div class="cmd" data-copy-wrap>
-              <pre class="code" tabindex="0"><code>Get-FileHash .\sec-auditor-windows-x64.exe -Algorithm SHA256</code></pre>
+              <pre class="code" tabindex="0"><code>Get-FileHash .\varta-windows-x64.exe -Algorithm SHA256</code></pre>
               <button class="copy-btn" type="button" data-copy aria-label="Скопіювати команду">
                 <svg class="i" aria-hidden="true" focusable="false"><use href="#i-copy"/></svg>
               </button>
@@ -674,12 +674,12 @@ audit scan example.com -i deep --dry-run
             <h3 class="h3" data-feature="pipx">pipx</h3>
             <p>Будь-яка ОС з Python 3.12+. <code>[desktop]</code> додає іконку в треї.</p>
             <div class="cmd" data-copy-wrap>
-              <pre class="code" tabindex="0"><code>pipx install "sec_auditor-0.1.0-py3-none-any.whl[desktop]"</code></pre>
+              <pre class="code" tabindex="0"><code>pipx install "varta-0.1.0-py3-none-any.whl[desktop]"</code></pre>
               <button class="copy-btn" type="button" data-copy aria-label="Скопіювати команду">
                 <svg class="i" aria-hidden="true" focusable="false"><use href="#i-copy"/></svg>
               </button>
             </div>
-            <p class="muted small"><code>sec-auditor</code> — запуск з іконкою в треї, <code>audit</code> — з терміналу.</p>
+            <p class="muted small"><code>varta</code> — запуск з іконкою в треї, <code>audit</code> — з терміналу.</p>
             <a class="btn btn-primary btn-block" data-release-link="wheel" hidden>Завантажити wheel</a>
           </article>
 
@@ -688,7 +688,7 @@ audit scan example.com -i deep --dry-run
             <p>Порт публікуйте <strong>лише</strong> на 127.0.0.1 — інакше Docker відкриє інтерфейс усій
               мережі. Ваш комп'ютер для контейнера — <code>host.docker.internal</code>.</p>
             <div class="cmd" data-copy-wrap>
-              <pre class="code" tabindex="0"><code>docker run --rm -p 127.0.0.1:8765:8765 -v sec-auditor-data:/data sec-auditor</code></pre>
+              <pre class="code" tabindex="0"><code>docker run --rm -p 127.0.0.1:8765:8765 -v varta-data:/data varta</code></pre>
               <button class="copy-btn" type="button" data-copy aria-label="Скопіювати команду">
                 <svg class="i" aria-hidden="true" focusable="false"><use href="#i-copy"/></svg>
               </button>
@@ -711,7 +711,7 @@ audit scan example.com -i deep --dry-run
           </div>
           <div>
             <h3 class="h4">Де ваші дані</h3>
-            <p>Звіти, дозволи й журнал — у <code>%LOCALAPPDATA%\sec-auditor</code> (macOS —
+            <p>Звіти, дозволи й журнал — у <code>%LOCALAPPDATA%\varta</code> (macOS —
               <code>~/Library/Application Support</code>, Linux — <code>~/.local/share</code>). У хмару
               нічого не надсилається.</p>
           </div>
@@ -747,7 +747,7 @@ audit scan example.com -i deep --dry-run
           </details>
           <details>
             <summary>Чи шукає програма віруси?</summary>
-            <div class="faq-body"><p>Ні. sec-auditor не антивірус і не має власного рушія виявлення
+            <div class="faq-body"><p>Ні. Varta не антивірус і не має власного рушія виявлення
               шкідливого ПЗ. Згодом він зможе запускати готові рушії (Microsoft Defender, ClamAV, YARA)
               і пояснювати їхній результат, нічого не видаляючи без вашого підтвердження.</p></div>
           </details>
@@ -786,7 +786,7 @@ audit scan example.com -i deep --dry-run
       <div class="footer-brand">
         <a class="brand" href="#top">
           <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path class="bm-shield" d="M16 2.5 5 6.8v8c0 6.9 4.6 12.5 11 14.2 6.4-1.7 11-7.3 11-14.2v-8L16 2.5Z"/><path class="bm-tick" d="m11 16.3 3.4 3.4 6.8-7"/></svg>
-          <span>sec-auditor</span>
+          <span>Varta</span>
         </a>
         <p class="muted">Відкритий аудитор безпеки: сайти, код, домен, пошта і комп'ютери.</p>
       </div>

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import pytest
 
-from sec_auditor.knowledge.catalog import builtin_catalog
-from sec_auditor.models import Category, CheckResult, CheckStatus, Evidence, Finding, Mode, Severity
-from sec_auditor.scoring.cvss import CvssError, base_score, roundup, severity_from_score
-from sec_auditor.scoring.grade import compute_grade, score_to_grade
+from varta.knowledge.catalog import builtin_catalog
+from varta.models import Category, CheckResult, CheckStatus, Evidence, Finding, Mode, Severity
+from varta.scoring.cvss import CvssError, base_score, roundup, severity_from_score
+from varta.scoring.grade import compute_grade, score_to_grade
 
 # --- CVSS ---------------------------------------------------------------------------
 

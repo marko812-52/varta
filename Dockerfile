@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 #
-# sec-auditor у контейнері. Сканер працює ЛОКАЛЬНО на вашому комп'ютері, не в хмарі.
+# Varta у контейнері. Сканер працює ЛОКАЛЬНО на вашому комп'ютері, не в хмарі.
 #
-#   docker build -t sec-auditor .
-#   docker run --rm -p 127.0.0.1:8765:8765 -v sec-auditor-data:/data sec-auditor
+#   docker build -t varta .
+#   docker run --rm -p 127.0.0.1:8765:8765 -v varta-data:/data varta
 #
 # Потім відкрийте посилання з токеном, яке контейнер надрукує в журнал.
 #
@@ -27,7 +27,7 @@ RUN uv build --wheel --out-dir /dist \
 FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    SEC_AUDITOR_HOME=/data
+    VARTA_HOME=/data
 COPY --from=build /dist /tmp/dist
 # --require-hashes: кожен пакет має збігтися з хешем у uv.lock — підмінений пакет не встановиться.
 RUN pip install --no-cache-dir --require-hashes -r /tmp/dist/requirements.txt \

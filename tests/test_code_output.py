@@ -33,14 +33,17 @@ import pytest
 from rich.console import Console
 from typer.testing import CliRunner
 
-from sec_auditor.cli import EXIT_USAGE, app
-from sec_auditor.code import git as gitmod
-from sec_auditor.code.consent import ConsentStore
-from sec_auditor.code.deps import _short
-from sec_auditor.code.freshness import DepsDevClient
-from sec_auditor.code.inventory import Dependency, Ecosystem, safe_url
-from sec_auditor.code.parsers_python import parse_requirements
-from sec_auditor.code.redact import (
+from tests.osv_stub import ExternalStub
+from tests.test_code_hardening import needs_git, plain_git, rnd, tree_digest
+from tests.test_code_osv import make_guard
+from varta.cli import EXIT_USAGE, app
+from varta.code import git as gitmod
+from varta.code.consent import ConsentStore
+from varta.code.deps import _short
+from varta.code.freshness import DepsDevClient
+from varta.code.inventory import Dependency, Ecosystem, safe_url
+from varta.code.parsers_python import parse_requirements
+from varta.code.redact import (
     MASK,
     KnownSecrets,
     looks_random,
@@ -48,18 +51,18 @@ from sec_auditor.code.redact import (
     mask_sbom,
     mask_secrets,
 )
-from sec_auditor.code.secrets import (
+from varta.code.secrets import (
     Fingerprinter,
     ScanStats,
     is_known_example,
     scan_text,
     shannon_entropy,
 )
-from sec_auditor.config import Settings
-from sec_auditor.engine.planner import Planner, ScanRequest
-from sec_auditor.engine.runner import Scanner
-from sec_auditor.knowledge.catalog import builtin_catalog
-from sec_auditor.models import (
+from varta.config import Settings
+from varta.engine.planner import Planner, ScanRequest
+from varta.engine.runner import Scanner
+from varta.knowledge.catalog import builtin_catalog
+from varta.models import (
     Category,
     CheckResult,
     CheckStatus,
@@ -69,15 +72,12 @@ from sec_auditor.models import (
     ScanReport,
     Severity,
 )
-from sec_auditor.nlp.dialog import Conversation
-from sec_auditor.report.html import render_html
-from sec_auditor.report.json_out import render_json
-from sec_auditor.report.terminal import print_report
-from sec_auditor.scoring.grade import compute_grade
-from sec_auditor.targets import TargetKind
-from tests.osv_stub import ExternalStub
-from tests.test_code_hardening import needs_git, plain_git, rnd, tree_digest
-from tests.test_code_osv import make_guard
+from varta.nlp.dialog import Conversation
+from varta.report.html import render_html
+from varta.report.json_out import render_json
+from varta.report.terminal import print_report
+from varta.scoring.grade import compute_grade
+from varta.targets import TargetKind
 
 WINDOWS = sys.platform == "win32"
 FP = Fingerprinter(b"output-test-salt-0123456789abcdef")
@@ -194,7 +194,7 @@ def test_sbom_inside_scanned_folder_is_refused(tmp_path: Path) -> None:
         app,
         ["code", str(project), "--offline", "-o", str(work / "reports"), "--data", str(work / "data"),
          "--sbom", str(project / "bom.cdx.json")],
-        env={"SEC_AUDITOR_HOME": str(work / "profile")},
+        env={"VARTA_HOME": str(work / "profile")},
     )  # fmt: skip
     assert result.exit_code == EXIT_USAGE, result.output
     assert tree_digest(project) == before, "у папку проєкту нічого не записано"
@@ -419,7 +419,7 @@ def test_sbom_with_hostile_names_is_valid_json(settings: Settings, tmp_path: Pat
         app,
         ["code", str(project), "--offline", "-o", str(work / "reports"), "--data", str(work / "data"),
          "--sbom", str(work / "bom.cdx.json")],
-        env={"SEC_AUDITOR_HOME": str(work / "profile"), "COLUMNS": "200"},
+        env={"VARTA_HOME": str(work / "profile"), "COLUMNS": "200"},
     )  # fmt: skip
     assert result.exit_code in (0, 1), result.output
     data = json.loads((work / "bom.cdx.json").read_bytes().decode("utf-8"))

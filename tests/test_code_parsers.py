@@ -12,11 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from sec_auditor.code import parsers_js, parsers_other, parsers_python
-from sec_auditor.code.deps import build_inventory, missing_locks
-from sec_auditor.code.files import ProjectTree
-from sec_auditor.code.inventory import Dependency, Ecosystem, safe_url
-from sec_auditor.code.versions import compare, compare_generic, compare_semver
+from varta.code import parsers_js, parsers_other, parsers_python
+from varta.code.deps import build_inventory, missing_locks
+from varta.code.files import ProjectTree
+from varta.code.inventory import Dependency, Ecosystem, safe_url
+from varta.code.versions import compare, compare_generic, compare_semver
 
 INTEGRITY = "sha512-" + "Q" * 86 + "=="
 
