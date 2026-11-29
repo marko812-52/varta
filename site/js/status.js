@@ -43,7 +43,7 @@ window.SA_CONFIG = {
                       note: "Python повністю, JS/TS — лексично, PHP/Java/Go/C# — базово" },
 
     // --- Скоро ---
-    "local-audit":  { status: "soon", title: "Аудит комп'ютера (audit local)" },
+    "local-audit":  { status: "soon", title: "Аудит комп'ютера (varta local)" },
     "ci":           { status: "soon", title: "CI і SARIF" },
     "plugins":      { status: "soon", title: "Плагіни перевірок" },
 
@@ -54,16 +54,14 @@ window.SA_CONFIG = {
     "malware":      { status: "later", title: "Виявлення шкідливого ПЗ через готові рушії" },
   },
 
-  // Публічного релізу ще немає: кнопки завантаження приховані, а розділ показує «Скоро».
-  // Після релізу: published: true і справжні адреси (жодних вигаданих посилань).
+  // Реліз опубліковано на GitHub; «latest/download» завжди веде на найсвіжіші файли.
   release: {
-    published: false,
-    version: null,   // напр. "0.1.0"
-    page: null,      // сторінка релізу
-    exe: null,       // varta-windows-x64.exe
-    sha256: null,    // varta-windows-x64.exe.sha256
-    wheel: null,     // varta-<версія>-py3-none-any.whl
-    docker: null,    // напр. "ghcr.io/<власник>/varta"
+    published: true,
+    version: "0.1.0",
+    page: "https://github.com/marko812-52/varta/releases/latest",
+    exe: "https://github.com/marko812-52/varta/releases/latest/download/varta-windows-x64.exe",
+    sha256: "https://github.com/marko812-52/varta/releases/latest/download/varta-windows-x64.exe.sha256",
+    repo: "https://github.com/marko812-52/varta",
   },
 
   // Цифри, які показують лічильники. Лише перевірені факти.
