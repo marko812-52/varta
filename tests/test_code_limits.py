@@ -22,6 +22,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -45,6 +46,9 @@ from varta.models import CheckStatus
 from varta.targets import TargetKind, parse_code_target
 
 WINDOWS = sys.platform == "win32"
+# Є не на всіх ОС: беремо через getattr, щоб mypy на Linux/macOS не сварився.
+WINDLL: Any = getattr(ctypes, "windll", None)
+MKFIFO: Any = getattr(os, "mkfifo", None)
 FP = Fingerprinter(b"limits-test-salt-0123456789")
 
 
@@ -189,7 +193,7 @@ def test_unc_and_device_paths_are_rejected(path: str) -> None:
 
 @pytest.mark.skipif(not WINDOWS, reason="мережеві диски — Windows")
 def test_mapped_network_drive_is_rejected(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(ctypes.windll.kernel32, "GetDriveTypeW", lambda _root: 4)  # DRIVE_REMOTE
+    monkeypatch.setattr(WINDLL.kernel32, "GetDriveTypeW", lambda _root: 4)  # DRIVE_REMOTE
     with pytest.raises(ValueError, match="Мережеві"):
         parse_code_target(str(tmp_path))
     monkeypatch.undo()
@@ -203,13 +207,13 @@ def test_cloud_only_files_are_not_opened(tmp_path: Path) -> None:
     cloud = write(root, "cloud.env", f"PASSWORD={rnd(24)}\n")
     write(root, "local.py", "print(1)\n")
     offline = 0x1000  # FILE_ATTRIBUTE_OFFLINE — єдиний з трьох, який дозволено ставити вручну
-    assert ctypes.windll.kernel32.SetFileAttributesW(str(cloud), offline)
+    assert WINDLL.kernel32.SetFileAttributesW(str(cloud), offline)
     try:
         tree = ProjectTree(root)
         assert [f.rel for f in tree.files()] == ["local.py"]
         assert tree.stats.skipped_cloud == 1 and "OneDrive" in " ".join(tree.stats.limits())
     finally:
-        ctypes.windll.kernel32.SetFileAttributesW(str(cloud), 0x80)  # NORMAL
+        WINDLL.kernel32.SetFileAttributesW(str(cloud), 0x80)  # NORMAL
 
 
 @pytest.mark.skipif(not WINDOWS, reason="зарезервовані імена — Windows")
@@ -229,7 +233,7 @@ def test_reserved_device_names_are_skipped(tmp_path: Path) -> None:
 
 @pytest.mark.skipif(WINDOWS, reason="FIFO — POSIX")
 def test_fifo_is_not_read(tmp_path: Path) -> None:
-    os.mkfifo(tmp_path / "pipe.env")  # type: ignore[attr-defined]
+    MKFIFO(tmp_path / "pipe.env")  # є лише на POSIX
     write(tmp_path, "ok.py", "print(1)\n")
     tree = ProjectTree(tmp_path)
     assert [f.rel for f in tree.files()] == ["ok.py"] and tree.stats.skipped_special == 1
