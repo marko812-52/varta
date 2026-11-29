@@ -346,7 +346,9 @@ def test_cli_code_dry_run_and_errors(lab, tmp_path: Path) -> None:  # type: igno
     result = cli.invoke(app, ["code", str(root), "--online", "--offline", *data])
     assert result.exit_code == 2
     result = cli.invoke(app, ["code", str(tmp_path / "nope"), *data])
-    assert result.exit_code == 2 and "не існує" in result.output
+    assert result.exit_code == 2 and "не існує" in " ".join(
+        result.output.split()
+    )  # Rich переносить
 
 
 def test_cli_deps_consent_status_and_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

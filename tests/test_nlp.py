@@ -165,7 +165,7 @@ def test_not_yet_available_targets(conv: Conversation) -> None:
 
 def test_code_folder_in_chat(conv: Conversation, tmp_path) -> None:  # type: ignore[no-untyped-def]
     # Етап 5: папку проєкту вже можна перевірити. Неіснуюча — зрозуміла помилка, без плану.
-    reply = conv.handle("перевір мій проєкт C:\\no-such-folder-varta")
+    reply = conv.handle(f"перевір мій проєкт {tmp_path / 'no-such-folder-varta'}")
     assert reply.plan is None and "не існує" in reply.text
     assert "Яку папку" in conv.handle_action("start:code").text
     project = tmp_path / "my shop"
