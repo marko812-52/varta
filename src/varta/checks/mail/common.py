@@ -185,6 +185,17 @@ async def mx_records(ctx: CheckContext, domain: str) -> tuple[DnsAnswer, list[Mx
     return answer, parse_mx(answer.records) if answer.ok else []
 
 
+async def domain_takes_no_mail(ctx: CheckContext, domain: str) -> bool:
+    """Домен точно не приймає пошту: MX відсутні (чи є лише «null MX»), і DNS відповів чітко.
+
+    Помилка чи тайм-аут — не доказ, тож тоді повертаємо False й нічого не пом'якшуємо.
+    """
+    answer, mx = await mx_records(ctx, domain)
+    if not (answer.ok or answer.authoritative_empty):
+        return False
+    return all(m.is_null for m in mx)
+
+
 async def ns_hosts(ctx: CheckContext, domain: str) -> tuple[DnsAnswer, list[str]]:
     answer = await shared_dns(ctx, domain, "NS", "дізнатися DNS-сервери домену (NS)")
     hosts = sorted({r.rstrip(".").lower() for r in answer.records}) if answer.ok else []
