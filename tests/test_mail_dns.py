@@ -821,3 +821,13 @@ async def test_lab_starttls_with_self_signed_certificate(
     assert problem.evidence_level is EvidenceLevel.CONFIRMED
     assert "самопідписаний" in json.dumps(problem.params, ensure_ascii=False)
     assert lab.smtp.commands["STARTTLS"] == 1 and lab.smtp.forbidden == {}
+
+
+def test_default_dkim_selectors_are_unique_valid_and_within_limit() -> None:
+    from varta.config import DEFAULT_DKIM_SELECTORS, MAX_DKIM_SELECTORS
+
+    assert len(set(DEFAULT_DKIM_SELECTORS)) == len(DEFAULT_DKIM_SELECTORS)
+    assert len(DEFAULT_DKIM_SELECTORS) <= MAX_DKIM_SELECTORS
+    assert Settings(dkim_selectors=list(DEFAULT_DKIM_SELECTORS)).dkim_selectors
+    # Порядок перших 12 визначає STANDARD, тож нові селектори лише в кінці.
+    assert DEFAULT_DKIM_SELECTORS[:4] == ("default", "google", "selector1", "selector2")

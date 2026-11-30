@@ -43,6 +43,15 @@ DEFAULT_DKIM_SELECTORS = (
     "everlytickey1",
     "key1",
     "amazonses",
+    # Додаткові: Fastmail (fm2, fm3, mesmtp), Proton Mail (protonmail2, protonmail3),
+    # Zendesk (zendesk1, zendesk2). Назви взято з офіційної документації кожного сервісу.
+    "fm2",
+    "fm3",
+    "mesmtp",
+    "protonmail2",
+    "protonmail3",
+    "zendesk1",
+    "zendesk2",
 )
 MAX_DKIM_SELECTORS = 40
 _SELECTOR_RE = re.compile(
