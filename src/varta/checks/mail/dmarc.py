@@ -8,6 +8,7 @@ from varta.checks.base import Check, PlannedRequest, register
 from varta.checks.mail.common import (
     confirm_txt,
     describe_txt,
+    domain_takes_no_mail,
     has_mail_domain,
     mail_domain,
     shared_dns,
@@ -292,4 +293,6 @@ class DmarcCheck(Check):
             location=name,
             evidence=evidence,
             params={"domain": domain, "fallback_note": fallback_note},
-        )
+            # Домен без MX: відсутність DMARC — порада, а не ризик.
+            severity=Severity.INFO if await domain_takes_no_mail(ctx, domain) else None,
+            )
