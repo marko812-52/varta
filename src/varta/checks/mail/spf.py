@@ -9,6 +9,7 @@ from varta.checks.base import Check, PlannedRequest, register
 from varta.checks.mail.common import (
     confirm_txt,
     describe_txt,
+    domain_takes_no_mail,
     has_mail_domain,
     mail_domain,
     mx_records,
@@ -196,6 +197,7 @@ class SpfCheck(Check):
             )
             evidence += [second] if second else []
             _, mx = await mx_records(ctx, domain)
+            no_mail = await domain_takes_no_mail(ctx, domain)
             mx_note = (
                 "У домену є MX-записи — він приймає пошту, тож SPF особливо потрібен."
                 if any(not m.is_null for m in mx)
@@ -206,6 +208,8 @@ class SpfCheck(Check):
                 location=domain,
                 evidence=evidence,
                 params={"domain": domain, "mx_note": mx_note},
+                # Домен без MX: відсутність SPF — порада (v=spf1 -all), а не ризик.
+                severity=Severity.INFO if no_mail else None,
             )
             return
 
