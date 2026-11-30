@@ -295,4 +295,4 @@ class DmarcCheck(Check):
             params={"domain": domain, "fallback_note": fallback_note},
             # Домен без MX: відсутність DMARC — порада, а не ризик.
             severity=Severity.INFO if await domain_takes_no_mail(ctx, domain) else None,
-            )
+        )
