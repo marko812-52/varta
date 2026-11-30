@@ -52,7 +52,7 @@ from varta.core.guard import CircuitBreaker, HostRateLimiter, RequestBudget, Sto
 from varta.core.scope import Scope
 from varta.engine.planner import Planner, ScanRequest
 from varta.engine.runner import Scanner
-from varta.models import CheckResult, EvidenceLevel, Intensity, Mode, ScanReport
+from varta.models import CheckResult, EvidenceLevel, Intensity, Mode, ScanReport, Severity
 from varta.net.addr import address_fits, service_port
 from varta.net.axfr import AxfrResult, GuardedAxfr
 from varta.net.base import NetworkGuard, RequestReason
@@ -821,3 +821,47 @@ async def test_lab_starttls_with_self_signed_certificate(
     assert problem.evidence_level is EvidenceLevel.CONFIRMED
     assert "самопідписаний" in json.dumps(problem.params, ensure_ascii=False)
     assert lab.smtp.commands["STARTTLS"] == 1 and lab.smtp.forbidden == {}
+
+
+# --- домен без MX: відсутні SPF/DMARC — порада, а не ризик --------------------------------------
+
+
+async def test_missing_spf_and_dmarc_are_info_when_domain_has_no_mx(settings: Settings) -> None:
+    records: dict[tuple[str, str], list[str] | str] = {
+        ("example.com", "SOA"): ["ns1.example.com. hostmaster.example.com. 1 7200 900 1209600 300"]
+    }
+    harness = ScanHarness(
+        settings=settings, site=Site({}), dns=FakeResolver(records), tls=FakeTls()
+    )
+    report = await harness.run("example.com", kind=TargetKind.MAIL_DOMAIN)
+    codes = {f.code: f for f in report.all_findings()}
+    assert codes["MAIL-SPF-MISSING"].severity is Severity.INFO
+    assert codes["MAIL-DMARC-MISSING"].severity is Severity.INFO
+
+
+async def test_missing_spf_and_dmarc_keep_severity_when_domain_has_mx(settings: Settings) -> None:
+    records: dict[tuple[str, str], list[str] | str] = {
+        ("example.com", "SOA"): ["ns1.example.com. hostmaster.example.com. 1 7200 900 1209600 300"],
+        ("example.com", "MX"): ["10 mx1.example.com."],
+        ("mx1.example.com", "A"): ["93.184.216.34"],
+    }
+    harness = ScanHarness(
+        settings=settings, site=Site({}), dns=FakeResolver(records), tls=FakeTls()
+    )
+    report = await harness.run("example.com", kind=TargetKind.MAIL_DOMAIN)
+    codes = {f.code: f for f in report.all_findings()}
+    assert codes["MAIL-SPF-MISSING"].severity is not Severity.INFO
+    assert codes["MAIL-DMARC-MISSING"].severity is not Severity.INFO
+
+
+async def test_mx_timeout_is_not_treated_as_no_mail(settings: Settings) -> None:
+    records: dict[tuple[str, str], list[str] | str] = {
+        ("example.com", "SOA"): ["ns1.example.com. hostmaster.example.com. 1 7200 900 1209600 300"],
+        ("example.com", "MX"): "timeout",
+    }
+    harness = ScanHarness(
+        settings=settings, site=Site({}), dns=FakeResolver(records), tls=FakeTls()
+    )
+    report = await harness.run("example.com", kind=TargetKind.MAIL_DOMAIN)
+    spf = [f for f in report.all_findings() if f.code == "MAIL-SPF-MISSING"]
+    assert not spf or spf[0].severity is not Severity.INFO
