@@ -240,6 +240,19 @@ def test_no_window_flag_skips_app_browser(monkeypatch: pytest.MonkeyPatch, tmp_p
     assert stop.value.code == 0 and seen["browser"] is None
 
 
+def test_resume_after_sleep_allows_a_real_heartbeat() -> None:
+    watch = WindowWatch(started=0)
+    watch.beat(1)
+    assert not watch.poll_closed(2, True)
+    assert not watch.poll_closed(3602, True)
+    assert not watch.page_open(3602)  # пауза сама собою не підтверджує зв'язок
+    watch.beat(3603)
+    for second in range(3603, 3603 + HEARTBEAT_STALE_S):
+        assert not watch.poll_closed(second, True)
+    assert watch.poll_closed(3604 + HEARTBEAT_STALE_S, True)
+    assert watch.poll_closed(7200, False)
+
+
 def test_module_has_no_heavy_dependencies() -> None:
     source = Path(app_window.__file__).read_text(encoding="utf-8")
     assert "webview" not in source and "import PyQt" not in source

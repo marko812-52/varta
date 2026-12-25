@@ -48,7 +48,8 @@ def mail_domain(ctx: CheckContext) -> str:
     host = ctx.host
     if not has_mail_domain(host, ctx.target.kind):
         raise CheckSkipped(
-            "Поштові записи перевіряються для доменів, а не для IP-адрес чи localhost"
+            "Поштові записи перевіряються для доменів, а не для IP-адрес чи localhost",
+            applicable=False,
         )
     return mail_domain_for(host)
 
@@ -138,6 +139,8 @@ async def confirm_dns(
 
 
 def describe_txt(answer: DnsAnswer, keep: Callable[[str], bool]) -> str:
+    if answer.status in ("timeout", "error"):
+        return f"DNS TXT {answer.name}: {_status_text(answer)}"
     if not answer.ok:
         return f"DNS TXT {answer.name}: {'домену немає' if answer.status == 'nxdomain' else 'записів немає'}"
     matching = [r for r in answer.records if keep(r)]

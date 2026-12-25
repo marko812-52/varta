@@ -184,16 +184,16 @@ MAIL-DMARC-INVALID:
     generic: "Залиште один запис формату: v=DMARC1; p=quarantine; rua=mailto:dmarc@{{domain}}"
 
 MAIL-DMARC-PARTIAL:
-  title: DMARC застосовується лише до {{pct}}% листів
+  title: Застарілий параметр DMARC pct={{pct}}
   category: mail
   severity: low
   effort: low
-  summary: Політика DMARC діє не на всі листи (pct={{pct}}).
-  simple: Частина підроблених листів обходить політику — це перехідний режим, його варто завершити.
-  technical: "_dmarc.{{domain}}: {{record}}. pct={{pct}} — політика застосовується вибірково."
-  impact: Частина підроблених листів доставляється.
+  summary: У записі DMARC є pct={{pct}}. RFC 9989 вилучив цей параметр.
+  simple: Старі поштові системи можуть застосовувати політику вибірково. Сучасні можуть проігнорувати цей параметр.
+  technical: "_dmarc.{{domain}}: {{record}}. Частку фактичних відмов за pct визначити не можна."
+  impact: Різні отримувачі можуть по-різному застосовувати політику.
   fix:
-    generic: Приберіть pct (за замовчуванням 100) після перехідного періоду.
+    generic: Звірте звіти про легітимну пошту та готовність до застосування політики перед вилученням pct.
 
 MAIL-DMARC-WEAK-SUBDOMAIN:
   title: DMARC не захищає піддомени (sp=none)

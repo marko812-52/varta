@@ -64,7 +64,7 @@ def print_report(report: ScanReport, console: Console, *, show_info: bool = Fals
         counts.append(f" {report.summary.get(sev.value, 0)}   ")
     console.print(counts)
     cats = "  ".join(
-        f"[{GRADE_STYLE.get(c.grade, 'grey50')}]{c.grade}[/] {name}"
+        f"[{GRADE_STYLE.get(c.grade, 'grey50')}]{c.grade}[/] {name}{' (неповна)' if c.incomplete else ''}"
         for name, c in (
             (label, report.by_category[key])
             for key, label in _CATEGORY_LABELS
@@ -111,9 +111,7 @@ def print_report(report: ScanReport, console: Console, *, show_info: bool = Fals
 
     not_checked = [c for c in report.checks if c.status in (CheckStatus.ERROR, CheckStatus.SKIPPED)]
     for c in not_checked:
-        console.print(
-            f"[gold3]• не перевірено:[/] {_safe(c.name)} — {_safe(c.error or c.skipped_reason)}"
-        )
+        console.print(f"[gold3]• {_safe(c.name)}:[/] {_safe(c.skip_detail)}")
     if report.stopped_early:
         console.print(f"[gold3]• скан зупинено достроково: {_safe(report.stop_reason)}[/]")
     for name, info in report.tool.databases.items():

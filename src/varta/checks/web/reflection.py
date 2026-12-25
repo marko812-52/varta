@@ -378,7 +378,8 @@ class ReflectedXssCheck(Check):
             )
         if not candidates:
             raise CheckSkipped(
-                "На головній сторінці немає посилань з параметрами чи пошукових форм"
+                "На головній сторінці немає посилань з параметрами чи пошукових форм",
+                applicable=False,
             )
 
         reflected = escaped = 0

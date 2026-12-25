@@ -297,7 +297,9 @@ class TlsCheck(Check):
 
     async def run(self, ctx: CheckContext) -> None:
         if ctx.target.scheme == "http":
-            raise CheckSkipped("Ціль вказано як http:// — TLS для неї не перевіряється")
+            raise CheckSkipped(
+                "Ціль вказано як http:// — TLS для неї не перевіряється", applicable=False
+            )
         location = f"{ctx.host}:{ctx.target.port or 443}"
         ctx.step("Отримую сертифікат і версію TLS")
         base = await ctx.tls("отримати сертифікат і узгоджену версію TLS")
@@ -367,7 +369,9 @@ class TlsCheck(Check):
         if not facts.key_weak:
             ctx.ok(f"Надійний ключ сертифіката: {facts.key}")
 
-        self._check_version(ctx, base, verifications[0], location)
+        self._check_version(
+            ctx, base, next((v for v in verifications if v.ok), verifications[0]), location
+        )
         if ctx.intensity.rank >= Intensity.STANDARD.rank:
             await self._check_legacy(ctx, location)
             await self._check_ciphers(ctx, location)
@@ -382,8 +386,13 @@ class TlsCheck(Check):
     def _check_version(
         self, ctx: CheckContext, base: TlsResult, system: TlsResult, location: str
     ) -> None:
-        if base.version == "TLSv1.3":
-            ctx.ok("Підтримується TLS 1.3 — найновіша версія протоколу")
+        versions = {r.version for r in (base, system) if r.ok and r.version}
+        if "TLSv1.3" in versions:
+            ctx.ok("Принаймні одне з’єднання узгодило TLS 1.3.")
+            if len(versions) > 1:
+                ctx.limit(
+                    "З’єднання узгодили різні версії протоколу: " + ", ".join(sorted(versions))
+                )
             return
         if not base.version:
             return

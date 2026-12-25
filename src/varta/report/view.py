@@ -13,7 +13,7 @@ def good_items(report: ScanReport) -> list[tuple[str, str]]:
 def not_checked_items(report: ScanReport) -> list[tuple[str, str]]:
     """(назва перевірки, що саме не вдалося перевірити і чому)."""
     items = [
-        (c.name, c.error or c.skipped_reason or "")
+        (c.name, c.skip_detail)
         for c in report.checks
         if c.status in (CheckStatus.ERROR, CheckStatus.SKIPPED)
     ]

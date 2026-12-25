@@ -107,6 +107,26 @@ class CheckStatus(StrEnum):
     SKIPPED = "skipped"  # не запускалась (немає дозволу, не застосовна, зупинено)
 
 
+class Coverage(StrEnum):
+    """Чи завершено перевірку, незалежно від зібраних знахідок."""
+
+    COMPLETE = "complete"
+    NOT_REQUESTED = "not_requested"
+    NOT_APPLICABLE = "not_applicable"
+    INTERRUPTED = "interrupted"
+    UNAVAILABLE = "unavailable"
+
+    @property
+    def label(self) -> str:
+        return {
+            "complete": "завершено",
+            "not_requested": "не замовлено",
+            "not_applicable": "не застосовується",
+            "interrupted": "перервано",
+            "unavailable": "не вдалося",
+        }[self.value]
+
+
 class Intensity(StrEnum):
     """Інтенсивність одним словом (розділ 5 ТЗ)."""
 
@@ -215,6 +235,9 @@ class CheckResult(BaseModel):
     target: str
     mode: Mode
     status: CheckStatus
+    coverage: Coverage | None = None  # немає у старих звітах
+    # Відбиток умови → кількість незалежних спостережень без проблеми.
+    verified_absent: dict[str, int] = Field(default_factory=dict)
     findings: list[Finding] = Field(default_factory=list)
     good: list[str] = Field(default_factory=list)  # «Що вже добре»
     limits: list[str] = Field(default_factory=list)  # що саме не вдалося перевірити і чому
@@ -222,12 +245,29 @@ class CheckResult(BaseModel):
     skipped_reason: str | None = None
     duration_ms: int = 0
 
+    @property
+    def incomplete(self) -> bool:
+        return (
+            self.status is CheckStatus.ERROR
+            or self.coverage in (Coverage.UNAVAILABLE, Coverage.INTERRUPTED)
+            or (
+                self.status is CheckStatus.SKIPPED
+                and self.coverage not in (Coverage.NOT_REQUESTED, Coverage.NOT_APPLICABLE)
+            )
+            or any(limit.startswith("перевірку не завершено:") for limit in self.limits)
+        )
+
+    @property
+    def skip_detail(self) -> str:
+        label = self.coverage.label if self.coverage else "не перевірено"
+        return f"{label} — {self.error or self.skipped_reason or 'причина невідома'}"
+
 
 class GradeInfo(BaseModel):
     score: int | None  # 0–100; None, якщо нічого не вдалося перевірити
     grade: str  # "A".."F" або "—"
     caps: list[str] = Field(default_factory=list)  # які жорсткі обмеження спрацювали
-    incomplete: bool = False  # частина перевірок завершилась помилкою
+    incomplete: bool = False  # частина запланованих перевірок не завершилась
 
 
 class ToolInfo(BaseModel):

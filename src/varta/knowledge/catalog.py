@@ -39,6 +39,10 @@ from varta.scoring.cvss import base_score, severity_from_score
 _PLACEHOLDER = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 
 
+def condition_id(code: str, location: str, key: str = "") -> str:
+    return hashlib.sha256(f"{code}|{location}|{key}".encode()).hexdigest()[:16]
+
+
 def render(template: str, params: dict[str, Any]) -> str:
     """Підставляє `{{name}}`. Невідомі плейсхолдери лишаються як є — так помилку видно."""
 
@@ -150,7 +154,7 @@ class Catalog:
             resolved = severity_from_score(cvss.score)
         else:
             resolved = severity or t.resolved_severity
-        fingerprint = hashlib.sha256(f"{code}|{location}|{key}".encode()).hexdigest()[:16]
+        fingerprint = condition_id(code, location, key)
         return Finding(
             code=code,
             check_id=check_id,

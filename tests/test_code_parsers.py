@@ -381,3 +381,13 @@ def test_tree_does_not_follow_symlinks_outside(tmp_path: Path) -> None:
         pytest.skip("symlink недоступний (Windows без прав розробника)")
     rels = {f.rel for f in ProjectTree(project).files()}
     assert not any(r.startswith("link/") for r in rels)
+
+
+def test_peer_dependency_is_declared_but_not_assumed_installed() -> None:
+    root = {"peerDependencies": {"peer-example": "1.0.0"}}
+    _, deps = parsers_js.parse_package_json(json.dumps(root), "package.json")
+    assert deps[0].name == "peer-example" and deps[0].direct
+    assert deps[0].spec == "1.0.0" and deps[0].version is None
+    lock = {"packages": {"": root, "node_modules/peer-example": {"version": "1.0.1"}}}
+    _, locked = parsers_js.parse_package_lock(json.dumps(lock), "package-lock.json")
+    assert locked[0].direct and locked[0].version == "1.0.1"

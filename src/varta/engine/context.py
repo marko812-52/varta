@@ -22,7 +22,7 @@ from varta.core.errors import CheckSkipped, ForbiddenAction
 from varta.core.permissions import PermissionDecision
 from varta.core.scope import Scope
 from varta.engine.events import EventLog
-from varta.knowledge.catalog import Catalog
+from varta.knowledge.catalog import Catalog, condition_id
 from varta.models import (
     Category,
     Confidence,
@@ -110,6 +110,7 @@ class CheckContext:
         self.scan = scan
         self.check = check
         self.findings: list[Finding] = []
+        self.verified_absent: dict[str, int] = {}
         self.good: list[str] = []
         self.limits: list[str] = []
 
@@ -334,6 +335,12 @@ class CheckContext:
     def limit(self, message: str) -> None:
         """Обмеження перевірки для розділу «Що не вдалося перевірити»."""
         self.limits.append(message)
+
+    def verified(self, code: str, location: str, key: str = "", *, sources: int) -> None:
+        """Зафіксувати позитивну відповідь щодо точної умови для порівняння звітів."""
+        if code not in self.check.codes:
+            raise ValueError(f"{self.check.id}: код {code} не оголошено в Check.codes")
+        self.verified_absent[condition_id(code, location, key)] = sources
 
     def add(
         self,

@@ -221,7 +221,7 @@ class DesktopApp:
                 log.warning("вікно програми не відповіло — відкриваю браузер за замовчуванням")
                 self._fallback_to_default_browser()
                 return
-            if watch.window_closed(now, alive):
+            if watch.poll_closed(now, alive):
                 log.info("вікно програми закрито — зупиняю сервер")
                 self.quit()
                 return

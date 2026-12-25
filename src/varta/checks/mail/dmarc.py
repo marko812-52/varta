@@ -24,7 +24,9 @@ from varta.targets import (
 )
 
 POLICIES = ("none", "quarantine", "reject")
-KNOWN_TAGS = frozenset({"v", "p", "sp", "pct", "rua", "ruf", "adkim", "aspf", "fo", "rf", "ri"})
+KNOWN_TAGS = frozenset(
+    {"v", "p", "sp", "pct", "rua", "ruf", "adkim", "aspf", "fo", "rf", "ri", "t", "np", "psd"}
+)
 MAX_RUA_DOMAINS = 3  # стільки зовнішніх адрес звітів перевіряємо на згоду (запис _report._dmarc)
 _MAILTO = re.compile(r"^mailto:[^@\s]+@([a-z0-9.-]+)(?:!\d+[kmgt]?)?$", re.IGNORECASE)
 
@@ -51,6 +53,10 @@ def report_domains(value: str) -> tuple[list[str], list[str]]:
 def dmarc_syntax_problems(record: str, tags: dict[str, str]) -> list[str]:
     """Помилки, які не ламають політику p=, але роблять частину запису недійсною."""
     problems: list[str] = []
+    if tags.get("t", "n").lower() not in ("y", "n"):
+        problems.append("t має бути y або n")
+    if tags.get("np", "none").lower() not in POLICIES:
+        problems.append("np має бути none, quarantine або reject")
     first = record.strip().split(";", 1)[0].replace(" ", "")
     if first != "v=DMARC1":
         problems.append("тег v=DMARC1 має бути першим і саме в такому написанні")
@@ -173,9 +179,11 @@ class DmarcCheck(Check):
             return
         if policy == "none":
             ctx.add("MAIL-DMARC-NONE", location=name, evidence=evidence, params=base)
+        elif tags.get("t", "").lower() == "y":
+            ctx.limit("DMARC t=y — тестовий режим. Власник просить не застосовувати політику.")
         else:
             ctx.ok(
-                f"DMARC: політика p={policy} — підроблені листи {'відхиляються' if policy == 'reject' else 'потрапляють у спам'}"
+                f"DMARC: опубліковано політику p={policy}. Рішення щодо листа приймає отримувач."
             )
             pct = tags.get("pct")
             if pct is not None and pct.isdigit() and int(pct) < 100:
@@ -204,6 +212,17 @@ class DmarcCheck(Check):
             ctx.add("MAIL-DMARC-NO-RUA", location=name, evidence=evidence, params=base)
         elif await self._external_reports(ctx, domain, name, tags["rua"], evidence, base):
             ctx.ok("DMARC надсилає звіти (rua) — видно, хто відправляє пошту від імені домену")
+
+        # Підтверджуємо саме пряму політику цього імені, без успадкованої чи тестової.
+        if (
+            second is not None
+            and second.source != answer.source
+            and all(f.code == "MAIL-DMARC-NO-RUA" for f in ctx.findings)
+            and not ctx.limits
+            and policy in ("quarantine", "reject")
+            and len(tags) == sum(bool(part.strip()) for part in record.split(";"))
+        ):
+            ctx.verified("MAIL-DMARC-MISSING", name, sources=2)
 
     async def _external_reports(
         self,
@@ -272,9 +291,14 @@ class DmarcCheck(Check):
                 "DMARC організаційного домену (діє і для піддоменів)",
                 public_metadata=True,
             )
+            if org_answer.status in ("timeout", "error"):
+                raise CheckFailed("Не вдалося перевірити успадковану політику DMARC.")
             org_records = [r for r in org_answer.records if is_dmarc(r)]
             if len(org_records) == 1:
                 tags = parse_dmarc(org_records[0])
+                if tags.get("t", "").lower() == "y":
+                    ctx.limit("Для батьківського домену опубліковано тестову політику DMARC t=y.")
+                    return
                 effective = (tags.get("sp") or tags.get("p", "")).lower()
                 if effective in ("quarantine", "reject"):
                     ctx.ok(f"Для {domain} діє DMARC організаційного домену {org}: {effective}")

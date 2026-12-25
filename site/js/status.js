@@ -44,7 +44,7 @@ window.SA_CONFIG = {
 
     // --- Скоро ---
     "local-audit":  { status: "soon", title: "Аудит локального ПК — заплановано (varta local)", note: "етап 7" },
-    "ci":           { status: "soon", title: "CI і SARIF", note: "етап 8" },
+    "ci":           { status: "soon", title: "Інтеграція з CI", note: "етап 8" },
     "plugins":      { status: "soon", title: "Плагіни перевірок", note: "етап 8" },
 
     // --- Пізніше ---
@@ -66,6 +66,6 @@ window.SA_CONFIG = {
 
   // Цифри, які показують лічильники. Лише перевірені факти.
   facts: {
-    tests: 836, // uv run pytest --collect-only -q → «836 tests collected»
+    tests: 1011, // uv run pytest --collect-only -q
   },
 };

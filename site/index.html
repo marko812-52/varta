@@ -10,7 +10,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Varta — відкритий аудитор безпеки: сайти, код, домен і пошта</title>
-  <meta name="description" content="Відкритий аудитор безпеки: сайти, код, домен і пошта. Знаходить проблеми, пояснює простими словами, ставить оцінку A–F і нічого не ламає. Працює локально, ліцензія MIT.">
+  <meta name="description" content="Відкритий аудитор безпеки сайтів, коду й пошти. Пріоритети виправлень, докази, повторна перевірка та локальні інструменти для Windows.">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#0b0d12">
   <meta property="og:type" content="website">
@@ -19,6 +19,8 @@
   <meta property="og:title" content="Varta — відкритий аудитор безпеки">
   <meta property="og:description" content="Сайти, код, домен і пошта. Знаходить проблеми, пояснює простими словами, ставить оцінку A–F і нічого не ламає.">
   <link rel="canonical" href="https://varta-bld.pages.dev/">
+  <link rel="alternate" hreflang="uk" href="https://varta-bld.pages.dev/">
+  <link rel="alternate" hreflang="en" href="https://varta-bld.pages.dev/en/">
   <meta property="og:url" content="https://varta-bld.pages.dev/">
   <meta property="og:image" content="https://varta-bld.pages.dev/img/social-preview.png">
   <meta property="og:image:width" content="1280">
@@ -38,6 +40,25 @@
   <link rel="preload" href="js/main.js" as="script">
   <!-- Синхронно й першим: ставить збережену тему до малювання сторінки (без «спалаху»). -->
   <script src="js/theme-init.js"></script>
+  <link rel="stylesheet" href="css/personal-home.css">
+  <link rel="stylesheet" href="personal/personal.css">
+<script src="personal/tools.js" defer></script>
+<script src="personal/recovery.js" defer></script>
+<script src="personal/lost.js" defer></script>
+<script src="personal/checksum.js" defer></script>
+<script src="personal/device.js" defer></script>
+<script src="personal/network-status.js" defer></script>
+<script src="personal/vpn.js" defer></script>
+<script src="personal/breaches.js" defer></script>
+<script src="personal/messages.js" defer></script>
+<script src="personal/privacy.js" defer></script>
+<script src="personal/publish.js" defer></script>
+<script src="personal/qr-local.js" defer></script>
+<script src="personal/qr.js" defer></script>
+<script src="personal/plan-file.js" defer></script>
+<script src="personal/footprint.js" defer></script>
+<script src="personal/connection.js" defer></script>
+  <script src="js/personal-home.js" defer></script>
 </head>
 <body>
   <!-- Набір іконок: кожна далі вставляється через <use href="#…">. -->
@@ -74,16 +95,17 @@
           <span>Меню</span>
         </button>
         <ul class="nav-list" id="nav-list" data-nav-list>
-          <li><a href="#checks">Що перевіряє</a></li>
+          <li><a href="#personal">Інструменти</a></li>
+          <li><a href="#checks">Для фахівців</a></li>
           <li><a href="#how">Як працює</a></li>
-          <li><a href="#safety">Безпека</a></li>
           <li><a href="#report">Зразок звіту</a></li>
-          <li><a href="#pro">Спеціалістам</a></li>
           <li><a href="#faq">Питання</a></li>
+          <li class="mobile-download"><a href="#download">Завантажити</a></li>
         </ul>
       </nav>
 
       <div class="header-actions">
+        <a class="site-lang" href="/en/" hreflang="en" lang="en">English</a>
         <button class="icon-btn theme-toggle" type="button" aria-pressed="false" aria-label="Світла тема" data-theme-toggle>
           <svg class="i i-sun" aria-hidden="true" focusable="false"><use href="#i-sun"/></svg>
           <svg class="i i-moon" aria-hidden="true" focusable="false"><use href="#i-moon"/></svg>
@@ -99,81 +121,26 @@
       <div class="hero-glow" aria-hidden="true"></div>
       <div class="container hero-grid">
         <div class="hero-copy">
-          <p class="eyebrow intro">Відкритий код · MIT · працює лише на вашому комп'ютері</p>
-          <h1 class="display intro intro-solid" id="hero-title" data-delay="1">
-            Відкритий аудитор безпеки
-            <span class="display-sub">сайти, код, домен і&nbsp;пошта</span>
-          </h1>
-          <p class="lead intro intro-solid" data-delay="2">
-            Знаходить проблеми, пояснює їх простими словами, ставить оцінку A–F і підказує, що
-            виправити першим. Нічого не ламає: без письмового дозволу власника робить лише те, що
-            бачить звичайний відвідувач.
-          </p>
-          <div class="cta-row intro" data-delay="3">
-            <a class="btn btn-primary btn-lg" href="https://github.com/marko812-52/varta/releases/latest">
-              Завантажити для Windows
-              <svg class="i" aria-hidden="true" focusable="false"><use href="#i-arrow-down"/></svg>
-            </a>
-            <a class="btn btn-ghost btn-lg" href="#report">
-              Дивитися зразок звіту
-              <svg class="i" aria-hidden="true" focusable="false"><use href="#i-arrow-right"/></svg>
-            </a>
+          <p class="local-label"><svg class="i" aria-hidden="true"><use href="#i-laptop"/></svg> Без реєстрації · На вашому пристрої</p>
+          <h1 class="display" id="hero-title">Аудит безпеки <span>з доказами</span></h1>
+          <p class="lead">Перевірте сайт, код або пошту свого проєкту. Зі звіту ви дізнаєтеся, де виявлено ризик, як його виправити та що варто перевірити повторно.</p>
+          <div class="cta-row">
+            <a class="btn btn-primary btn-lg" href="#report">Переглянути звіт <svg class="i" aria-hidden="true"><use href="#i-arrow-right"/></svg></a>
+            <a class="btn btn-ghost btn-lg" href="#download">Встановити Varta</a>
           </div>
-          <p class="hero-note intro" data-delay="4">
-            Кожна можливість на сторінці має чесний статус —
-            <span data-legend>доступно, скоро чи пізніше</span>.
-          </p>
+          <a class="try-example" href="#personal/demo"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg>Спробувати перевірку повідомлення в браузері</a>
         </div>
-
-        <!-- «Жива стрічка перевірки»: справжні рядки зі звіту стенду lab/.
-             Без JS (і з prefers-reduced-motion) список показується повністю й нерухомо. -->
-        <figure class="feed intro" data-delay="2" aria-labelledby="feed-title">
-          <div class="feed-head">
-            <span class="feed-live" aria-hidden="true"></span>
-            <figcaption class="feed-title" id="feed-title">Запис скану навчального стенду lab/</figcaption>
-            <button class="feed-toggle" type="button" data-feed-toggle hidden>
-              <svg class="i i-pause" aria-hidden="true" focusable="false"><use href="#i-pause"/></svg>
-              <svg class="i i-play" aria-hidden="true" focusable="false"><use href="#i-play"/></svg>
-              <span data-feed-toggle-label>Пауза</span>
-            </button>
-          </div>
-          <ol class="feed-list" data-feed>
-            <li class="fl fl-cmd"><span class="fl-text">varta scan http://127.0.0.1:8088 -i deep</span></li>
-            <li class="fl fl-info"><span class="fl-key">план</span><span class="fl-text">безпечний активний · глибоко · до 300 запитів, не більше 5 на секунду</span></li>
-            <li class="fl fl-info"><span class="fl-key">підстава</span><span class="fl-text">цей комп'ютер — дозвіл не потрібен</span></li>
-            <li class="fl fl-find"><span class="fl-key">web.https</span><span class="fl-text">Сайт не працює через HTTPS</span><span class="fl-meta"><span class="sev" data-sev="medium">Medium 6.8</span><span class="ev">Підтверджено</span></span></li>
-            <li class="fl fl-find"><span class="fl-key">web.headers</span><span class="fl-text">Немає політики безпеки вмісту (CSP)</span><span class="fl-meta"><span class="sev" data-sev="low">Low 3.1</span><span class="ev">Виявлено</span></span></li>
-            <li class="fl fl-find"><span class="fl-key">web.reflection</span><span class="fl-text">Відбитий XSS у параметрі «q» (/search)</span><span class="fl-meta"><span class="sev" data-sev="medium">Medium 6.1</span><span class="ev ev-proven">Доведено</span></span></li>
-            <li class="fl fl-find"><span class="fl-key">web.sqli</span><span class="fl-text">SQL-ін'єкція в параметрі «id» (/product)</span><span class="fl-meta"><span class="sev" data-sev="critical">Critical 9.8</span><span class="ev">Підтверджено</span></span></li>
-            <li class="fl fl-find"><span class="fl-key">web.exposure</span><span class="fl-text">Відкрито файл, що зазвичай містить секрети (/.env)</span><span class="fl-meta"><span class="sev" data-sev="high">High 7.5</span><span class="ev">Підтверджено</span></span></li>
-            <li class="fl fl-find"><span class="fl-key">web.redirect</span><span class="fl-text">Відкрите перенаправлення в параметрі «url» (/go)</span><span class="fl-meta"><span class="sev" data-sev="medium">Medium 6.1</span><span class="ev ev-proven">Доведено</span></span></li>
-            <li class="fl fl-guard"><span class="fl-key">пропущено</span><span class="fl-text">4 посилання й форми, що можуть змінювати дані (видалення, вихід, пароль, CSRF)</span></li>
-            <li class="fl fl-done"><span class="fl-key">готово</span><span class="fl-text">28 знахідок · 64 запити з 300 · 13,8 с · оцінка F</span></li>
-          </ol>
-        </figure>
+        <div class="orb" aria-hidden="true">
+          <canvas width="1120" height="980"></canvas>
+          <svg class="orb-shield" viewBox="0 0 100 110"><path d="M50 5 10 20v30q0 35 40 54 40-19 40-54V20Z"/><path d="m31 54 13 13 26-29"/></svg>
+        </div>
       </div>
-
-      <!-- Лічильники: лише перевірені факти (джерело — в підписі). -->
-      <div class="container">
-        <ul class="facts reveal" aria-label="Факти про Varta">
-          <li class="fact">
-            <span class="fact-num"><span class="counter" data-counter data-fact="tests">836</span></span>
-            <span class="fact-text">автотестів, зокрема на те, що етичні правила неможливо обійти</span>
-          </li>
-          <li class="fact">
-            <span class="fact-num"><span class="counter" data-counter data-to="5">5</span></span>
-            <span class="fact-text">запитів на секунду до сайту — жорсткий максимум у коді</span>
-          </li>
-          <li class="fact">
-            <span class="fact-num"><span class="counter" data-counter data-to="64">64</span></span>
-            <span class="fact-text">запити на весь глибокий скан стенду lab/ із бюджету 300</span>
-          </li>
-          <li class="fact">
-            <span class="fact-num">0</span>
-            <span class="fact-text">звернень до «пасток» стенду: «видалити», «вийти», POST-форми, вхід, вміст .env</span>
-          </li>
-        </ul>
-      </div>
+    </section>
+    <section class="container" id="personal" aria-label="Інструменти">
+      <noscript>Увімкніть JavaScript для локальних інструментів. Зразок звіту та інструкції з встановлення доступні нижче.</noscript>
+      <div class="personal" id="tools"></div>
+      <p class="local-help">Varta обробляє файли й текст у браузері. Зовнішні сервіси відкриваються лише за вашим вибором.
+        Після перемикання мови поля форми очищаються. <a href="/en/#personal" hreflang="en">Інструменти англійською</a> · <a href="#download">Як встановити Varta на ПК →</a></p>
     </section>
 
     <!-- 2. Що перевіряє -->
@@ -248,8 +215,8 @@
           <article class="card check-card reveal" data-delay="3">
             <svg class="card-icon" aria-hidden="true" focusable="false"><use href="#i-laptop"/></svg>
             <h3 class="h3">Комп'ютер</h3>
-            <p class="card-text">Заплановано: повний аудит вашого Windows чи Linux. Чужі комп'ютери — лише з
-              письмовим дозволом власника.</p>
+            <p class="card-text"><a href="#personal/device">Аудит Windows</a> у браузері дає змогу порівняти два збережені JSON-звіти Varta та перевірити налаштування вручну.
+              Локальна програма для Windows зчитує стан захисту на вимогу й зберігає звіт на ваш вибір.</p>
             <ul class="feature-list">
               <li data-feature="local-audit">
                 <span class="feature-name">varta local</span>
@@ -271,6 +238,55 @@
           <noscript><p class="muted">Статуси можливостей показуються за допомогою JavaScript.
             Актуальний план етапів — у README проєкту.</p></noscript>
         </div>
+      </div>
+      <div class="container professional-demo">
+        <!-- «Жива стрічка перевірки»: справжні рядки зі звіту стенду lab/.
+             Без JS (і з prefers-reduced-motion) список показується повністю й нерухомо. -->
+        <figure class="feed" data-delay="2" aria-labelledby="feed-title">
+          <div class="feed-head">
+            <span class="feed-live" aria-hidden="true"></span>
+            <figcaption class="feed-title" id="feed-title">Запис скану навчального стенду lab/</figcaption>
+            <button class="feed-toggle" type="button" data-feed-toggle hidden>
+              <svg class="i i-pause" aria-hidden="true" focusable="false"><use href="#i-pause"/></svg>
+              <svg class="i i-play" aria-hidden="true" focusable="false"><use href="#i-play"/></svg>
+              <span data-feed-toggle-label>Пауза</span>
+            </button>
+          </div>
+          <ol class="feed-list" data-feed>
+            <li class="fl fl-cmd"><span class="fl-text">varta scan http://127.0.0.1:8088 -i deep</span></li>
+            <li class="fl fl-info"><span class="fl-key">план</span><span class="fl-text">безпечний активний · глибоко · до 300 запитів, не більше 5 на секунду</span></li>
+            <li class="fl fl-info"><span class="fl-key">підстава</span><span class="fl-text">цей комп'ютер — дозвіл не потрібен</span></li>
+            <li class="fl fl-find"><span class="fl-key">web.https</span><span class="fl-text">Сайт не працює через HTTPS</span><span class="fl-meta"><span class="sev" data-sev="medium">Medium 6.8</span><span class="ev">Підтверджено</span></span></li>
+            <li class="fl fl-find"><span class="fl-key">web.headers</span><span class="fl-text">Немає політики безпеки вмісту (CSP)</span><span class="fl-meta"><span class="sev" data-sev="low">Low 3.1</span><span class="ev">Виявлено</span></span></li>
+            <li class="fl fl-find"><span class="fl-key">web.reflection</span><span class="fl-text">Відбитий XSS у параметрі «q» (/search)</span><span class="fl-meta"><span class="sev" data-sev="medium">Medium 6.1</span><span class="ev ev-proven">Доведено</span></span></li>
+            <li class="fl fl-find"><span class="fl-key">web.sqli</span><span class="fl-text">SQL-ін'єкція в параметрі «id» (/product)</span><span class="fl-meta"><span class="sev" data-sev="critical">Critical 9.8</span><span class="ev">Підтверджено</span></span></li>
+            <li class="fl fl-find"><span class="fl-key">web.exposure</span><span class="fl-text">Відкрито файл, що зазвичай містить секрети (/.env)</span><span class="fl-meta"><span class="sev" data-sev="high">High 7.5</span><span class="ev">Підтверджено</span></span></li>
+            <li class="fl fl-find"><span class="fl-key">web.redirect</span><span class="fl-text">Відкрите перенаправлення в параметрі «url» (/go)</span><span class="fl-meta"><span class="sev" data-sev="medium">Medium 6.1</span><span class="ev ev-proven">Доведено</span></span></li>
+            <li class="fl fl-guard"><span class="fl-key">пропущено</span><span class="fl-text">4 посилання й форми, що можуть змінювати дані (видалення, вихід, пароль, CSRF)</span></li>
+            <li class="fl fl-done"><span class="fl-key">готово</span><span class="fl-text">28 знахідок · 64 запити з 300 · 13,8 с · оцінка F</span></li>
+          </ol>
+        </figure>
+      </div>
+      <!-- Лічильники: лише перевірені факти (джерело — в підписі). -->
+      <div class="container">
+        <ul class="facts reveal" aria-label="Факти про Varta">
+          <li class="fact">
+            <span class="fact-num"><span class="counter" data-counter data-fact="tests">1011</span></span>
+            <span class="fact-text">автотестів Python, зокрема перевірки правил безпечного аудиту</span>
+          </li>
+          <li class="fact">
+            <span class="fact-num"><span class="counter" data-counter data-to="5">5</span></span>
+            <span class="fact-text">запитів на секунду до сайту — жорсткий максимум у коді</span>
+          </li>
+          <li class="fact">
+            <span class="fact-num"><span class="counter" data-counter data-to="64">64</span></span>
+            <span class="fact-text">запити на весь глибокий скан стенду lab/ із бюджету 300</span>
+          </li>
+          <li class="fact">
+            <span class="fact-num">0</span>
+            <span class="fact-text">звернень до «пасток» стенду: «видалити», «вийти», POST-форми, вхід, вміст .env</span>
+          </li>
+        </ul>
       </div>
     </section>
 
@@ -343,7 +359,7 @@
           <h2 class="h2" id="safety-title">Знаходить і пояснює. Не&nbsp;експлуатує.</h2>
           <p class="section-lead">Етичні правила записано в мережевому шарі, а не в налаштуваннях:
             жодна перевірка не може надіслати POST, вийти за межі перевірки чи ввімкнути активний
-            режим без підстави. Тести доводять, що це неможливо обійти.</p>
+            режим без підстави. Автотести перевіряють, що ці обмеження діють.</p>
         </header>
 
         <div class="safety-grid">
@@ -556,7 +572,8 @@
             <li data-feature="cli"><span><strong>Коди виходу</strong> 0 / 1 / 2 / 3 / 130 і <code>--fail-on high</code> для скриптів</span> <span class="badge" data-status="available">Доступно</span></li>
             <li data-feature="cli"><span><strong><code>--dry-run</code></strong> — усі заплановані запити без жодного надсилання</span> <span class="badge" data-status="available">Доступно</span></li>
             <li data-feature="reports"><span><strong>Каталог знахідок у YAML</strong> — три рівні пояснень, інструкції для nginx, Apache, IIS, Cloudflare</span> <span class="badge" data-status="available">Доступно</span></li>
-            <li data-feature="ci"><span><strong>SARIF і CI</strong> — знахідки в code scanning і перевірка в пайплайні</span> <span class="badge badge-long" data-status="soon">Скоро (етап 8)</span></li>
+            <li><span><strong>SARIF 2.1.0</strong> — експорт результатів аудиту в локальній збірці Varta</span></li>
+            <li data-feature="ci"><span><strong>Інтеграція з CI</strong> — публікація результатів перевірки в code scanning</span> <span class="badge badge-long" data-status="soon">Скоро (етап 8)</span></li>
             <li data-feature="plugins"><span><strong>Плагіни</strong> — власні перевірки поза ядром</span> <span class="badge badge-long" data-status="soon">Скоро (етап 8)</span></li>
             <li data-feature="llm"><span><strong>LLM-шар</strong> — через уже наявні інтерфейси <code>RequestParser</code> і <code>Explainer</code></span> <span class="badge" data-status="later">Пізніше</span></li>
           </ul>
@@ -652,18 +669,18 @@ varta scan example.com -i deep --dry-run
         <header class="section-head reveal">
           <p class="kicker"><span>07</span> Завантаження</p>
           <h2 class="h2" id="download-title">Три способи встановити.</h2>
+          <p>Публічні релізи стосуються професійного аудиту. «Інструменти» можна спробувати на цій сторінці й у локальній тестовій збірці.</p>
         </header>
 
-        <p class="section-lead reveal">Поточна версія — <a href="https://github.com/marko812-52/varta/releases/latest">Varta 0.1.1 на GitHub Releases</a>.</p>
+        <p class="section-lead reveal">Остання опублікована версія доступна на <a href="https://github.com/marko812-52/varta/releases/latest">GitHub Releases</a>.</p>
 
         <div class="card quickstart reveal" id="quickstart">
           <h3 class="h3">Швидкий старт для Windows</h3>
           <ol>
             <li><a href="https://github.com/marko812-52/varta/releases/latest/download/varta-windows-x64.exe">Завантажте <code>varta-windows-x64.exe</code></a> і файл <code>.sha256</code> поруч.</li>
-            <li>Перевірте контрольну суму: <code>(Get-FileHash .\varta-windows-x64.exe).Hash</code> має збігатися з <code>.sha256</code>.</li>
+            <li><a href="#personal/checksum">Звірте файл із сумою SHA-256</a> на цьому пристрої або в PowerShell командою <code>(Get-FileHash .\varta-windows-x64.exe).Hash</code>.</li>
             <li>Запустіть подвійним клацанням — інтерфейс відкриється в окремому вікні.</li>
-            <li>Якщо Windows показує попередження SmartScreen: «Докладніше» → «Виконати однаково». Попередження є,
-              бо програма ще не має цифрового підпису коду, а не через знайдену загрозу.</li>
+            <li>Якщо SmartScreen попереджає про ризик, перевірте джерело й повідомлення Windows. За сумнівів скасуйте запуск.</li>
           </ol>
         </div>
 
@@ -673,9 +690,8 @@ varta scan example.com -i deep --dry-run
             <p>Подвійне клацання — і інтерфейс відкривається в окремому вікні програми, без терміналу. Іконка в треї:
               «Відкрити», «Зупинити всі скани», «Вийти».</p>
             <div class="callout">
-              <p><strong>Чому Windows попередить.</strong> Файл не підписаний: підпис коду платний.
-                SmartScreen покаже попередження — натисніть «Докладніше» → «Виконати все одно».
-                Перед запуском звірте SHA-256 з файлом <code>.sha256</code> поруч:</p>
+              <p>Ця збірка не має цифрового підпису. Перед запуском
+                <a href="#personal/checksum">звірте SHA-256 у браузері</a> або скористайтеся PowerShell.</p>
             </div>
             <div class="cmd" data-copy-wrap>
               <pre class="code" tabindex="0"><code>Get-FileHash .\varta-windows-x64.exe -Algorithm SHA256</code></pre>
@@ -733,8 +749,8 @@ docker run --rm -p 127.0.0.1:8765:8765 -v varta-data:/data varta</code></pre>
           <div>
             <h3 class="h4">Де ваші дані</h3>
             <p>Звіти, дозволи й журнал — у <code>%LOCALAPPDATA%\varta</code> (macOS —
-              <code>~/Library/Application Support</code>, Linux — <code>~/.local/share</code>). У хмару
-              нічого не надсилається.</p>
+              <code>~/Library/Application Support</code>, Linux — <code>~/.local/share</code>).
+              Збереження позначок особистого плану на ПК потребує окремої дії.</p>
           </div>
         </div>
       </div>
@@ -750,12 +766,10 @@ docker run --rm -p 127.0.0.1:8765:8765 -v varta-data:/data varta</code></pre>
         <div class="faq reveal">
           <details id="smartscreen">
             <summary>Windows показує попередження?</summary>
-            <div class="faq-body"><p>Так, SmartScreen попереджає про програми без цифрового підпису коду.
-              Varta його ще не має: підпис коштує грошей і потребує перевірки особи. Це попередження не
-              означає, що в файлі знайдено загрозу.</p>
-              <p>Спершу переконайтеся, що файл справжній: <code>(Get-FileHash .\varta-windows-x64.exe).Hash</code>
-              має збігатися з <code>varta-windows-x64.exe.sha256</code> зі сторінки релізу на GitHub. Якщо збігається —
-              «Докладніше» → «Виконати однаково». Якщо ні — не запускайте файл і завантажте його знову.</p></div>
+            <div class="faq-body"><p>SmartScreen враховує репутацію завантаження. Перегляньте точний текст попередження.
+              Якщо сума відрізняється, джерело невідоме або система виявила загрозу, не запускайте файл.</p>
+              <p><a href="#personal/checksum">Збіг SHA-256</a> підтверджує відповідність наданій сумі.
+              Безпечність програми та особу видавця ця перевірка не встановлює.</p></div>
           </details>
           <details>
             <summary>Чи можна перевірити чужий сайт?</summary>
@@ -772,8 +786,11 @@ docker run --rm -p 127.0.0.1:8765:8765 -v varta-data:/data varta</code></pre>
           </details>
           <details>
             <summary>Куди потрапляють мої дані?</summary>
-            <div class="faq-body"><p>Нікуди. Сканер працює лише на вашому комп'ютері, звіти й журнал
-              лежать у локальній теці. Акаунта, ключів API чи реєстрації не потрібно.</p></div>
+            <div class="faq-body"><p>У розділі «Інструменти» тексти, паролі й фото обробляє браузер.
+              «Очистити все» скидає тимчасові дані розділу. Вибрані вручну зовнішні сервіси
+              отримують лише те, що ви вводите вже на їхній сторінці, та звичайні дані з’єднання.
+              Професійний аудит може звертатися до цілі й погоджених джерел.
+              Звіти та журнал залишаються в локальній теці.</p></div>
           </details>
           <details>
             <summary>Чи шукає програма віруси?</summary>
@@ -796,9 +813,9 @@ docker run --rm -p 127.0.0.1:8765:8765 -v varta-data:/data varta</code></pre>
           </details>
           <details>
             <summary>Чому Windows попереджає про файл?</summary>
-            <div class="faq-body"><p>Застосунок не підписаний сертифікатом розробника, бо це платно.
-              SmartScreen попереджає про всі такі файли. Звірте SHA-256 з файлом <code>.sha256</code>
-              з релізу, а потім натисніть «Докладніше» → «Виконати все одно».</p></div>
+            <div class="faq-body"><p>Одна з можливих причин — недостатня репутація файла. Дивіться
+              <a href="https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation" rel="noreferrer">пояснення Microsoft</a>.
+              Якщо ви не впевнені у походженні файла, відмовтеся від запуску.</p></div>
           </details>
           <details>
             <summary>Скільки це коштує?</summary>
@@ -832,7 +849,7 @@ docker run --rm -p 127.0.0.1:8765:8765 -v varta-data:/data varta</code></pre>
       <div class="footer-legal">
         <p><a href="https://github.com/marko812-52/varta/blob/main/LICENSE">Ліцензія MIT</a> · © 2026 Marko Vorok</p>
         <p class="muted">Ця сторінка — без трекерів, cookies, форм і сторонніх ресурсів.</p>
-        <p class="muted">Мова: українська. English — пізніше.</p>
+        <p class="muted">Українська · <a href="/en/" lang="en" hreflang="en">English</a></p>
       </div>
     </div>
   </footer>

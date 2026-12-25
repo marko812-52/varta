@@ -10,7 +10,7 @@
 3. Жорсткі обмеження («не вище»): є Critical → F; є High → не вище C; плюс обмеження
    з каталогу (немає HTTPS / прострочений сертифікат → F, TLS 1.0/1.1 → не вище B).
    Обмеження потрібні, щоб одна фатальна проблема не ховалася за рештою хороших результатів.
-4. Перевірки зі статусом error на бал не впливають, але оцінка позначається «перевірено не все».
+4. Помилка не знижує бал. Вже зібрані докази враховуємо навіть при неповній перевірці.
 """
 
 from __future__ import annotations
@@ -44,10 +44,12 @@ def worse(a: str, b: str) -> str:
     return a if GRADES.index(a) >= GRADES.index(b) else b
 
 
-def compute_grade(results: Iterable[CheckResult]) -> GradeInfo:
+def compute_grade(results: Iterable[CheckResult], *, stopped: bool = False) -> GradeInfo:
     results = list(results)
-    evaluated = [r for r in results if r.status in (CheckStatus.PASSED, CheckStatus.FAILED)]
-    incomplete = any(r.status is CheckStatus.ERROR for r in results)
+    evaluated = [
+        r for r in results if r.status in (CheckStatus.PASSED, CheckStatus.FAILED) or r.findings
+    ]
+    incomplete = stopped or any(r.incomplete for r in results)
     if not evaluated:
         return GradeInfo(score=None, grade="—", incomplete=incomplete)
 

@@ -34,9 +34,9 @@ import time
 import webbrowser
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import UTC, date, timedelta
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -50,7 +50,7 @@ from varta.code.redact import mask_secrets
 from varta.config import MAX_CONCURRENCY_PER_HOST, MAX_RATE_PER_HOST, Settings
 from varta.core.guard import StopToken
 from varta.engine.events import EventLog
-from varta.engine.planner import Planner, ScanPlan, ScanRequest
+from varta.engine.planner import Planner, ScanPlan, retest_request
 from varta.engine.runner import Scanner, masked_traceback
 from varta.knowledge.explainer import PLATFORM_LABELS, TemplateExplainer
 from varta.models import Category, Intensity, ScanReport, Severity
@@ -67,10 +67,14 @@ from varta.permits.model import (
     PermitStatus,
 )
 from varta.permits.store import PermitNotFound, PermitStore
+from varta.report.history import Observations
 from varta.report.html import render_html, report_csp
+from varta.report.sarif import sarif
 from varta.report.view import good_items, not_checked_items
 from varta.targets import TargetKind
+from varta.ui.personal import personal_routes, read_appearance
 from varta.ui.remote import PairError, RemoteAccess, detect_lan_ip, is_lan_address
+from varta.ui.reviews import ReviewStore
 
 log = logging.getLogger(__name__)
 
@@ -91,7 +95,7 @@ LAN_PAGES = frozenset({"/", "/pair", "/pair/request", "/pair/status"})
 LAN_PREFIXES = ("/static/", "/api/", "/report/")
 # Лише на самому комп'ютері: керування доступом, дозволи власників (там персональні дані),
 # згоди на онлайн-бази пакетів, вихід.
-PC_ONLY_PREFIXES = ("/api/remote", "/api/permits", "/api/consents", "/api/quit")
+PC_ONLY_PREFIXES = ("/api/remote", "/api/permits", "/api/consents", "/api/quit", "/api/personal")
 # SBOM — повний склад залежностей проєкту (назви приватних пакетів, хеші): лише на комп'ютері.
 PC_ONLY_PATTERN = re.compile(r"/api/reports/[^/]+/sbom/?")
 # Для uvicorn: X-Forwarded-For не довіряємо (ми перевіряємо IP клієнта), зайвих заголовків не шлемо.
@@ -121,6 +125,7 @@ class ChatIn(BaseModel):
 
 
 class ActionIn(BaseModel):
+    language: Literal["uk", "en"] | None = None
     id: str = Field(min_length=1, max_length=64, pattern=r"^[a-z_]+(:[a-z0-9_]+)?$")
     label: str | None = Field(default=None, max_length=100)
 
@@ -447,6 +452,7 @@ class ScanJob:
             "events": [e.model_dump(mode="json") for e in events],
             "scan_id": self.report.scan_id if self.report else None,
             "grade": self.report.overall.grade if self.report else None,
+            "incomplete": self.report.overall.incomplete if self.report else False,
             "error": self.error,
             "final_reply": self.final_reply.model_dump(mode="json") if self.final_reply else None,
         }
@@ -553,6 +559,11 @@ class UiState:
     # --- скани ---------------------------------------------------------------------
 
     def start(self, plan: ScanPlan) -> ScanJob:
+        # Завершені скани містять звіт, журнал і сканер. Для запізнілих
+        # опитувань тримаємо два останні. Історія на диску не змінюється.
+        finished = [key for key, value in self.jobs.items() if value.done]
+        for key in finished[:-2]:
+            del self.jobs[key]
         events = EventLog()
         stop = StopToken(
             stop_file=self.settings.stop_file, global_stop_file=self.settings.global_stop_file
@@ -600,14 +611,23 @@ class UiState:
 
     def load_report(self, scan_id: str) -> ScanReport:
         path = self.report_dir(scan_id) / "report.json"
-        if path.stat().st_size > MAX_REPORT_BYTES:
-            raise HTTPException(413, "Звіт завеликий")
         try:
-            return ScanReport.model_validate_json(path.read_text(encoding="utf-8"))
+            if path.stat().st_size > MAX_REPORT_BYTES:
+                raise HTTPException(413, "Звіт завеликий")
+            report = ScanReport.model_validate_json(path.read_text(encoding="utf-8"))
+            # Старі JSON могли не позначати зупинку або частковий результат.
+            # Відображаємо уточнення лише в пам'яті, оригінал лишається на диску.
+            if report.stopped_early or any(c.incomplete for c in report.checks):
+                report.overall.incomplete = True
+            return report
         except (ValidationError, ValueError):
             raise HTTPException(422, "Файл звіту пошкоджено або створено іншою версією") from None
+        except OSError:
+            raise HTTPException(404, "Файл звіту недоступний") from None
 
-    def history(self, limit: int = 100) -> list[dict[str, Any]]:
+    def history(
+        self, limit: int = 100, *, reviews: ReviewStore | None = None
+    ) -> list[dict[str, Any]]:
         root = self.settings.reports_dir
         if not root.is_dir():
             return []
@@ -620,14 +640,12 @@ class UiState:
                 report = self.load_report(folder.name)
             except HTTPException:
                 continue
-            fingerprints = {
-                f.fingerprint for f in report.all_findings() if f.severity is not Severity.INFO
-            }
             items.append(
                 {
-                    "scan_id": report.scan_id,
+                    "scan_id": folder.name,
                     "targets": report.targets,
                     "started_at": report.started_at.isoformat(),
+                    "_time": report.started_at.replace(tzinfo=report.started_at.tzinfo or UTC),
                     "mode": report.mode.value,
                     "intensity": report.intensity.value,
                     "grade": report.overall.grade,
@@ -635,20 +653,29 @@ class UiState:
                     "summary": report.summary,
                     "kinds": report.kinds,
                     "incomplete": report.overall.incomplete,
-                    "_fp": fingerprints,
+                    "_observations": Observations.from_report(report),
                 }
             )
+            if reviews is not None:
+                try:
+                    items[-1]["work"] = reviews.counts(report)
+                except HTTPException:
+                    items[-1]["review_unavailable"] = True
         last_by_target: dict[tuple[str, ...], dict[str, Any]] = {}
+        # ISO-рядки з різними часовими поясами можуть давати зворотний порядок.
+        items.sort(key=lambda item: item["_time"])
         for item in items:
-            key = tuple(item["targets"])
+            key = tuple(sorted(item["targets"]))
             prev = last_by_target.get(key)
             if prev is not None:
-                item["new"] = len(item["_fp"] - prev["_fp"])
-                item["fixed"] = len(prev["_fp"] - item["_fp"])
-                item["previous_score"] = prev["score"]
+                item.update(item["_observations"].compare(prev["_observations"]))
+                item["previous_started_at"] = prev["started_at"]
+                if item["comparable"]:
+                    item["previous_score"] = prev["score"]
             last_by_target[key] = item
         for item in items:
-            del item["_fp"]
+            del item["_observations"]
+            del item["_time"]
         return list(reversed(items))
 
     def issue_ticket(self, scan_id: str) -> str:
@@ -680,6 +707,7 @@ def report_payload(report: ScanReport) -> dict[str, Any]:
             "name": c.name,
             "category": c.category.value,
             "status": c.status.value,
+            "coverage": c.coverage.value if c.coverage else None,
             "findings": len(c.findings),
             "duration_ms": c.duration_ms,
         }
@@ -814,6 +842,9 @@ def create_app(
         return FileResponse(STATIC_DIR / "index.html", media_type="text/html; charset=utf-8")
 
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    app.include_router(personal_routes(settings.key_dir))
+    reviews = ReviewStore(settings.key_dir)
+    app.include_router(reviews.router(state.load_report))
 
     # --- API: розмова ---------------------------------------------------------------
 
@@ -823,6 +854,9 @@ def create_app(
         lan = via_lan(request)
         return {
             "version": __version__,
+            "appearance": None
+            if lan
+            else await asyncio.to_thread(read_appearance, settings.key_dir),
             "scanning": state.scanning,
             "job": state.current.status(since=10**9) if state.current else None,
             "history": [t.model_dump(mode="json") for t in conv.history[-100:]],
@@ -842,6 +876,8 @@ def create_app(
 
     @app.post("/api/action")
     async def action(body: ActionIn, request: Request) -> dict[str, Any]:
+        if body.language is not None:
+            state.conversation.lang = body.language
         reply = state.conversation.handle_action(body.id, body.label, from_phone=via_lan(request))
         return state.after_reply(reply)
 
@@ -867,9 +903,61 @@ def create_app(
     async def reports() -> list[dict[str, Any]]:
         return await asyncio.to_thread(state.history)
 
+    @app.get("/api/personal/recent")
+    async def recent_reports() -> list[dict[str, Any]]:
+        return await asyncio.to_thread(state.history, 8, reviews=reviews)
+
+    @app.get("/api/personal/compare/{base}/{current}")
+    def compare_reports(base: str, current: str) -> dict[str, Any]:
+        previous = state.load_report(base)
+        latest = state.load_report(current)
+        before = previous.started_at.replace(tzinfo=previous.started_at.tzinfo or UTC)
+        after = latest.started_at.replace(tzinfo=latest.started_at.tzinfo or UTC)
+        if (
+            before >= after
+            or sorted(previous.targets) != sorted(latest.targets)
+            or sorted(previous.kinds) != sorted(latest.kinds)
+            or not previous.targets
+        ):
+            raise HTTPException(422, "Виберіть пізніший звіт для тих самих цілей.")
+        changes = Observations.from_report(latest).compare(Observations.from_report(previous))
+        return {
+            **changes,
+            "before": previous.overall.score if changes["comparable"] else None,
+            "after": latest.overall.score if changes["comparable"] else None,
+        }
+
+    @app.get("/api/personal/sarif/{scan_id}")
+    def export_sarif(scan_id: str, paths: bool = False) -> JSONResponse:
+        stored = state.load_report(scan_id)
+        return JSONResponse(
+            sarif(stored, include_paths=paths),
+            media_type="application/sarif+json",
+            headers={
+                "Content-Disposition": 'attachment; filename="varta.sarif"',
+                "Cache-Control": "no-store",
+            },
+        )
+
     @app.get("/api/reports/{scan_id}")
-    async def report(scan_id: str) -> dict[str, Any]:
-        return report_payload(state.load_report(scan_id))
+    async def report(scan_id: str, request: Request) -> dict[str, Any]:
+        stored = await asyncio.to_thread(state.load_report, scan_id)
+        data = report_payload(stored)
+        if via_lan(request):
+            # Телефону для відображення не потрібні службові дані ПК.
+            for key in ("report_dir", "authorizations", "config", "tool", "scope", "artifacts"):
+                data.pop(key, None)
+            for finding in data["findings"]:
+                for evidence in finding["evidence"]:
+                    evidence.pop("data", None)
+        else:
+            try:
+                data["review"] = (await asyncio.to_thread(reviews.load, stored)).model_dump(
+                    mode="json"
+                )
+            except HTTPException:
+                data["review_unavailable"] = True
+        return data
 
     @app.get("/api/reports/{scan_id}/sbom")
     async def report_sbom(scan_id: str) -> Response:
@@ -903,18 +991,13 @@ def create_app(
     @app.post("/api/reports/{scan_id}/retest")
     async def retest(scan_id: str, request: Request) -> dict[str, Any]:
         old = state.load_report(scan_id)
-        if old.is_code:
-            if via_lan(request):
-                raise HTTPException(403, "Папку проєкту можна перевірити лише на самому комп'ютері")
-            reply = state.conversation.propose(
-                ScanRequest(targets=old.targets, kind=TargetKind.CODE, intensity=old.intensity)
-            )
-            return state.after_reply(reply)
-        kind = TargetKind.MAIL_DOMAIN if set(old.by_category) == {"mail"} else TargetKind.WEB
-        reply = state.conversation.propose(
-            ScanRequest(targets=old.targets, kind=kind, intensity=old.intensity)
-        )
-        return state.after_reply(reply)
+        try:
+            proposal = retest_request(old)
+        except (TypeError, ValueError):
+            raise HTTPException(422, "Параметри повтору невідомі. Створіть новий план.") from None
+        if via_lan(request) and (old.is_code or proposal.kind is TargetKind.CODE):
+            raise HTTPException(403, "Папку проєкту можна перевірити лише на самому комп'ютері")
+        return state.after_reply(state.conversation.propose(proposal))
 
     @app.get("/report/{scan_id}", include_in_schema=False)
     async def open_report(scan_id: str, ticket: str = "") -> HTMLResponse:

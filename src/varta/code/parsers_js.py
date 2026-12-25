@@ -72,12 +72,19 @@ def parse_package_json(text: str, rel: str) -> tuple[Manifest, list[Dependency]]
     for section, dev in (
         ("dependencies", False),
         ("optionalDependencies", False),
+        ("peerDependencies", False),
         ("devDependencies", True),
     ):
         for name, spec in (data.get(section) or {}).items():
             spec = str(spec)
             source, url, pinned = _spec_source(spec)
-            exact = spec if re.fullmatch(r"v?\d+\.\d+\.\d+(-[\w.]+)?", spec) else None
+            # Peer описує сумісність з оточенням. Фактичну версію беремо лише з lock.
+            exact = (
+                spec
+                if section != "peerDependencies"
+                and re.fullmatch(r"v?\d+\.\d+\.\d+(-[\w.]+)?", spec)
+                else None
+            )
             deps.append(
                 Dependency(
                     NPM,
@@ -109,9 +116,16 @@ def parse_package_lock(text: str, rel: str) -> tuple[Manifest, list[Dependency]]
     packages = data.get("packages")
     if isinstance(packages, dict):  # lockfileVersion 2 і 3
         root = packages.get("") or {}
-        direct = set((root.get("dependencies") or {}).keys()) | set(
-            (root.get("devDependencies") or {}).keys()
-        )
+        direct = {
+            name
+            for section in (
+                "dependencies",
+                "devDependencies",
+                "optionalDependencies",
+                "peerDependencies",
+            )
+            for name in (root.get(section) or {})
+        }
         for path, entry in packages.items():
             if not path or not isinstance(entry, dict) or entry.get("link"):
                 continue

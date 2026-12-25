@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 import pytest
 
+from tests.conftest import ScanHarness
 from varta.config import Settings
 from varta.ui import remote as remote_mod
 from varta.ui.remote import (
@@ -305,6 +306,19 @@ async def test_phone_is_refused_while_access_is_off(env: Env) -> None:
             assert (await phone.get(path)).status_code == 403
 
 
+async def test_phone_view_omits_internal_report_metadata(env: Env, harness: ScanHarness) -> None:
+    sample = await harness.run("example.test")
+    path = f"/api/reports/{sample.scan_id}"
+    pc = (await env.pc.get(path)).json()
+    token = await env.pair()
+    async with env.phone(token=token) as phone:
+        view = (await phone.get(path)).json()
+    assert view["overall"] == pc["overall"]
+    for key in ("report_dir", "authorizations", "config", "tool", "scope", "artifacts"):
+        assert key in pc and key not in view
+    assert all("data" not in e for f in view["findings"] for e in f["evidence"])
+
+
 async def test_enable_starts_listener_on_lan_ip(env: Env) -> None:
     status = await env.enable()
     assert env.lan.started == [LAN_IP]
@@ -344,6 +358,18 @@ async def test_full_pairing_flow_and_phone_ui(env: Env) -> None:
         ("GET", "/api/reports/any-scan/sbom/", 403),
         ("POST", "/api/consents/osv", 403),
         ("POST", "/api/quit", 403),
+        ("POST", "/api/personal/network", 403),
+        ("POST", "/api/personal/device", 403),
+        ("POST", "/api/personal/network-status", 403),
+        ("POST", "/api/personal/breaches", 403),
+        ("POST", "/api/personal/reviews/example", 403),
+        ("GET", "/api/personal/recent", 403),
+        ("POST", "/api/personal/appearance", 403),
+        ("GET", "/api/personal/sarif/example?paths=true", 403),
+        ("GET", "/api/personal/compare/old/new", 403),
+        ("GET", "/api/personal/plan", 403),
+        ("POST", "/api/personal/plan", 403),
+        ("DELETE", "/api/personal/plan", 403),
         ("POST", "/__desktop/wake", 404),
         ("GET", "/docs", 404),
         ("GET", "/openapi.json", 404),

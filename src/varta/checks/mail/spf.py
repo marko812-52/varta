@@ -300,3 +300,13 @@ class SpfCheck(Check):
                 )
             elif lookups <= LOOKUP_LIMIT:
                 ctx.ok(f"SPF вкладається в ліміт DNS-запитів ({lookups} з {LOOKUP_LIMIT})")
+
+        # Для історії беремо лише вже отримані, узгоджені відповіді обох резолверів.
+        if (
+            second is not None
+            and second.source != answer.source
+            and not ctx.findings
+            and not ctx.limits
+            and record.split()[-1].lower() == "-all"
+        ):
+            ctx.verified("MAIL-SPF-MISSING", domain, sources=2)

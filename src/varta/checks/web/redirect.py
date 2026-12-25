@@ -78,7 +78,10 @@ class OpenRedirectCheck(Check):
         )
         candidates = [c for c in candidates if is_redirect_param(c)][:limit]
         if not candidates:
-            raise CheckSkipped("На головній сторінці немає параметрів перенаправлення (next, url…)")
+            raise CheckSkipped(
+                "На головній сторінці немає параметрів перенаправлення (next, url…)",
+                applicable=False,
+            )
         vulnerable = 0
         for cand in candidates:
             for template in ("https://{host}/", "//{host}/"):

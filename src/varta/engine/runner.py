@@ -12,6 +12,7 @@ import json
 import logging
 import platform
 import re
+import secrets
 import time
 import traceback
 from collections import Counter
@@ -50,6 +51,7 @@ from varta.models import (
     Category,
     CheckResult,
     CheckStatus,
+    Coverage,
     Finding,
     Mode,
     ScanReport,
@@ -101,8 +103,18 @@ class ScanProgress:
     current: str = ""
 
 
-def _slug(text: str) -> str:
-    return re.sub(r"[^a-zA-Z0-9.-]+", "_", text)[:60]
+def _reserve_id(root: Path, started: datetime, label: str, *, write: bool) -> str:
+    """Зберігаємо формат старих адрес і резервуємо теку до відкриття журналу."""
+    slug = re.sub(r"[^a-zA-Z0-9.-]+|\.{2,}", "_", label)[:40].strip(".") or "scan"
+    for _ in range(16):
+        scan_id = f"{started:%Y%m%d-%H%M%S-%f}-{secrets.token_hex(6)}-{slug}"
+        if write:
+            try:
+                (root / scan_id).mkdir(parents=True, exist_ok=False)
+            except FileExistsError:
+                continue
+        return scan_id
+    raise FileExistsError("Не вдалося зарезервувати окрему теку звіту")
 
 
 class Scanner:
@@ -170,9 +182,11 @@ class Scanner:
         label = (
             Path(first.path).name if first.kind is TargetKind.CODE and first.path else first.display
         )
-        scan_id = f"{started_at:%Y%m%d-%H%M%S}-{_slug(label)}"
+        scan_id = _reserve_id(self.settings.reports_dir, started_at, label, write=self._write_files)
         report_dir = self.settings.reports_dir / scan_id
-        audit = AuditLog(report_dir / "audit-log.jsonl" if self._write_files else None)
+        audit = AuditLog(
+            report_dir / "audit-log.jsonl" if self._write_files else None, exclusive=True
+        )
         stop = stop or StopToken(
             stop_file=self.settings.stop_file, global_stop_file=self.settings.global_stop_file
         )
@@ -238,7 +252,7 @@ class Scanner:
             stop_reason=stop.reason,
             requests_made=budget.used,
             request_budget=plan.budget,
-            overall=compute_grade(results),
+            overall=compute_grade(results, stopped=stop.stopped),
             by_category={
                 c.value: compute_grade([r for r in results if r.category is c]) for c in categories
             },
@@ -254,6 +268,7 @@ class Scanner:
                 "check_timeout_s": self.settings.check_timeout,
                 "user_agent": self.settings.user_agent,
                 "plan_id": plan.id,
+                "retest": plan.retest_settings(),
                 **(
                     {"code": plan.targets[0].code.as_config()}
                     if plan.targets[0].code is not None
@@ -272,7 +287,8 @@ class Scanner:
         self.events.emit(
             "scan_finished",
             f"Готово: оцінка {report.overall.grade}"
-            + (f" ({report.overall.score}/100)" if report.overall.score is not None else ""),
+            + (f" ({report.overall.score}/100)" if report.overall.score is not None else "")
+            + (" · неповна оцінка" if report.overall.incomplete else ""),
             grade=report.overall.grade,
             score=report.overall.score,
             report_dir=report.report_dir,
@@ -367,6 +383,7 @@ class Scanner:
                     target=tp.target.display,
                     mode=check_cls.mode,
                     status=CheckStatus.SKIPPED,
+                    coverage=Coverage.NOT_REQUESTED,
                     skipped_reason=reason,
                 )
             )
@@ -387,6 +404,7 @@ class Scanner:
             category=check.category.value,
         )
         status = CheckStatus.PASSED
+        coverage = Coverage.UNAVAILABLE
         error: str | None = None
         skipped_reason: str | None = None
         # Довгі локальні перевірки (історія git) мають власний ліміт; решта — загальний.
@@ -396,15 +414,21 @@ class Scanner:
             # Примітки (Info) — не проблеми: перевірка з самими примітками вважається пройденою.
             problems = [f for f in ctx.findings if f.severity is not Severity.INFO]
             status = CheckStatus.FAILED if problems else CheckStatus.PASSED
+            coverage = Coverage.COMPLETE
         except CheckSkipped as exc:
             status, skipped_reason = CheckStatus.SKIPPED, str(exc)
+            if not exc.applicable:
+                coverage = Coverage.NOT_APPLICABLE
         except StopRequested as exc:
+            coverage = Coverage.INTERRUPTED
             status, skipped_reason = CheckStatus.SKIPPED, f"зупинено: {exc}"
         except PermissionRequired as exc:
+            coverage = Coverage.INTERRUPTED
             # Дозвіл відкликали, він сплив чи запит вийшов за його межі — активні запити
             # припиняються миттєво; пасивні перевірки працюють далі.
             status, skipped_reason = CheckStatus.SKIPPED, f"дозвіл не діє: {exc}"
         except ScanHalted as exc:
+            coverage = Coverage.INTERRUPTED
             status, error = CheckStatus.ERROR, str(exc)
         except RequestRefused as exc:
             # Перевірка спробувала зробити заборонене — запобіжник спрацював. Це баг перевірки.
@@ -412,6 +436,7 @@ class Scanner:
         except CheckFailed as exc:
             status, error = CheckStatus.ERROR, str(exc)
         except TimeoutError:
+            coverage = Coverage.INTERRUPTED
             status, error = CheckStatus.ERROR, f"перевищено час ({timeout:g} с)"
         except GuardError as exc:
             status, error = CheckStatus.ERROR, str(exc)
@@ -424,10 +449,6 @@ class Scanner:
             detail = mask_secrets(str(exc), max_len=300)
             status, error = CheckStatus.ERROR, f"внутрішня помилка: {type(exc).__name__}: {detail}"
         duration_ms = int((time.perf_counter() - started) * 1000)
-        if status in (CheckStatus.ERROR, CheckStatus.SKIPPED) and ctx.findings:
-            # Часткові знахідки — це справжні спостереження, їх не губимо.
-            ctx.limits.append(f"перевірку не завершено: {error or skipped_reason}")
-            status, error, skipped_reason = CheckStatus.FAILED, None, None
         self.progress.checks_done += 1
         self.progress.requests_used = self._budget.used if self._budget else 0
         self.events.emit(
@@ -446,6 +467,8 @@ class Scanner:
             target=tp.target.display,
             mode=check.mode,
             status=status,
+            coverage=coverage,
+            verified_absent=ctx.verified_absent if coverage is Coverage.COMPLETE else {},
             # Остання лінія захисту для перевірок коду: навіть якщо секрет приніс шлях, назва
             # пакета чи параметр, у звіт він не потрапить.
             findings=[mask_finding(f) for f in ctx.findings]

@@ -65,6 +65,10 @@ class NetworkError(Exception):
 class CheckSkipped(Exception):  # це сигнал, а не помилка — тому без суфікса Error
     """Перевірку неможливо або не потрібно виконувати (з людським поясненням)."""
 
+    def __init__(self, message: str = "", *, applicable: bool = True) -> None:
+        super().__init__(message)
+        self.applicable = applicable
+
 
 class CheckFailed(Exception):
     """Перевірка не змогла отримати потрібні дані (статус error, на бал не впливає)."""

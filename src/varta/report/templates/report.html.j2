@@ -40,7 +40,8 @@
     {% for cat, g in report.by_category.items() %}
     <div class="cat"><span class="mini g-{{ g.grade|lower if g.grade != '—' else 'na' }}">{{ g.grade }}</span>
       {{ {"web": "Вебсайт", "tls": "TLS і сертифікат", "mail": "Пошта і DNS", "code": "Код", "infra": "Інфраструктура", "host": "Система"}.get(cat, cat) }}
-      {% if g.score is not none %}<span class="muted">{{ g.score }}/100</span>{% endif %}</div>
+      {% if g.score is not none %}<span class="muted">{{ g.score }}/100</span>{% endif %}
+      {% if g.incomplete %}<span>неповна оцінка</span>{% endif %}</div>
     {% endfor %}
   </div>
   {% endif %}

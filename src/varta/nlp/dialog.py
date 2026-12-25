@@ -90,20 +90,14 @@ class Turn(BaseModel):
 
 _T: dict[str, tuple[str, str]] = {
     "intro": (
-        "Я — відкритий аудитор безпеки: сайти, код, домен і пошта. Зараз уже вмію "
-        "перевіряти сайти, пошту й домени, а також залежності, секрети, код (SAST) і конфігурації (IaC) у папці вашого проєкту, і "
-        "пояснюю знахідки простими словами. Нічого не ламаю: на сайтах дивлюся лише те, що бачить "
-        "звичайний відвідувач (активні перевірки — тільки за записаним дозволом власника), а код "
-        "лише читаю.\n\n"
-        "Напишіть, наприклад: «перевір мій сайт example.com», «перевір пошту example.com швидко» "
-        "або «перевір папку D:\\work\\shop».",
-        "I am an open security auditor for websites, code, domains, mail and computers. Right now I "
-        "can check websites, mail and domains, plus dependencies, secrets, code (SAST) and infrastructure configs (IaC) in your project folder, "
-        "and explain findings in plain words. I never break anything: on websites I only look at "
-        "what any visitor sees (active checks require the owner's written permission), and code is "
-        "read-only.\n\n"
-        "Try: “check my site example.com”, “check mail for example.com quickly” or "
-        "“check folder D:\\work\\shop”.",
+        "Напишіть адресу сайту, домен пошти або шлях до папки проєкту. "
+        "Спочатку покажу план перевірки. Код лише читаю, активні перевірки чужих сайтів "
+        "потребують записаного дозволу власника.\n\n"
+        "Для підозрілих повідомлень і фото відкрийте «Для себе». Не вставляйте в розмову паролі й коди входу.",
+        "Enter a site address, mail domain or project folder. I will show the plan before starting. "
+        "Project files are read-only. Active checks on third-party sites require recorded permission "
+        "from the owner.\n\nOpen «Для себе» for suspicious messages and photos. Keep passwords and "
+        "sign-in codes out of this chat.",
     ),
     "ask_target": (
         "Яку адресу перевірити? Наприклад: example.com або https://shop.example.com",
@@ -170,10 +164,10 @@ _T: dict[str, tuple[str, str]] = {
         "OK, no online requests. The plan stays as is:",
     ),
     "host_later": (
-        "Перевірка цього комп'ютера (порти, оновлення, шифрування, брандмауер) з'явиться в етапі 7. "
-        "Поки що можу перевірити сайт, пошту й домен або папку проєкту.",
-        "Checks of this computer arrive in stage 7. For now I can check a website, a mail domain or a "
-        "project folder.",
+        "У програмі для Windows відкрийте «Для себе» → «Мій пристрій», щоб переглянути "
+        "стан захисту й параметри оновлень. Повний аудит ПК заплановано на етапі 7.",
+        "In the Windows app, open «Для себе» → «Мій пристрій» for protection and update "
+        "settings. A full computer audit is planned for stage 7.",
     ),
     "image_later": (
         "Перевірку самих Docker-образів (шарів і пакетів у них) ще не зроблено. Dockerfile і "
@@ -677,6 +671,13 @@ class Conversation:
         except PlanError as exc:
             self.pending_request = self.pending_plan = None
             return Reply(text=str(exc))
+        # Після зміни дозволів або згоди людина має побачити оновлений план.
+        if (
+            self.pending_request.retest_notes
+            and self.pending_plan
+            and self.pending_plan.describe() != plan.describe()
+        ):
+            return self._plan_reply(self.pending_request)
         self.confirmed_plan = plan
         self.pending_request = self.pending_plan = None
         return Reply(

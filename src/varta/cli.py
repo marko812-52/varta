@@ -27,7 +27,7 @@ from varta import __version__
 from varta.code.cli import deps_app
 from varta.config import MAX_RATE_PER_HOST, Settings
 from varta.engine.planner import PlanError, Planner, ScanPlan, ScanRequest
-from varta.models import Category, CheckStatus, Intensity, ScanReport, Severity
+from varta.models import Category, Intensity, ScanReport, Severity
 from varta.paths import DATA_DIR, PERMITS_DIR, REPORTS_DIR
 from varta.permits.cli import permit_app
 from varta.targets import TargetKind, looks_like_path
@@ -550,7 +550,7 @@ def _print_dry_run(plan: ScanPlan) -> None:
 def _exit_code(report: ScanReport, fail_on: Severity | None) -> int:
     if fail_on is not None and any(f.severity.rank >= fail_on.rank for f in report.all_findings()):
         return EXIT_FINDINGS
-    if report.stopped_early or any(c.status is CheckStatus.ERROR for c in report.checks):
+    if report.stopped_early or report.overall.incomplete:
         return EXIT_INCOMPLETE
     return EXIT_OK
 

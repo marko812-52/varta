@@ -171,6 +171,7 @@ details.card > summary { cursor: pointer; font-weight: 600; }
 .msg.assistant { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); border-bottom-left-radius: 4px; box-shadow: var(--shadow); }
 .msg .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; white-space: normal; }
 .msg .actions button { font-size: 0.9rem; padding: 6px 12px; }
+.first-examples summary { cursor: pointer; display: list-item; padding-block: .75rem .35rem; min-height: 44px; color: var(--accent); }
 .plan-card { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); white-space: normal; font-size: 0.9rem; }
 .quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 8px 0 10px; }
 .quick-card {
@@ -179,6 +180,37 @@ details.card > summary { cursor: pointer; font-weight: 600; }
 }
 .quick-card .icon { width: 24px; height: 24px; color: var(--accent); }
 .quick-card span { font-size: 0.82rem; color: var(--muted); }
+.personal-start {
+  grid-column: 1 / -1; grid-template-columns: auto auto 1fr auto; display: grid; align-items: center;
+  gap: .8rem; text-align: left; padding: 14px; background: var(--ok-soft); border-color: transparent;
+}
+.personal-start .icon, .personal-start b, .personal-start span:last-child { color: var(--ok); }
+.personal-start .icon { width: 25px; height: 25px; }
+.personal-start span { font-size: .9rem; }
+.personal-start span:last-child { font-size: 1.25rem; }
+.personal-start:hover { border-color: var(--ok); background: var(--ok-soft); }
+.chat-log { min-height: 8rem; }
+.chat-welcome { display: none; }
+#screen-chat:has(#quick-start:not([hidden])) {
+  height: auto; min-height: calc(100dvh - 58px); justify-content: safe center;
+}
+#screen-chat:has(#quick-start:not([hidden])) .chat-welcome {
+  display: flex; align-items: center; gap: .85rem; font-size: clamp(1.7rem, 3vw, 2.4rem);
+  letter-spacing: -.035em; margin: 0 0 1rem; line-height: 1.2;
+}
+.chat-welcome .icon { color: var(--ok); width: 1.3em; height: 1.3em; }
+.chat-log:has(+ #quick-start:not([hidden])) { flex: none; min-height: 0; overflow: visible; padding-inline: 0; }
+.chat-log:has(+ #quick-start:not([hidden])) .msg { max-width: 100%; width: 100%; border-radius: var(--radius); }
+.quick-card, .personal-start { border-radius: var(--radius); }
+.quick-card b { margin-top: .3rem; }
+.msg .actions button, #examples button { min-height: 44px; }
+.composer:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .personal-start { grid-template-columns: auto 1fr auto; gap: .3rem .7rem; padding: .65rem; }
+  .personal-start span:nth-child(3) { grid-column: 2; font-size: .82rem; }
+  .personal-start span:last-child { grid-column: 3; grid-row: 1 / 3; }
+  .quick-card { padding: .65rem; }
+}
 .examples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.88rem; color: var(--muted); margin-bottom: 10px; }
 .chip-btn { padding: 4px 11px; border-radius: 999px; font-size: 0.86rem; background: var(--surface-2); border-color: transparent; }
 .composer { display: flex; gap: 8px; align-items: flex-end; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 8px; box-shadow: var(--shadow); }
@@ -254,9 +286,17 @@ progress.thin { height: 6px; }
 .trend svg { width: 100%; height: 46px; display: block; margin-top: 6px; }
 .trend polyline { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .trend circle { fill: var(--accent); }
-.h-item { display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: center; }
+.h-item { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 16px; align-items: start; overflow-wrap: anywhere; }
+.h-item > div, .trend { min-width: 0; overflow-wrap: anywhere; }
+.changes summary { color: var(--accent); cursor: pointer; min-height: 44px; padding: .65rem 0; font-weight: 600; }
+.change-item, .changes .limit-note { border-top: 1px solid var(--border); padding: .75rem 0; font-size: .925rem; }
+.changes .limit-note { color: var(--warn); }
+.changes .plain { margin-top: .4rem; }
 .h-item .grade-sm { width: 46px; height: 46px; border-radius: 12px; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1.4rem; }
 .h-item .h-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+#r-client, #result-view { min-width: 0; }
+.client-preview { font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; padding: 1rem; max-height: none; }
+.client-summary summary, .client-summary button { min-height: 44px; }
 .delta-up { color: var(--ok); } .delta-down { color: var(--danger); }
 
 /* --- налаштування --- */
@@ -329,11 +369,14 @@ input:not([type="checkbox"]):not([type="range"]):not([type="file"]), .wizard tex
 /* --- вузькі екрани --- */
 @media (max-width: 900px) {
   /* minmax(0, 1fr): інакше ширина рядка кнопок навігації розпирає всю сторінку. */
-  .app { grid-template-columns: minmax(0, 1fr); }
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .nav { min-width: 0; }
   .nav { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 10px; gap: 8px; border-right: 0; border-bottom: 1px solid var(--border); }
   .nav nav { flex-direction: row; overflow-x: auto; flex: 1 1 100%; }
   .nav nav button { width: auto; white-space: nowrap; }
+  #screen-chat:has(#quick-start:not([hidden])) { min-height: 0; }
+  .nav .brand .tagline { display: none; }
+  .nav .brand > div { display: flex; align-items: baseline; gap: .5rem; }
   .nav-foot { display: none; }
   main { padding: 16px; }
   #screen-chat.active { height: calc(100vh - 140px); }
@@ -346,6 +389,13 @@ input:not([type="checkbox"]):not([type="range"]):not([type="file"]), .wizard tex
   .form-grid { grid-template-columns: 1fr; }
   .permit { grid-template-columns: 1fr; }
   .permit .p-actions { justify-content: flex-start; }
+}
+@media (min-width: 561px) and (max-width: 900px) {
+  .nav nav button {
+    flex: 1 1 0; flex-direction: column; text-align: center; align-items: center; line-height: 1.15;
+    font-size: .8rem; padding: 6px 2px; white-space: normal; position: relative; gap: 4px;
+  }
+  .nav .live-dot { position: absolute; right: .35rem; top: .35rem; }
 }
 /* Телефон: навігація — рядок іконок (підписи лишаються для читачів екрана), більші кнопки. */
 @media (max-width: 560px) {
@@ -381,3 +431,25 @@ input:not([type="checkbox"]):not([type="range"]):not([type="file"]), .wizard tex
 
 /* Етап 5: текст згоди на онлайн-бази пакетів */
 .consent-text { white-space: pre-wrap; font-size: 0.85rem; max-width: 60ch; }
+
+/* Додатковий екран і локальний зразок навчального звіту. */
+.nav nav button { min-height: 44px; }
+@media (min-width: 901px) { .nav { overflow-y: auto; } }
+@media (max-width: 560px) {
+  .nav nav button { min-width: 44px; padding-inline: 4px; }
+  .nav nav button[data-screen="personal"] { color: var(--ok); }
+  #screen-chat:has(#quick-start:not([hidden])) .chat-welcome { font-size: 1.45rem; margin-bottom: .65rem; }
+  .chat-welcome .icon { display: none; }
+  .msg .actions button, #examples button { min-height: 44px; }
+}
+@media (max-width: 340px) {
+  .nav nav { gap: 0; }
+  .nav { padding-inline: 4px; }
+}
+#sample-dialog {
+  background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  width: min(94vw, 40rem); max-width: 40rem; padding: 1.5rem; border-radius: 16px;
+}
+#sample-dialog::backdrop { background: rgb(5 15 27 / .62); }
+#sample-dialog summary { min-height: 44px; padding: .65rem 0; cursor: pointer; color: var(--accent); }
+#sample-dialog button, #sample-open { min-height: 44px; }

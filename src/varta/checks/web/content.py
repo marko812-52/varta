@@ -140,7 +140,9 @@ class MixedContentCheck(Check):
         ctx.step("Шукаю ресурси й форми, що йдуть по незахищеному HTTP")
         page = await _page_or_skip(ctx)
         if not page.is_https:
-            raise CheckSkipped("Сторінка працює не через HTTPS — змішаного вмісту тут не буває")
+            raise CheckSkipped(
+                "Сторінка працює не через HTTPS — змішаного вмісту тут не буває", applicable=False
+            )
         csp = parse_csp(page.response.headers.get("content-security-policy", ""))
         upgraded = "upgrade-insecure-requests" in csp or "block-all-mixed-content" in csp
         if upgraded:

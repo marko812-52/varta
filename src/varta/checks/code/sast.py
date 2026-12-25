@@ -134,7 +134,9 @@ class _SastBase(Check):
         if not stats.files:
             if stats.errors:
                 raise CheckFailed(f"жоден файл ({self.what}) не вдалося розібрати")
-            raise CheckSkipped(f"у папці немає файлів для цієї перевірки ({self.what})")
+            raise CheckSkipped(
+                f"у папці немає файлів для цієї перевірки ({self.what})", applicable=False
+            )
         if not ctx.findings:
             ctx.ok(f"Небезпечних шаблонів не знайдено ({langs})")
         else:

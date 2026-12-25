@@ -132,7 +132,9 @@ class SqlInjectionCheck(Check):
             page.response.text(), page.url, ctx.scan.scope.allows_url, limit
         )
         if not candidates:
-            raise CheckSkipped("На головній сторінці немає посилань з параметрами чи GET-форм")
+            raise CheckSkipped(
+                "На головній сторінці немає посилань з параметрами чи GET-форм", applicable=False
+            )
         found = 0
         for cand in candidates:
             value = dict(cand.params).get(cand.name, "") or "1"

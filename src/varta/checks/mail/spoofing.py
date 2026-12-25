@@ -24,6 +24,7 @@ from varta.checks.mail.common import (
 )
 from varta.checks.mail.dmarc import POLICIES, is_dmarc, parse_dmarc
 from varta.checks.mail.spf import is_spf, parse_spf
+from varta.core.errors import CheckFailed
 from varta.engine.context import CheckContext
 from varta.models import Category, EvidenceLevel, Intensity, Severity
 from varta.targets import Target, TargetKind, mail_domain_for, organizational_domain
@@ -48,12 +49,18 @@ def spoofing_verdict(spf: list[str], dmarc: list[str]) -> tuple[str, list[str]]:
         return "так", reasons
     if spf_all == "+":
         return "так", reasons
+    if tags.get("t", "").lower() == "y":
+        return "частково", [
+            "DMARC t=y — власник просить не застосовувати політику в тестовому режимі"
+        ]
     pct = tags.get("pct", "100")
     sp = tags.get("sp", "").lower()
     if policy == "quarantine":
         reasons.append("DMARC p=quarantine — підробки потрапляють у спам, а не відхиляються")
     if pct.isdigit() and int(pct) < 100:
-        reasons.append(f"DMARC pct={pct} — політика діє лише на частину листів")
+        reasons.append(
+            f"Застарілий DMARC pct={pct} може обмежувати дію політики у старих отримувачів"
+        )
     if sp == "none":
         reasons.append("DMARC sp=none — листи від піддоменів не захищені")
     if not spf:
@@ -92,6 +99,10 @@ class SpoofingCheck(Check):
         spf_answer = await shared_dns(ctx, domain, "TXT", "знайти SPF-запис і інші TXT домену")
         dmarc_name = f"_dmarc.{domain}"
         dmarc_answer = await shared_dns(ctx, dmarc_name, "TXT", "знайти DMARC-політику")
+        if any(a.status in ("timeout", "error") for a in (spf_answer, dmarc_answer)):
+            raise CheckFailed(
+                "Не вдалося отримати SPF або DMARC. Висновок про підробку недоступний."
+            )
         spf = [r for r in spf_answer.records if is_spf(r)]
         dmarc = [r for r in dmarc_answer.records if is_dmarc(r)]
         evidence = [txt_evidence(spf_answer, is_spf), txt_evidence(dmarc_answer, is_dmarc)]
@@ -104,18 +115,22 @@ class SpoofingCheck(Check):
                 "DMARC організаційного домену (діє і для піддоменів)",
                 public_metadata=True,
             )
+            if org_answer.status in ("timeout", "error"):
+                raise CheckFailed("Не вдалося перевірити успадковану політику DMARC.")
             org_records = [r for r in org_answer.records if is_dmarc(r)]
             if len(org_records) == 1:
                 tags = parse_dmarc(org_records[0])
                 # Для піддомену діє sp= організаційного домену (або p=, якщо sp не задано).
                 effective = tags.get("sp") or tags.get("p", "")
-                dmarc = [f"v=DMARC1; p={effective}; pct={tags.get('pct', '100')}"]
+                dmarc = [
+                    f"v=DMARC1; p={effective}; pct={tags.get('pct', '100')}; t={tags.get('t', 'n')}"
+                ]
                 evidence.append(txt_evidence(org_answer, is_dmarc))
         verdict, reasons = spoofing_verdict(spf, dmarc)
         if verdict == "ні":
             ctx.ok(
-                f"Підробити лист від {domain}: ні — DMARC p=reject, поштові сервери відхиляють "
-                "підробки (висновок за записами, без надсилання листів)"
+                f"Підробити лист від {domain} складніше. DMARC p=reject просить відхиляти "
+                "листи без підтвердження домену. Реакцію отримувачів не перевіряли."
             )
             return
         ctx.add(

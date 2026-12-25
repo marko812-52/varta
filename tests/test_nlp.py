@@ -161,6 +161,7 @@ def test_deep_request_without_permission_explains_why(conv: Conversation) -> Non
 
 def test_not_yet_available_targets(conv: Conversation) -> None:
     assert "етапі 7" in conv.handle("перевір цей комп'ютер").text
+    assert "Мій пристрій" in conv.handle_action("start:host").text
 
 
 def test_code_folder_in_chat(conv: Conversation, tmp_path) -> None:  # type: ignore[no-untyped-def]

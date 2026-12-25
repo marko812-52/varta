@@ -395,6 +395,23 @@ class SecurityHeadersCheck(Check):
             for issue in issues:
                 grouped.setdefault(issue.code, []).append((obs, issue))
 
+        # Зміна формату, редирект або відсутність HTTPS не доводять виправлення.
+        # Лише успішні відповіді за тією самою адресою та однаковий висновок у всіх.
+        if all(200 <= obs.status < 300 and obs.url == observations[0].url for obs in observations):
+            url = observations[0].url
+            verified = {"WEB-HDR-XCTO-MISSING", "WEB-HDR-VERSION-DISCLOSURE"}
+            if all(obs.scheme == "https" for obs in observations) and not any(
+                code.startswith("WEB-HDR-HSTS-") for code in grouped
+            ):
+                verified.update(code for code in self.codes if code.startswith("WEB-HDR-HSTS-"))
+            if all("html" in obs.headers.get("content-type", "").lower() for obs in observations):
+                verified.update({"WEB-HDR-CLICKJACKING", "WEB-HDR-PERMISSIONS-POLICY-MISSING"})
+                if not any(code.startswith("WEB-HDR-CSP-") for code in grouped):
+                    verified.update(code for code in self.codes if code.startswith("WEB-HDR-CSP-"))
+            sources = len({obs.source for obs in observations})
+            for code in sorted(verified.difference(grouped)):
+                ctx.verified(code, url, sources=sources)
+
         inconsistent_headers: set[str] = set()
         for code, items in grouped.items():
             evidence = [

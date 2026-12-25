@@ -32,7 +32,7 @@ class FreshnessCheck(Check):
         env = ctx.code
         inventory = await env.inventory()
         if not inventory.resolved():
-            raise CheckSkipped("пакетів з точними версіями немає")
+            raise CheckSkipped("пакетів з точними версіями немає", applicable=False)
         online = env.freshness_client is not None
         ctx.step("Перевіряю дати релізів пакетів" + (" (deps.dev)" if online else " (офлайн)"))
         result = await env.freshness()
@@ -41,7 +41,8 @@ class FreshnessCheck(Check):
         if not result.dates:
             raise CheckSkipped(
                 "дат релізів немає: офлайн їх знає лише uv.lock; для інших — дозвольте deps.dev "
-                "(`audit deps consent depsdev`)"
+                "(`audit deps consent depsdev`)",
+                applicable=online or bool(result.limits),
             )
         now = datetime.now(UTC)
         deps = {d.key: d for d in inventory.resolved()}

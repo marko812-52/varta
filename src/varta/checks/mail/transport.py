@@ -301,6 +301,8 @@ class BimiCheck(Check):
         domain = mail_domain(ctx)
         name = f"default._bimi.{domain}"
         answer = await ctx.dns(name, "TXT", "чи налаштовано BIMI")
+        if answer.status in ("timeout", "error"):
+            raise CheckFailed("Не вдалося перевірити наявність BIMI.")
         records = [r for r in answer.records if is_bimi(r)]
         if not records:
             ctx.ok("BIMI не використовується — це необов'язкова функція, проблем немає")
@@ -325,10 +327,13 @@ class BimiCheck(Check):
             )
         ctx.limit("BIMI: логотип і сертифікат VMC не завантажувались — це сторонні ресурси")
         dmarc = await shared_dns(ctx, f"_dmarc.{domain}", "TXT", "знайти DMARC-політику")
+        if dmarc.status in ("timeout", "error"):
+            raise CheckFailed("Не вдалося перевірити DMARC для BIMI.")
         dmarc_records = [r for r in dmarc.records if is_dmarc(r)]
         policy = parse_dmarc(dmarc_records[0]) if len(dmarc_records) == 1 else {}
         enforced = (
             policy.get("p", "").lower() in ("quarantine", "reject")
+            and policy.get("t", "n").lower() == "n"
             and policy.get("pct", "100") == "100"
         )
         if not enforced:

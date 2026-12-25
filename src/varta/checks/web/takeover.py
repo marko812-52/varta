@@ -93,7 +93,9 @@ class DanglingCnameCheck(Check):
 
     async def run(self, ctx: CheckContext) -> None:
         if not has_mail_domain(ctx.host):
-            raise CheckSkipped("Ціль — IP-адреса або localhost, CNAME-записів у неї немає")
+            raise CheckSkipped(
+                "Ціль — IP-адреса або localhost, CNAME-записів у неї немає", applicable=False
+            )
         ctx.step("Перевіряю, куди вказують CNAME-записи домену")
         body = ""
         observations = await ctx.page_observations()

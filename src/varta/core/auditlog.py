@@ -24,7 +24,7 @@ def _line_hash(line: str) -> str:
 
 
 class AuditLog:
-    def __init__(self, path: Path | None) -> None:
+    def __init__(self, path: Path | None, *, exclusive: bool = False) -> None:
         """`path=None` — журнал лише в пам'яті (тести, dry-run)."""
         self.path = path
         self._prev = GENESIS
@@ -34,7 +34,7 @@ class AuditLog:
         self.entries: list[dict[str, Any]] = []
         if path is not None:
             path.parent.mkdir(parents=True, exist_ok=True)
-            self._file = path.open("a", encoding="utf-8")
+            self._file = path.open("x" if exclusive else "a", encoding="utf-8")
 
     def record(self, kind: str, **fields: Any) -> int:
         """Записує подію й повертає її номер (на нього посилаються докази в знахідках)."""

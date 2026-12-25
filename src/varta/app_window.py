@@ -148,6 +148,18 @@ class WindowWatch:
 
     started: float = field(default_factory=time.monotonic)
     last_beat: float | None = None
+    last_poll: float | None = None
+    resume_until: float = 0
+
+    def poll_closed(self, now: float, process_alive: bool) -> bool:
+        """Після паузи самого спостерігача даємо живому браузеру час на відповідь."""
+        previous = self.started if self.last_poll is None else self.last_poll
+        self.last_poll = now
+        if process_alive and now - previous > HEARTBEAT_STALE_S:
+            self.resume_until = now + HEARTBEAT_STALE_S
+        if process_alive and now < self.resume_until:
+            return False
+        return self.window_closed(now, process_alive)
 
     def page_open(self, now: float) -> bool:
         """Сторінка у вікні жива (серцебиття свіже) — друге вікно не потрібне."""

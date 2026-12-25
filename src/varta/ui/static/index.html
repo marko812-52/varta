@@ -8,12 +8,38 @@
 <title>Varta</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/personal/personal.css">
+<script src="/static/personal/tools.js" defer></script>
+<script src="/static/personal/recovery.js" defer></script>
+<script src="/static/personal/lost.js" defer></script>
+<script src="/static/personal/checksum.js" defer></script>
+<script src="/static/personal/device.js" defer></script>
+<script src="/static/personal/network-status.js" defer></script>
+<script src="/static/personal/vpn.js" defer></script>
+<script src="/static/personal/breaches.js" defer></script>
+<script src="/static/personal/messages.js" defer></script>
+<script src="/static/personal/privacy.js" defer></script>
+<script src="/static/personal/publish.js" defer></script>
+<script src="/static/personal/qr-local.js" defer></script>
+<script src="/static/personal/qr.js" defer></script>
+<script src="/static/personal/plan-file.js" defer></script>
+<script src="/static/personal/footprint.js" defer></script>
+<script src="/static/personal/connection.js" defer></script>
+<script src="/static/sample-data.js" defer></script>
+<script src="/static/client-summary.js" defer></script>
+<link rel="stylesheet" href="/static/workspace.css">
+<script src="/static/language.js" defer></script>
+<script src="/static/navigation.js" defer></script>
+<script src="/static/workspace.js" defer></script>
+<script src="/static/review.js" defer></script>
 <script src="/static/app.js" defer></script>
 </head>
 <body>
 <!-- Іконки: спрайт без зовнішніх ресурсів -->
 <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 8.4 7.5 9.5 4.4-1.1 7.5-4.9 7.5-9.5V6L12 3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m8.8 12.2 2.2 2.2 4.4-4.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-overview" viewBox="0 0 24 24"><path d="M3 3h7v10H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 17h7v4H3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-7l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
   <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 4 12 2.5-6H21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-grade" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 15.5 10.5 8h1l2.5 7.5M9 13h4M16 9v4M14 11h4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
@@ -28,14 +54,23 @@
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></symbol>
 </svg>
 
+<dialog id="jump-dialog" aria-label="Швидкий пошук"></dialog>
+<dialog id="sample-dialog" aria-labelledby="sample-title">
+  <h2 id="sample-title">Зразок звіту · навчальний стенд</h2>
+  <div id="sample-content"></div>
+  <button type="button" id="sample-close">Закрити</button>
+</dialog>
 <div class="app">
   <aside class="nav">
     <div class="brand">
       <svg class="icon brand-icon"><use href="#i-shield"/></svg>
       <div><b>varta</b><small class="tagline">Відкритий аудитор безпеки: сайти, код, домен і пошта</small><small id="version"></small></div>
     </div>
+    <button id="jump" type="button" aria-keyshortcuts="Control+k Meta+k"><svg class="icon"><use href="#i-search"/></svg><span>Швидкий пошук</span><kbd>Ctrl K</kbd></button>
     <nav aria-label="Розділи">
-      <button type="button" data-screen="chat" class="active"><svg class="icon"><use href="#i-chat"/></svg><span>Розмова</span></button>
+      <button type="button" data-screen="overview" class="active"><svg class="icon"><use href="#i-overview"/></svg><span>Огляд</span></button>
+      <button type="button" data-screen="chat"><svg class="icon"><use href="#i-chat"/></svg><span>Розмова</span></button>
+      <button type="button" data-screen="personal" title="Інструменти"><svg class="icon"><use href="#i-shield"/></svg><span>Інструменти</span></button>
       <button type="button" data-screen="progress"><svg class="icon"><use href="#i-pulse"/></svg><span>Хід перевірки</span><span class="live-dot" id="nav-live" hidden></span></button>
       <button type="button" data-screen="result"><svg class="icon"><use href="#i-grade"/></svg><span>Результат</span></button>
       <button type="button" data-screen="permits" class="pc-only"><svg class="icon"><use href="#i-key"/></svg><span>Дозволи</span></button>
@@ -43,31 +78,40 @@
       <button type="button" data-screen="settings"><svg class="icon"><use href="#i-gear"/></svg><span>Налаштування</span><span class="live-dot warn" id="nav-remote" title="Телефон просить доступ" hidden></span></button>
     </nav>
     <div class="nav-foot">
-      <span class="pill pill-ok">пасивний режим</span>
-      <p id="nav-where">Працює лише на цьому комп'ютері (127.0.0.1). Без дозволу власника — тільки те, що бачить звичайний відвідувач.</p>
+      <span class="pill">Локальний інтерфейс</span>
+      <p id="nav-where">Режим і межі кожної перевірки вказано в плані. Доступ із телефона вмикається в налаштуваннях.</p>
     </div>
   </aside>
 
   <main>
     <div class="phone-banner" id="phone-banner" role="note" hidden></div>
+    <section id="screen-overview" class="screen active" aria-label="Огляд безпеки"></section>
+    <section id="screen-personal" class="screen personal" aria-label="Інструменти"></section>
     <!-- 1. Розмова -->
-    <section id="screen-chat" class="screen active" aria-label="Розмова">
+    <section id="screen-chat" class="screen" aria-label="Розмова">
+      <h1 class="chat-welcome"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg>Що перевіримо?</h1>
       <div class="chat-log" id="chat-log" aria-live="polite"></div>
       <div class="quick" id="quick-start">
+        <button type="button" class="personal-start" data-personal="">
+          <svg class="icon"><use href="#i-shield"/></svg><b>Інструменти</b>
+          <span>Windows, діагностика VPN, моніторинг витоків</span>
+          <span aria-hidden="true">→</span>
+        </button>
         <button type="button" class="quick-card" data-action="start:web" data-label="Сайт">
           <svg class="icon"><use href="#i-globe"/></svg><b>Сайт</b><span>HTTPS, сертифікат, заголовки, cookies</span>
         </button>
         <button type="button" class="quick-card" data-action="start:code" data-label="Мій проєкт">
           <svg class="icon"><use href="#i-code"/></svg><b>Мій проєкт</b><span>залежності, вразливості пакетів, секрети — лише читання</span>
         </button>
-        <button type="button" class="quick-card" data-action="start:host" data-label="Цей комп'ютер">
-          <svg class="icon"><use href="#i-laptop"/></svg><b>Цей комп'ютер</b><span>оновлення, порти, фаєрвол, шифрування — етап 7</span>
+        <button type="button" class="quick-card" data-personal="device">
+          <svg class="icon"><use href="#i-laptop"/></svg><b>Аудит Windows</b><span>захист Windows, оновлення, брандмауер, BitLocker</span>
         </button>
         <button type="button" class="quick-card" data-action="start:mail" data-label="Пошта і домен">
           <svg class="icon"><use href="#i-mail"/></svg><b>Пошта і домен</b><span>SPF, DKIM, DMARC, MX, DNSSEC — чи можна підробити ваш лист</span>
         </button>
       </div>
       <div class="examples" id="examples">
+        <button type="button" class="chip-btn" id="sample-open">Зразок звіту</button>
         <span>Наприклад:</span>
         <button type="button" class="chip-btn" data-example="перевір мій сайт google.com">перевір мій сайт google.com</button>
         <button type="button" class="chip-btn" data-example="перевір пошту lpnu.ua швидко">перевір пошту lpnu.ua швидко</button>
@@ -138,13 +182,16 @@
             <button type="button" id="open-html">Відкрити HTML-звіт</button>
             <button type="button" id="dl-json">Завантажити JSON</button>
             <button type="button" id="dl-sbom" hidden title="Склад залежностей у форматі CycloneDX — для Dependency-Track, Grype, Trivy">SBOM (CycloneDX)</button>
-            <button type="button" disabled title="З'явиться в етапі 8">SARIF · етап 8</button>
+            <button type="button" id="dl-sarif" class="pc-only">Завантажити SARIF</button>
+            <label class="pc-only path-opt" id="sarif-path-label"><input type="checkbox" id="sarif-paths"> Додати відносні шляхи й номери рядків до SARIF</label>
           </div>
         </header>
         <div class="card" id="r-prio-card">
           <h3>Що виправити першим</h3>
           <ol class="prio" id="r-prio"></ol>
         </div>
+        <div id="r-client"></div>
+        <div id="r-review"></div>
         <div class="card toolbar">
           <div class="filter-group"><span>Рівень:</span><div class="filters" id="f-sev"></div></div>
           <div class="filter-group"><span>Доказ:</span><div class="filters" id="f-level"></div></div>
@@ -248,7 +295,8 @@
 
     <!-- 5. Історія -->
     <section id="screen-history" class="screen" aria-label="Історія">
-      <header class="page-head"><div><h2>Історія перевірок</h2><p class="muted">Нові й виправлені проблеми — порівняно з попередньою перевіркою тієї ж адреси.</p></div></header>
+      <header class="page-head"><div><h2>Історія перевірок</h2><p class="muted">Порівнюємо з попереднім звітом для тих самих цілей. Якщо умову не перевірено повторно або бракує доказів, виправлення лишається непідтвердженим.</p></div></header>
+      <div id="compare-reports"></div>
       <div class="trends" id="h-trends"></div>
       <div id="h-list"></div>
     </section>
@@ -266,8 +314,8 @@
           </div>
         </div>
         <div class="setting">
-          <div><b>Мова</b><p class="muted">Розмова розуміє українську й англійську.</p></div>
-          <select id="lang-select" aria-label="Мова інтерфейсу"><option value="uk">Українська</option><option value="en" disabled>English — згодом</option></select>
+          <div><b>Мова</b><p class="muted">Мова навігації, діагностики й роботи зі звітами. Вміст звіту та окремі інструменти залишаються українською.</p></div>
+          <select id="lang-select" aria-label="Мова інтерфейсу"><option value="uk">Українська</option><option value="en">English</option></select>
         </div>
         <div class="setting pc-only">
           <div><b>Швидкість запитів</b><p class="muted">Не більше <span id="max-rate"></span> запитів на секунду на один сайт — це жорсткий ліміт у коді.</p></div>
@@ -276,9 +324,6 @@
         <div class="setting">
           <div><b>Папка звітів</b></div>
           <code id="reports-dir"></code>
-        </div>
-        <div class="setting">
-          <div><b>Профілі</b><p class="muted">quick / standard / deep / ci для CI — етап 8.</p></div>
         </div>
         <div class="setting" id="quit-row" hidden>
           <div><b>Закрити програму</b><p class="muted">Зупиняє перевірки й вимикає інтерфейс. Те саме робить «Вийти» в іконці в треї.</p></div>

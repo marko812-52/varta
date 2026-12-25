@@ -144,6 +144,23 @@ class CookiesCheck(Check):
             params = {"name": name, "url": response.url, "value_length": info.value_length}
             session = session_likelihood(name)
             before = len(ctx.findings)
+            # Не бачити cookie під час повторної перевірки недостатньо. Перевіряємо
+            # атрибут тієї самої cookie на тій самій сторінці в усіх спостереженнях.
+            if all(r.url == response.url and 200 <= r.status < 300 for r, _ in items):
+                sources = len({r.source for r, _ in items})
+                if all(i.secure for _, i in items):
+                    code = "WEB-COOKIE-NO-SECURE-SESSION" if session else "WEB-COOKIE-NO-SECURE"
+                    ctx.verified(code, response.url, name, sources=sources)
+                if session and all(i.httponly for _, i in items):
+                    ctx.verified(
+                        "WEB-COOKIE-NO-HTTPONLY-SESSION", response.url, name, sources=sources
+                    )
+                if session and all(
+                    (i.samesite or "").lower() in ("lax", "strict") for _, i in items
+                ):
+                    ctx.verified(
+                        "WEB-COOKIE-NO-SAMESITE-SESSION", response.url, name, sources=sources
+                    )
             if not info.secure and not plain_http:
                 code = "WEB-COOKIE-NO-SECURE-SESSION" if session else "WEB-COOKIE-NO-SECURE"
                 ctx.add(

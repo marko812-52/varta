@@ -25,7 +25,7 @@ from varta.core.permissions import (
     PermissionPolicy,
 )
 from varta.core.scope import Scope
-from varta.models import Category, Intensity, Mode
+from varta.models import Category, Intensity, Mode, ScanReport
 from varta.targets import Target, TargetKind, parse_code_target, parse_web_target
 
 # Бюджет запитів НА ОДНУ ЦІЛЬ і максимальна тривалість скану.
@@ -93,6 +93,83 @@ class ScanRequest(BaseModel):
     sast: bool = True
     iac: bool = True
     baseline: str | None = None
+    # Під час повтору нова згода не має непомітно розширити попередній обсяг.
+    allow_freshness_online: bool = True
+    retest_notes: list[str] = Field(default_factory=list)
+
+
+def retest_request(old: ScanReport) -> ScanRequest:
+    """Лише параметри перевірки. Дозволи, згоди й шлях до baseline зі звіту не читаємо."""
+    if len(old.kinds) > 1:
+        raise ValueError("Різні типи цілей")
+    if old.kinds:
+        kind = TargetKind(old.kinds[0])
+    elif set(old.by_category) == {"code"}:
+        kind = TargetKind.CODE
+    else:
+        kind = TargetKind.MAIL_DOMAIN if set(old.by_category) == {"mail"} else TargetKind.WEB
+    code = old.config.get("code", {})
+    saved = old.config.get("retest")
+    if not isinstance(code, dict):
+        raise ValueError("Некоректні параметри перевірки коду")
+    targets = old.targets
+    notes = ["Повторна перевірка. Перед запуском звірте цілі, обсяг та чинні дозволи."]
+    if not isinstance(saved, dict) or not {"passive_only", "categories", "schemes"} <= saved.keys():
+        categories = list(dict.fromkeys(c.category for c in old.checks))
+        if not categories:
+            raise ValueError("Обсяг невідомий")
+        passive = True
+        notes.append(
+            "Старий звіт не містить повного плану. Повторюю лише відомі категорії, "
+            "пасивно, без онлайн-баз. Звірте протокол і список перевірок."
+        )
+        saved = {}
+    else:
+        categories = saved["categories"]
+        passive = saved["passive_only"] is not False
+        if kind is not TargetKind.CODE:
+            schemes = saved["schemes"]
+            if not isinstance(schemes, list) or any(
+                s not in (None, "http", "https") for s in schemes
+            ):
+                raise ValueError("Невідомий протокол")
+            ports = saved.get("ports", [None] * len(old.targets))
+            if not isinstance(ports, list):
+                raise ValueError("Невідомі порти")
+            targets = []
+            for target, scheme, port in zip(old.targets, schemes, ports, strict=True):
+                if target.count(":") > 1:
+                    if port is not None:
+                        if type(port) is not int or not target.endswith(f":{port}"):
+                            raise ValueError("Невідомий порт")
+                        target = f"[{target.rsplit(':', 1)[0]}]:{port}"
+                    else:
+                        target = f"[{target}]"
+                targets.append(f"{scheme}://{target}" if scheme else target)
+    if code.get("baseline") == "вказано":
+        notes.append(
+            "Шлях до зовнішнього baseline не зберігався. Використаю файл із папки, якщо є."
+        )
+    # Відтворюємо межі фактичного запуску. Повтор офлайн не стане онлайн,
+    # навіть коли після першого запуску користувач надав згоду для іншого проєкту.
+    vulns: Literal["online", "offline", "off"] = "off"
+    if saved and code.get("vulns") == "online":
+        vulns = "online"
+    elif saved.get("vulns") == "offline" or code.get("vulns") == "offline":
+        vulns = "offline"
+    return ScanRequest(
+        targets=targets,
+        kind=kind,
+        intensity=old.intensity,
+        categories=categories,
+        passive_only=passive,
+        vulns=vulns,
+        allow_freshness_online=bool(saved) and code.get("freshness_online") is True,
+        git_history=code.get("git_history") is True,
+        sast=code.get("sast") is True,
+        iac=code.get("iac") is True,
+        retest_notes=notes,
+    )
 
 
 @dataclass
@@ -126,6 +203,18 @@ class ScanPlan:
     pending_private: list[str] = field(default_factory=list)
     # Онлайн-сервіси, які людина попросила (--online), але згоди на них ще немає.
     pending_consent: list[str] = field(default_factory=list)
+
+    def retest_settings(self) -> dict[str, Any]:
+        """Не зберігаємо сирі URL, разові підтвердження та шляхи до зовнішніх файлів."""
+        return {
+            **self.request.model_dump(mode="json", include={"passive_only", "categories"}),
+            **({"vulns": self.request.vulns} if self.is_code else {}),
+            "schemes": [tp.target.scheme for tp in self.targets],
+            "ports": [tp.target.port for tp in self.targets],
+            "exclusions": any(
+                tp.scope.excluded_paths or tp.scope.excluded_hosts for tp in self.targets
+            ),
+        }
 
     @property
     def is_code(self) -> bool:
@@ -298,7 +387,7 @@ class Planner:
             )
 
         policy = self.policy_for(request)
-        notes: list[str] = []
+        notes = request.retest_notes.copy()
         pending_private: list[str] = []
         plans: list[TargetPlan] = []
         for raw in dict.fromkeys(request.targets):  # без дублікатів, порядок зберігається
@@ -431,7 +520,9 @@ class Planner:
             vulns=vulns,
             vulns_reason=reason,
             # «offline» означає «жодного запиту назовні» — тоді й deps.dev не питаємо.
-            freshness_online=consent.granted("depsdev") and request.vulns != "offline",
+            freshness_online=request.allow_freshness_online
+            and consent.granted("depsdev")
+            and request.vulns != "offline",
             history=request.git_history,
             max_commits=MAX_COMMITS[request.intensity.value],
             sast=request.sast,
@@ -442,7 +533,7 @@ class Planner:
 
     def _build_code(self, request: ScanRequest) -> ScanPlan:
         code, pending = self.code_settings(request)
-        notes: list[str] = []
+        notes = request.retest_notes.copy()
         if pending:
             notes.append(
                 "Онлайн-перевірку вразливостей увімкну після згоди на OSV.dev: буде надіслано лише "
